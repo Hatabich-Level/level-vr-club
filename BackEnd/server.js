@@ -2232,6 +2232,88 @@ app.get('/api/club/bookings', async (req, res) => {
   }
 });
 
+// Бали клієнта для програми клубу (той самий рахунок, що й на сайті). Клієнт = акаунт сайту з цим телефоном.
+async function clubFindUser(q, phone) {
+  const tail = phoneTail(phone);
+  if (tail.length < 9) return null;
+  const r = await q.query(
+    `SELECT * FROM users WHERE RIGHT(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 9) = $1
+      ORDER BY last_login_at DESC NULLS LAST, id DESC LIMIT 1`, [tail]);
+  return r.rows[0] || null;
+}
+
+app.get('/api/club/client', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const u = await clubFindUser(pool, req.query.phone);
+    if (!u) return res.json({ success: true, found: false, rules: { percent: BONUS.percent, maxShare: BONUS.maxShare } });
+    res.json({
+      success: true, found: true, userId: u.id, name: u.name || '', balance: await bonusBalance(pool, u.id),
+      rules: { percent: BONUS.percent, maxShare: BONUS.maxShare, welcome: BONUS.welcome }
+    });
+  } catch (e) {
+    console.error('club/client:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+// Оплата в клубі: списати бали (spend) і нарахувати за сплачене грошима (paid).
+// ref — унікальний номер сеансу в програмі, щоб повтор запиту не нарахував двічі.
+// game — сума за гру (від неї рахується ліміт оплати балами), earn:false — не нараховувати (гра вже з сайту).
+app.post('/api/club/bonus', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const ref = String(b.ref || '').replace(/[^\w-]/g, '').slice(0, 40);
+    const paid = Math.max(0, Math.floor(Number(b.paid) || 0));
+    const game = Math.max(0, Math.floor(Number(b.game) || 0));
+    const spendAsk = Math.max(0, Math.floor(Number(b.spend) || 0));
+    const note = String(b.note ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 120);
+    if (ref.length < 4) return res.status(400).json({ success: false, message: 'Немає номера сеансу.' });
+
+    const db = await pool.connect();
+    let u; let balance; let spent = 0; let got = 0; let repeated = false;
+    try {
+      await db.query('BEGIN');
+      u = await clubFindUser(db, b.phone);
+      if (!u) { await db.query('ROLLBACK'); return res.json({ success: true, found: false }); }
+      await db.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [u.id]);
+      const tag = `[club:${ref}]`;
+      const done = await db.query(`SELECT 1 FROM bonus_tx WHERE user_id = $1 AND note LIKE $2 LIMIT 1`, [u.id, '%' + tag]);
+      if (done.rows.length) {
+        repeated = true;
+      } else {
+        const bal = await bonusBalance(db, u.id);
+        spent = Math.min(spendAsk, bal, Math.floor(game * BONUS.maxShare / 100));
+        if (spent > 0) await addBonusTx(db, u.id, -spent, 'spend', null, `Оплата в клубі${note ? ' · ' + note : ''} ${tag}`);
+        if (b.earn !== false) {
+          const earn = Math.floor(paid * BONUS.percent / 100);
+          if (earn > 0) { await addBonusTx(db, u.id, earn, 'earn', null, `Гра в клубі${note ? ' · ' + note : ''} (${paid} грн) ${tag}`); got += earn; }
+          const welcomed = await db.query(`SELECT 1 FROM bonus_tx WHERE user_id = $1 AND kind = 'welcome' LIMIT 1`, [u.id]);
+          if (!welcomed.rows.length && BONUS.welcome > 0 && paid > 0) {
+            await addBonusTx(db, u.id, BONUS.welcome, 'welcome', null, `Вітальні — за першу гру в клубі ${tag}`);
+            got += BONUS.welcome;
+          }
+        }
+      }
+      await db.query('COMMIT');
+      balance = await bonusBalance(pool, u.id);
+    } catch (e) {
+      try { await db.query('ROLLBACK'); } catch (_) { /* вже відкочено */ }
+      throw e;
+    } finally {
+      db.release();
+    }
+    if (!repeated && (got > 0 || spent > 0)) {
+      tellUser(u, `🎮 LEVEL VR CLUB: ${spent ? `списано ${spent} балів` : ''}${spent && got ? ', ' : ''}${got ? `нараховано +${got} балів` : ''}. На рахунку: ${balance} (1 бал = 1 грн).`);
+    }
+    res.json({ success: true, found: true, name: u.name || '', spent, got, balance, repeated });
+  } catch (e) {
+    console.error('club/bonus:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
 app.get('/api/admin/clients', async (req, res) => {
   try {
     if (!(await requireSiteAdmin(req, res))) return;
@@ -2461,7 +2543,7 @@ function addBonusTx(q, userId, amount, kind, bookingId, note) {
   return q.query('INSERT INTO bonus_tx (user_id, amount, kind, booking_id, note) VALUES ($1, $2, $3, $4, $5)',
     [userId, Math.trunc(amount), kind, bookingId || null, String(note || '').slice(0, 200)]);
 }
-const txOut = (t) => ({ amount: t.amount, kind: t.kind, note: t.note || '', at: t.created_at });
+const txOut = (t) => ({ amount: t.amount, kind: t.kind, note: String(t.note || '').replace(/\s*\[club:[\w-]+\]/g, ''), at: t.created_at });
 const tellUser = (user, text) => (user && user.telegram_id
   ? bot.sendMessage(user.telegram_id, text).catch(() => {}) : Promise.resolve());
 const firstName = (name) => {
