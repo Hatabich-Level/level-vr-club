@@ -766,8 +766,19 @@ function evaluateRequest(existing, date, time, cart) {
   return { ok: false, free, suggestions, message: shortageMessage(start, end, need, free, suggestions) };
 }
 
-const loadDayRows = (db, date) =>
-  db.query('SELECT booking_time, cart_details FROM bookings WHERE booking_date = $1', [date]);
+// Хто зараз грає в клубі без бронювання (присилає програма клубу кожну хвилину).
+// Тримаємо в пам'яті: якщо програма замовкла на 5 хвилин, ці дані більше не враховуємо.
+const CLUB_LIVE_TTL = 5 * 60 * 1000;
+let clubLive = { at: 0, date: '', rows: [] };
+const CLUB_DEVICE = { ps5: 'PlayStation 5', vr2: 'PS VR2', vip: 'VIP кімната', oculus: 'Oculus 2' };
+function clubLiveRows(date) {
+  if (Date.now() - clubLive.at > CLUB_LIVE_TTL || clubLive.date !== date) return [];
+  return clubLive.rows;
+}
+const loadDayRows = async (db, date) => {
+  const r = await db.query('SELECT booking_time, cart_details FROM bookings WHERE booking_date = $1', [date]);
+  return { rows: r.rows.concat(clubLiveRows(date)) };
+};
 
 // Для сайту: скільки вільно на обраний час і чи пройде обраний набір (без створення бронювання)
 app.post('/api/availability', async (req, res) => {
@@ -2228,6 +2239,30 @@ app.get('/api/club/bookings', async (req, res) => {
     });
   } catch (e) {
     console.error('club/bookings:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+// Програма клубу повідомляє, які місця зараз зайняті без бронювання з сайту.
+// sessions: [{ kind: 'ps5'|'vr2'|'vip'|'oculus', start: 'HH:MM', end: 'HH:MM' }] — за київським часом, на сьогодні.
+app.post('/api/club/live', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const hm = /^([01]\d|2[0-3]):[0-5]\d$/;
+    const rows = [];
+    for (const x of (Array.isArray(b.sessions) ? b.sessions : []).slice(0, 30)) {
+      const kind = String((x && x.kind) || '');
+      if (!CLUB_DEVICE[kind] || !hm.test(String(x.start)) || !hm.test(String(x.end))) continue;
+      const start = toMin(x.start);
+      const end = Math.max(toMin(x.end), start + 15);
+      rows.push({ booking_time: x.start, cart_details: [{ device: CLUB_DEVICE[kind], duration: (end - start) / 60 }] });
+    }
+    clubLive = { at: Date.now(), date: kyivToday().date, rows };
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, busy: rows.length });
+  } catch (e) {
+    console.error('club/live:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
   }
 });
