@@ -2173,6 +2173,65 @@ app.get('/api/admin/overview', async (req, res) => {
   }
 });
 
+/* ================= ПРОГРАМА КЛУБУ (PS Клуб на комп'ютері адміністратора) ================= */
+// Програма в клубі забирає бронювання на день. Доступ лише з ключем CLUB_API_KEY
+// (змінна середовища на Render), який передається в заголовку X-Club-Key.
+const CLUB_API_KEY = (process.env.CLUB_API_KEY || '').trim();
+
+function clubKeyOk(req, res) {
+  const ip = clientIp(req);
+  const now = Date.now();
+  const fails = (keyFails.get(ip) || []).filter((t) => now - t < KEY_FAIL_WINDOW);
+  if (fails.length >= KEY_FAIL_MAX) {
+    res.status(429).json({ success: false, message: 'Забагато невдалих спроб. Спробуйте за 15 хвилин.' });
+    return false;
+  }
+  const given = String(req.headers['x-club-key'] || '');
+  const ok = CLUB_API_KEY.length >= 12 && !!given &&
+    crypto.timingSafeEqual(Buffer.from(sha256(given)), Buffer.from(sha256(CLUB_API_KEY)));
+  if (!ok) {
+    fails.push(now);
+    keyFails.set(ip, fails);
+    res.status(403).json({ success: false, message: CLUB_API_KEY ? 'Невірний ключ програми клубу.' : 'На сервері не задано CLUB_API_KEY.' });
+    return false;
+  }
+  res.set('Cache-Control', 'no-store');
+  return true;
+}
+
+// Які пристрої займає позиція кошика: ps5 / vr2 / oculus / vip
+function clubItemKinds(item) {
+  const u = classifyItem(item);
+  const kinds = [];
+  if (u.vip) kinds.push('vip');
+  if (u.vr2) kinds.push('vr2');
+  if (u.oculus || (u.vrAny && !u.vr2)) kinds.push('oculus');
+  if (u.ps5 && !u.vr2 && !u.vip) kinds.push('ps5');
+  return kinds;
+}
+
+app.get('/api/club/bookings', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? String(req.query.date) : kyivToday().date;
+    const r = await pool.query(
+      `SELECT b.*, u.username, u.telegram_id, u.google_sub
+         FROM bookings b LEFT JOIN users u ON u.id = b.user_id
+        WHERE b.booking_date = $1
+        ORDER BY b.booking_time, b.id LIMIT 200`, [date]);
+    res.json({
+      success: true, date,
+      bookings: r.rows.map((b) => {
+        const base = adminBooking(b);
+        return { ...base, items: base.items.map((i) => ({ ...i, kinds: clubItemKinds(i), units: classifyItem(i) })) };
+      })
+    });
+  } catch (e) {
+    console.error('club/bookings:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
 app.get('/api/admin/clients', async (req, res) => {
   try {
     if (!(await requireSiteAdmin(req, res))) return;
