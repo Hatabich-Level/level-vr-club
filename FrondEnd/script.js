@@ -167,7 +167,7 @@ function renderAvailability(box, data, onPickTime) {
         wrap.appendChild(mk('div', 'margin-top:8px;color:#FFC857', 'Клуб працює щодня з 10:00 до 22:00.'));
     }
 
-    if (data.power && !data.power.block) {
+    if (data.power && !data.power.block && !data.gen) {
         wrap.appendChild(mk('div', 'margin-top:8px;color:#FFC857', `⚡ За графіком з ${data.power.from} до ${data.power.to} можливе відключення світла. Бронювати можна: якщо світло все ж вимкнуть, час без світла не рахується.`));
     }
     if (data.ok === false && data.message) {

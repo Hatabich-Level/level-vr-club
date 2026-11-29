@@ -794,7 +794,7 @@ function clubLiveRows(date) {
 }
 // Графік відключень світла (присилає програма клубу). У ці години сайт не приймає бронювань.
 // days: { 'YYYY-MM-DD': [[fromMin, toMin], ...] } — київський час.
-let clubPower = { at: 0, days: {}, mode: 'warn' }; // mode: warn — лише попереджати, block — закривати бронювання
+let clubPower = { at: 0, days: {}, mode: 'warn', gen: { on: true, people: 2, hours: 2 } }; // mode: warn — лише попереджати, block — закривати бронювання
 function powerWindows(date) { return (clubPower.days && clubPower.days[date]) || []; }
 function powerRows(date) {
   const rows = [];
@@ -812,6 +812,21 @@ function powerRows(date) {
 }
 function powerConflict(date, start, end) {
   return powerWindows(date).find(([f, t]) => start < t && end > f) || null;
+}
+// Генератор у години можливого відключення вмикаємо лише для 2+ гравців
+// або коли одна людина бере багато часу. Повертає текст відмови або null.
+function genRuleFail(date, time, cart) {
+  const g = clubPower.gen || {};
+  if (!g.on || clubPower.mode === 'block' || !Array.isArray(cart) || !cart.length) return null;
+  const start = toMin(time);
+  if (start === null) return null;
+  const end = start + Math.max(...cart.map((i) => (Number(i.duration) > 0 ? Number(i.duration) : 1))) * 60;
+  const w = powerConflict(date, start, end);
+  if (!w) return null;
+  const people = cart.reduce((a, i) => a + (Number(i.persons) > 0 ? Number(i.persons) : 1), 0);
+  const maxHours = Math.max(...cart.map((i) => Number(i.duration) || 1));
+  if (people >= (g.people || 2) || maxHours >= (g.hours || 2)) return null;
+  return `З ${hhmm(w[0])} до ${hhmm(Math.min(w[1], 1439)).replace('23:59', '24:00')} за графіком можливе відключення світла, і тоді ми працюємо від генератора — він вмикається, коли грають від ${g.people || 2} людей. Додайте ще одного гравця або візьміть від ${g.hours || 2} год, або оберіть інший час.`;
 }
 // Попередження для клієнта: «за графіком можливе відключення»
 function powerNote(date, start, end) {
@@ -860,6 +875,7 @@ app.post('/api/availability', async (req, res) => {
     const verdict = cart.length ? evaluateRequest(existing, date, time, cart) : { ok: true };
     out.ok = verdict.ok;
     if (!verdict.ok) { out.message = verdict.message; out.suggestions = verdict.suggestions; }
+    else { const gf = genRuleFail(date, time, cart); if (gf) { out.ok = false; out.gen = true; out.message = gf; out.suggestions = []; } }
     const pn = powerNote(date, start, start + hours * 60);
     if (pn) out.power = pn;
 
@@ -1365,7 +1381,8 @@ app.post('/api/book', bookBurstLimit, bookDailyLimit, async (req, res) => {
       await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`bookings:${date}`]);
 
       const dayRows = await loadDayRows(db, date);
-      const verdict = evaluateRequest(dayIntervals(dayRows.rows), date, time, cart);
+      const gf = genRuleFail(date, time, cart);
+      const verdict = gf ? { ok: false, message: gf, suggestions: [] } : evaluateRequest(dayIntervals(dayRows.rows), date, time, cart);
       if (!verdict.ok) {
         await db.query('ROLLBACK');
         return res.status(409).json({
@@ -2453,7 +2470,10 @@ app.post('/api/club/power', async (req, res) => {
     // старі дати відкидаємо, нові замінюють попередні
     const keep = {};
     for (const [d, w] of Object.entries(clubPower.days || {})) if (d >= today) keep[d] = w;
-    clubPower = { at: Date.now(), days: { ...keep, ...days }, mode: b.mode === 'block' ? 'block' : 'warn' };
+    const g = b.gen && typeof b.gen === 'object' ? b.gen : {};
+    const clampN = (v, d, lo, hi) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Math.round(Number(v)))) : d);
+    clubPower = { at: Date.now(), days: { ...keep, ...days }, mode: b.mode === 'block' ? 'block' : 'warn',
+      gen: { on: g.on !== false, people: clampN(g.people, 2, 1, 10), hours: clampN(g.hours, 2, 1, 12) } };
     res.set('Cache-Control', 'no-store');
     res.json({ success: true, days: Object.keys(clubPower.days).length });
   } catch (e) {
