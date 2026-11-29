@@ -7,6 +7,7 @@ const { Server } = require('socket.io');
 const { Pool } = require('pg');
 const TelegramBot = require('node-telegram-bot-api');
 const cron = require('node-cron');
+const webpush = require('web-push');
 const axios = require('axios');
 const crypto = require('crypto');
 
@@ -142,6 +143,17 @@ const pool = new Pool({
   await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS user_id INTEGER`);
   await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS confirmed BOOLEAN DEFAULT FALSE`);
   await client.query(`CREATE INDEX IF NOT EXISTS idx_bookings_user ON bookings (user_id)`);
+  // Сповіщення застосунку на телефоні (Web Push)
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS push_subs (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      endpoint TEXT UNIQUE NOT NULL,
+      sub JSONB NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+  await client.query(`CREATE INDEX IF NOT EXISTS idx_push_user ON push_subs (user_id)`);
   // Бонуси і запрошення друзів
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ref_code TEXT UNIQUE`);
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by INTEGER`);
@@ -1206,6 +1218,33 @@ app.get('/api/me/bookings', async (req, res) => {
   }
 });
 
+// Клієнт сам скасовує свою бронь (не пізніше ніж за 2 години до початку)
+app.post('/api/me/booking/cancel', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    const account = await requireAccount(req, res);
+    if (!account) return;
+    const id = bookingIdFrom(req.body);
+    if (!id) return res.status(400).json({ success: false, message: 'Некоректне бронювання.' });
+    const f = await pool.query('SELECT * FROM bookings WHERE id = $1 AND user_id = $2', [id, account.user.id]);
+    const b = f.rows[0];
+    if (!b) return res.status(404).json({ success: false, message: 'Бронювання не знайдено.' });
+    const now = kyivToday(), start = toMin(b.booking_time);
+    const minsLeft = b.booking_date > now.date ? 1e9 : (b.booking_date < now.date ? -1 : start - now.min);
+    if (minsLeft < 120) {
+      return res.status(400).json({ success: false, message: 'Скасувати онлайн можна не пізніше ніж за 2 години до гри. Зателефонуйте в клуб: 098 589 73 88.' });
+    }
+    const r = await pool.query('DELETE FROM bookings WHERE id = $1 AND user_id = $2 RETURNING *', [id, account.user.id]);
+    if (!r.rows[0]) return res.status(404).json({ success: false, message: 'Бронювання вже скасоване.' });
+    await refundBookingBonus(r.rows[0]);
+    tellGroup(`🚫 Клієнт сам скасував #${id} (${b.name}, ${b.phone}, ${fmtDate(b.booking_date)} ${b.booking_time}) у застосунку`);
+    res.json({ success: true });
+  } catch (e) {
+    console.error('me/cancel:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
 app.post('/api/me/profile', async (req, res) => {
   try {
     if (!authOrigin(req, res)) return;
@@ -1452,8 +1491,9 @@ bot.on('callback_query', async (query) => {
 
     if (action.startsWith('confirm_')) {
       const res = await pool.query(
-        'UPDATE bookings SET confirmed = TRUE WHERE id = $1 RETURNING client_chat_id, booking_time', [orderId]
+        'UPDATE bookings SET confirmed = TRUE WHERE id = $1 RETURNING client_chat_id, booking_time, booking_date, user_id', [orderId]
       );
+      if (res.rows[0]) pushBooking(res.rows[0], `✅ Бронь підтверджено: ${fmtDate(res.rows[0].booking_date)} о ${res.rows[0].booking_time}`);
 
       if (res.rows[0]?.client_chat_id) {
         // Клієнт міг заблокувати бота: це не має заважати підтвердженню
@@ -1522,6 +1562,7 @@ bot.on('message', async (msg) => {
       return;
     }
     await refundBookingBonus(res.rows[0]);
+    pushBooking(res.rows[0], `❌ Бронь на ${fmtDate(res.rows[0].booking_date)} ${res.rows[0].booking_time} скасовано. ${reason}`);
 
     if (res.rows[0].client_chat_id) {
       await bot.sendMessage(res.rows[0].client_chat_id, `❌ Замовлення #${id} скасовано\nПричина: ${reason}`)
@@ -1780,6 +1821,89 @@ bot.on('message', async (msg) => {
   }
 });
 
+/* ================= ЗАСТОСУНОК: WEB PUSH ================= */
+// Ключі VAPID задаються на Render: VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY (без них сповіщення просто вимкнені)
+const VAPID_PUBLIC = (process.env.VAPID_PUBLIC_KEY || '').trim();
+const VAPID_PRIVATE = (process.env.VAPID_PRIVATE_KEY || '').trim();
+let pushOn = false;
+if (VAPID_PUBLIC && VAPID_PRIVATE) {
+  try {
+    webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:levelvrclub1@gmail.com', VAPID_PUBLIC, VAPID_PRIVATE);
+    pushOn = true;
+  } catch (e) { console.error('VAPID:', e.message); }
+}
+// Надіслати сповіщення на всі телефони клієнта
+async function pushToUser(userId, title, body, url) {
+  if (!pushOn || !userId) return 0;
+  let sent = 0;
+  try {
+    const r = await pool.query('SELECT id, sub FROM push_subs WHERE user_id = $1', [userId]);
+    const payload = JSON.stringify({ title: title || 'Level VR Club', body: String(body || ''), url: url || '/app.html' });
+    await Promise.all(r.rows.map(async (row) => {
+      try { await webpush.sendNotification(row.sub, payload, { TTL: 3600 }); sent++; }
+      catch (e) {
+        if (e && (e.statusCode === 404 || e.statusCode === 410)) await pool.query('DELETE FROM push_subs WHERE id = $1', [row.id]).catch(() => {});
+        else console.error('push:', e && (e.statusCode || e.message));
+      }
+    }));
+  } catch (e) { console.error('pushToUser:', e.message); }
+  return sent;
+}
+const pushBooking = (b, text) => (b && b.user_id ? pushToUser(b.user_id, 'Level VR Club', text, '/app.html') : Promise.resolve(0));
+
+app.get('/api/push/key', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, key: pushOn ? VAPID_PUBLIC : null });
+});
+app.post('/api/push/subscribe', async (req, res) => {
+  try {
+    if (!pushOn) return res.json({ success: false, message: 'Сповіщення ще не налаштовані.' });
+    const account = await requireAccount(req, res);
+    if (!account) return;
+    const sub = req.body && req.body.sub;
+    const endpoint = sub && String(sub.endpoint || '');
+    if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) {
+      return res.status(400).json({ success: false, message: 'Некоректна підписка.' });
+    }
+    const clean = { endpoint, keys: { p256dh: String(sub.keys.p256dh).slice(0, 200), auth: String(sub.keys.auth).slice(0, 100) } };
+    await pool.query(
+      `INSERT INTO push_subs (user_id, endpoint, sub) VALUES ($1, $2, $3)
+       ON CONFLICT (endpoint) DO UPDATE SET user_id = EXCLUDED.user_id, sub = EXCLUDED.sub`,
+      [account.user.id, endpoint, clean]
+    );
+    if (req.body.test) pushToUser(account.user.id, 'Level VR Club', '🔔 Сповіщення увімкнено! Нагадаємо за годину до гри.', '/app.html');
+    res.json({ success: true });
+  } catch (e) {
+    console.error('push/subscribe:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+app.post('/api/push/unsubscribe', async (req, res) => {
+  try {
+    const endpoint = String((req.body && req.body.endpoint) || '');
+    if (endpoint) await pool.query('DELETE FROM push_subs WHERE endpoint = $1', [endpoint]);
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+// Що зараз вільно в клубі (на найближчу годину) — для головного екрана застосунку
+app.get('/api/free-now', async (req, res) => {
+  try {
+    const now = kyivToday();
+    res.set('Cache-Control', 'no-store');
+    if (now.min < OPEN_MIN || now.min >= CLOSE_MIN) return res.json({ success: true, open: false });
+    const { rows } = await loadDayRows(pool, now.date);
+    const free = windowFree(dayIntervals(rows), now.min, Math.min(now.min + 60, CLOSE_MIN));
+    const off = powerConflict(now.date, now.min, now.min + 1);
+    res.json({ success: true, open: true, free, power: off ? { until: hhmm(Math.min(off[1], 1439)) } : null });
+  } catch (e) {
+    console.error('free-now:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
 /* ================= REMINDER ================= */
 cron.schedule('* * * * *', async () => {
   try {
@@ -1788,7 +1912,7 @@ cron.schedule('* * * * *', async () => {
 
     // Замовлення ТІЛЬКИ на сьогодні й лише ті, де є кому писати
     const res = await pool.query(
-      'SELECT booking_time, client_chat_id FROM bookings WHERE booking_date=$1 AND client_chat_id IS NOT NULL',
+      'SELECT booking_time, client_chat_id, user_id, cart_details FROM bookings WHERE booking_date=$1 AND (client_chat_id IS NOT NULL OR user_id IS NOT NULL)',
       [now.date]
     );
 
@@ -1798,8 +1922,16 @@ cron.schedule('* * * * *', async () => {
 
       // До гри рівно 60 хвилин
       if (bookingMinutes - now.min === 60) {
-        bot.sendMessage(b.client_chat_id, `🔔 Нагадування: ваша гра в LEVEL VR CLUB почнеться о ${b.booking_time}!`)
-          .catch((e) => console.error('Не вдалося надіслати нагадування:', e.message));
+        if (b.client_chat_id) {
+          bot.sendMessage(b.client_chat_id, `🔔 Нагадування: ваша гра в LEVEL VR CLUB почнеться о ${b.booking_time}!`)
+            .catch((e) => console.error('Не вдалося надіслати нагадування:', e.message));
+        }
+        if (b.user_id) {
+          let cart = b.cart_details;
+          if (typeof cart === 'string') { try { cart = JSON.parse(cart); } catch { cart = []; } }
+          const what = (Array.isArray(cart) ? cart : []).map((i) => String(i.device || '')).filter(Boolean).slice(0, 2).join(', ');
+          pushToUser(b.user_id, 'Через годину гра 🎮', `Ваша гра о ${b.booking_time}${what ? ' · ' + what : ''}. Чекаємо в LEVEL VR CLUB!`, '/app.html');
+        }
       }
     }
   } catch (e) {
@@ -2502,6 +2634,7 @@ app.post('/api/admin/booking/confirm', async (req, res) => {
     const b = r.rows[0];
     if (!b) return res.status(404).json({ success: false, message: 'Бронювання вже немає (його могли скасувати).' });
     const told = await tellClient(b.client_chat_id, `✅ Замовлення #${id} підтверджено на ${b.booking_time}!`);
+    pushBooking(b, `✅ Бронь підтверджено: ${fmtDate(b.booking_date)} о ${b.booking_time}`);
     tellGroup(`✅ #${id} (${b.name}, ${fmtDate(b.booking_date)} ${b.booking_time}) підтверджено на сайті — ${adminWho(account)}`);
     res.json({ success: true, clientNotified: told });
   } catch (e) {
@@ -2524,6 +2657,7 @@ app.post('/api/admin/booking/cancel', async (req, res) => {
     if (!b) return res.status(404).json({ success: false, message: 'Бронювання вже скасоване.' });
     await refundBookingBonus(b);
     const told = await tellClient(b.client_chat_id, `❌ Замовлення #${id} скасовано\nПричина: ${reason}`);
+    pushBooking(b, `❌ Бронь на ${fmtDate(b.booking_date)} ${b.booking_time} скасовано. ${reason}`);
     tellGroup(`❌ #${id} (${b.name}, ${b.phone}, ${fmtDate(b.booking_date)} ${b.booking_time}) скасовано на сайті — ${adminWho(account)}\nПричина: ${reason}` +
       (told ? '' : '\nℹ️ Клієнт не підключений до бота: повідомте його вручну.'));
     res.json({ success: true, clientNotified: told });
@@ -2590,6 +2724,7 @@ app.post('/api/admin/booking/move', async (req, res) => {
     const newStr = `${fmtDate(date)} ${time}`;
     const told = await tellClient(b.client_chat_id,
       `🔄 Ваше замовлення #${id} у LEVEL VR CLUB перенесено.\n\n❌ Було: ${oldStr}\n✅ Тепер: ${newStr}`);
+    pushBooking(b, `🔄 Бронь перенесено: ${oldStr} → ${newStr}`);
     tellGroup(`🔄 #${id} (${b.name}, ${b.phone}) перенесено на сайті — ${adminWho(account)}\n${oldStr} → ${newStr}` +
       (told ? '' : '\nℹ️ Клієнт не підключений до бота: повідомте його вручну.'));
     res.json({ success: true, clientNotified: told });
@@ -2634,8 +2769,10 @@ function addBonusTx(q, userId, amount, kind, bookingId, note) {
     [userId, Math.trunc(amount), kind, bookingId || null, String(note || '').slice(0, 200)]);
 }
 const txOut = (t) => ({ amount: t.amount, kind: t.kind, note: String(t.note || '').replace(/\s*\[club:[\w-]+\]/g, ''), at: t.created_at });
-const tellUser = (user, text) => (user && user.telegram_id
-  ? bot.sendMessage(user.telegram_id, text).catch(() => {}) : Promise.resolve());
+const tellUser = (user, text) => {
+  if (user && user.id) pushToUser(user.id, 'Level VR Club', String(text).replace(/^🎮 LEVEL VR CLUB:\s*/, ''), '/app.html#bonus');
+  return user && user.telegram_id ? bot.sendMessage(user.telegram_id, text).catch(() => {}) : Promise.resolve();
+};
 const firstName = (name) => {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
   if (!parts.length) return 'Друг';

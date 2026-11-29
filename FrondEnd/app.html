@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Level VR Club</title>
+<meta name="description" content="Застосунок Level VR Club: бронювання, бали і нагадування перед грою.">
+<link rel="icon" href="images/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#050505">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Level VR">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+@font-face{font-family:KogniGear;src:url('fonts/KogniGear/KogniGear.woff2') format('woff2');font-display:swap}
+:root{--c:#00CACA;--p:#C2185B;--pl:#ff4f9a;--bg:#050505;--mut:#9aa3a3}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:#fff;font-family:"Noto Sans",Arial,sans-serif}
+body{min-height:100vh;padding:calc(env(safe-area-inset-top) + 6px) 0 calc(86px + env(safe-area-inset-bottom));
+ background:radial-gradient(120% 50% at 50% -10%,rgba(0,202,202,.12),transparent 60%),var(--bg)}
+.wrap{max-width:560px;margin:0 auto}
+.hd{display:flex;align-items:center;justify-content:space-between;padding:6px 18px 4px}
+.hd svg{width:62px;height:39px}.hello{color:var(--mut);font-size:14px}
+h1{font-family:KogniGear;font-weight:400;font-size:26px;letter-spacing:.04em;margin:14px 18px 4px}
+.card{position:relative;border:2px solid var(--c);background:rgba(5,5,5,.88);box-shadow:0 0 18px rgba(0,202,202,.22);margin:12px 16px;padding:14px 16px;
+ clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px))}
+.card.pk{border-color:var(--p);box-shadow:0 0 18px rgba(194,24,91,.28)}
+.lbl{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--c)}.pk .lbl{color:var(--pl)}
+.big{font-weight:800;font-size:28px;margin:6px 0 2px;letter-spacing:.01em}
+.muted{color:var(--mut);font-size:13px;line-height:1.45}
+.cnt{color:var(--c);font-weight:800;font-size:19px;text-shadow:0 0 8px rgba(0,202,202,.7)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.btn{display:block;width:calc(100% - 32px);text-align:center;background:var(--p);color:#fff;font:700 16px "Noto Sans",Arial;border:0;padding:15px;margin:14px 16px;text-decoration:none;letter-spacing:.03em;cursor:pointer;
+ clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,12px 100%,0 calc(100% - 12px))}
+.btn.c{background:transparent;border:2px solid var(--c);color:var(--c)}
+.b2{display:inline-block;border:1px solid var(--c);color:var(--c);padding:8px 12px;font-size:13px;margin:10px 6px 0 0;text-decoration:none;background:none;font-family:inherit;cursor:pointer}
+.b2.r{border-color:#e0245e;color:#ff5c8a}.b2.pk{border-color:var(--p);color:var(--pl)}
+.tab{position:fixed;bottom:0;left:0;right:0;z-index:5;height:calc(70px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);border-top:1px solid #0b5050;background:rgba(3,3,3,.96);backdrop-filter:blur(8px);display:grid;grid-template-columns:repeat(4,1fr)}
+.tab a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;color:#778;text-decoration:none}
+.tab a.on{color:var(--c);text-shadow:0 0 8px rgba(0,202,202,.7)}
+.tab svg,.ic{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ic{width:17px;height:17px;vertical-align:-3px}
+.pg{display:none}.pg.on{display:block}
+.bk{border-bottom:1px solid #123;padding:12px 2px}.bk:last-child{border:0}
+.tag{font-size:11px;padding:2px 7px;border:1px solid #5a5;color:#7d7;margin-left:6px}.tag.w{border-color:#a80;color:#fc4}
+.tx{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #112;font-size:14px}.tx b.p{color:#4f9}.tx b.m{color:#ff5c8a}
+.free{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.free span{font-size:13px;padding:4px 9px;border:1px solid #0b5050;color:var(--c)}.free span.z{color:#667;border-color:#223}
+.empty{color:var(--mut);text-align:center;padding:18px 10px}
+.toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#111;border:1px solid var(--c);padding:10px 16px;font-size:14px;z-index:9;max-width:90vw;text-align:center;display:none}
+.sw{position:relative;width:48px;height:28px;flex:0 0 auto}.sw input{opacity:0;width:0;height:0}.sw i{position:absolute;inset:0;background:#222;border:1px solid #345;border-radius:20px;transition:.2s}
+.sw i:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#889;border-radius:50%;transition:.2s}.sw input:checked+i{background:rgba(0,202,202,.25);border-color:var(--c)}.sw input:checked+i:before{transform:translateX(20px);background:var(--c)}
+.sk{color:#345;background:linear-gradient(90deg,#0b0b0b,#141414,#0b0b0b);background-size:200% 100%;animation:sk 1.2s infinite;height:16px;margin:8px 0}@keyframes sk{to{background-position:-200% 0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hd">
+    <a href="/" aria-label="Сайт клубу"><svg viewBox="0 0 128 80" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M102.267 34.1188L110.119 37.918L114.045 45.518V63.5037L110.119 71.1037L102.267 74.903H76.2995L72.5754 71.2989C71.5873 70.3425 70.2467 69.8054 68.8492 69.8054H59.156C57.7581 69.8054 56.418 70.3425 55.4298 71.2989L51.7057 74.903H25.7382L17.8865 71.1037L13.9602 63.5037V45.518L17.8865 37.918L25.7382 34.1188H102.267ZM103.511 29.0222H24.494L13.9591 34.1198L8.69165 44.3155V64.7068L13.9591 74.9025L24.494 80.0001H53.8886L59.156 74.9025H68.8492L74.1167 80.0001H103.511L114.046 74.9025L119.314 64.7068V44.3155L114.046 34.1198L103.511 29.0222Z" fill="#EEEEEE"/><path d="M65.5328 3.82318C67.9785 3.82318 71.8617 3.89452 76.4739 4.23541C81.8909 4.63541 86.9993 5.30701 91.6563 6.23134C97.4968 7.39057 102.584 8.94115 106.775 10.8397C111.539 12.9977 115.158 15.6122 117.533 18.611C117.977 19.1725 118.4 19.7457 118.801 20.3292C116.062 18.1763 112.778 16.3297 108.955 14.7969C98.7294 10.6966 84.0506 8.51159 64.0801 8.1172C64.0532 8.11669 64.0263 8.11618 63.9995 8.11618C63.9726 8.11618 63.9457 8.11618 63.9189 8.1172C43.9483 8.51159 29.2695 10.6966 19.0438 14.7969C15.2212 16.3297 11.9369 18.1768 9.19838 20.3297C9.59871 19.7457 10.0212 19.173 10.4663 18.6115C12.8403 15.6127 16.4596 12.9982 21.2235 10.8403C25.4158 8.94115 30.5026 7.39057 36.3432 6.23185C41.0007 5.30752 46.1091 4.63592 51.5261 4.23592C56.1388 3.89503 60.022 3.82369 62.4677 3.82369C62.9776 3.82369 63.4754 3.82675 63.9468 3.83287C63.9647 3.83287 63.9826 3.83287 64.0005 3.83287C64.0184 3.83287 64.0353 3.83287 64.0527 3.83287C64.5257 3.82675 65.0235 3.82369 65.5323 3.82369M65.5318 0C64.9429 0 64.4288 0.00407643 64 0.00968153C63.5707 0.00407643 63.0577 0 62.4682 0C52.2599 0 19.2735 1.20153 7.32896 16.2869C-6.35644 33.5715 2.73309 54.8031 5.87566 57.8431C5.91938 57.8854 5.97311 57.9282 6.03737 57.972V46.5345C4.0173 44.1819 2.73731 39.9975 3.48845 36.32C6.80168 20.0912 25.5228 12.6996 64 11.9399C102.477 12.6996 121.198 20.0912 124.512 36.32C125.262 39.9975 123.983 44.1819 121.963 46.5345V57.972C122.027 57.9282 122.081 57.8854 122.124 57.8431C125.267 54.8026 134.356 33.5715 120.671 16.2869C108.726 1.20051 75.738 0 65.5318 0Z" fill="#EEEEEE"/><path d="M85.0725 22.6573H42.9275L32.3926 26.479H95.6074L85.0725 22.6573Z" fill="#EEEEEE"/><path d="M85.6002 43.2942L82.6288 51.1923H96.851L94.3584 57.8165H80.1363L77.1649 65.7146H91.387L88.8945 72.3388H77.3898L77.325 72.2762L74.4364 69.4823C73.6536 68.7251 72.735 68.1462 71.7341 67.7666C71.0936 67.5241 70.4194 67.363 69.7246 67.2897L70.3172 65.7146L81.2451 36.67H101.646L102.212 36.9437L99.8224 43.2942H85.6002Z" fill="#EEEEEE"/><path d="M100.078 65.7147H109.033L107.629 69.4451L101.647 72.3389H90.7382L93.2307 65.7147L103.772 37.6984L108.157 39.8196L109.121 41.6831L100.078 65.7147Z" fill="#EEEEEE"/><path d="M58.2758 67.2902C57.6268 67.359 56.9958 67.5047 56.3937 67.7218C55.3455 68.0993 54.3842 68.694 53.5693 69.4823L50.7833 72.1768L50.6158 72.3388H39.1054L36.6128 65.7146L25.7887 36.9462L26.3592 36.67H46.7548L49.2473 43.2942H35.0252L37.9966 51.1923H52.2187L54.7113 57.8165H40.4891L43.4605 65.7146H57.6827L58.2758 67.2902Z" fill="#EEEEEE"/><path d="M37.2618 72.3388H26.3592L20.3695 69.442L16.5928 59.4043V46.1177L17.6626 44.0479L25.8145 65.7146H34.7692L37.2618 72.3388Z" fill="#EEEEEE"/><path d="M79.4015 36.67L68.4736 65.7146L67.8984 67.2433H60.1015L59.5263 65.7146L48.5984 36.67H55.4461L63.9999 59.4043L72.5538 36.67H79.4015Z" fill="#EEEEEE"/></svg></a>
+    <span class="hello" id="hello"></span>
+  </div>
+
+  <!-- ГОЛОВНА -->
+  <section class="pg on" id="pg-home">
+    <div id="homeAuth"></div>
+    <a class="btn" href="/index.html?src=app#booking">Забронювати гру</a>
+    <div class="card" id="freeCard"><div class="row"><span class="lbl">Зараз у клубі</span><span class="muted" id="freeNote"></span></div><div class="free" id="free"><div class="sk" style="width:70%"></div></div></div>
+    <div class="card" style="padding:12px 16px">
+      <div class="row"><span class="muted">Незалежності 46, Калинівка<br>щодня 10:00–22:00</span>
+        <span><a class="b2" style="margin:0" href="https://www.google.com/maps/search/?api=1&query=%D0%9D%D0%B5%D0%B7%D0%B0%D0%BB%D0%B5%D0%B6%D0%BD%D0%BE%D1%81%D1%82%D1%96+46+%D0%9A%D0%B0%D0%BB%D0%B8%D0%BD%D1%96%D0%B2%D0%BA%D0%B0" target="_blank" rel="noopener">Маршрут</a></span></div>
+    </div>
+  </section>
+
+  <!-- БРОНЬ -->
+  <section class="pg" id="pg-book">
+    <h1>Мої бронювання</h1>
+    <div id="bookList"></div>
+    <a class="btn" href="/index.html?src=app#booking">Нове бронювання</a>
+  </section>
+
+  <!-- БАЛИ -->
+  <section class="pg" id="pg-bonus">
+    <h1>Мої бали</h1>
+    <div id="bonusBox"></div>
+  </section>
+
+  <!-- ПРОФІЛЬ -->
+  <section class="pg" id="pg-me">
+    <h1>Профіль</h1>
+    <div id="meBox"></div>
+    <div class="card">
+      <div class="row"><div><b>Нагадування на телефон</b><div class="muted" id="pushNote">За годину до гри, підтвердження броні і нараховані бали.</div></div>
+        <label class="sw"><input type="checkbox" id="pushSw" onchange="togglePush(this.checked)"><i></i></label></div>
+    </div>
+    <div class="card" id="installCard" style="display:none"></div>
+    <div class="card" style="padding:12px 16px"><div class="row"><span class="muted">Питання? Телефонуйте:</span><a class="b2" style="margin:0" href="tel:+380985897388">098 589 73 88</a></div></div>
+  </section>
+</div>
+
+<nav class="tab">
+  <a href="#home" data-p="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg>Головна</a>
+  <a href="#book" data-p="book"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="1"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Бронь</a>
+  <a href="#bonus" data-p="bonus"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v10M9.5 9.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4"/></svg>Бали</a>
+  <a href="#me" data-p="me"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/></svg>Профіль</a>
+</nav>
+<div class="toast" id="toast"></div>
+
+<script>
+const API = 'https://level-vr-club.onrender.com';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const getToken = () => { try { return localStorage.getItem('levelAuthToken') || ''; } catch (e) { return ''; } };
+const money = (n) => (Math.round(+n || 0)).toLocaleString('uk-UA') + ' ₴';
+const DOW = ['неділя', 'понеділок', 'вівторок', 'середа', 'четвер', "п'ятниця", 'субота'];
+const MON = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
+let ME = null, BK = null, BON = null;
+
+function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => { e.style.display = 'none'; }, 3200); }
+async function api(path, opt) {
+  opt = opt || {};
+  const h = { 'Content-Type': 'application/json' };
+  const t = getToken(); if (t) h.Authorization = 'Bearer ' + t;
+  const r = await fetch(API + path, { method: opt.method || 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined, cache: 'no-store' });
+  if (r.status === 401) { try { localStorage.removeItem('levelAuthToken'); } catch (e) {} ME = null; throw Object.assign(new Error('auth'), { auth: true }); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok && !j.message) j.message = 'Помилка ' + r.status;
+  return j;
+}
+// Київський час бронювання → мітка часу
+function bkTime(b) { const [y, m, d] = b.date.split('-').map(Number); const [hh, mm] = String(b.time).split(':').map(Number); return new Date(y, m - 1, d, hh, mm).getTime(); }
+function dayLabel(t) {
+  const d = new Date(t), n = new Date(); const s = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime(), dd = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diff = Math.round((dd - s) / 864e5);
+  return diff === 0 ? 'сьогодні' : diff === 1 ? 'завтра' : `${DOW[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()]}`;
+}
+const pad = (n) => String(n).padStart(2, '0');
+function untilTxt(ms) { const m = Math.max(0, Math.round(ms / 6e4)); if (m >= 48 * 60) return 'через ' + Math.round(m / 1440) + ' дн.'; return 'через ' + Math.floor(m / 60) + ':' + pad(m % 60); }
+const what = (b) => (b.items || []).map((i) => `${esc(i.device)}${i.duration ? ' · ' + i.duration + ' год' : ''}`).join(', ');
+
+function loginCard(text) {
+  return `<div class="card"><div class="lbl">Вхід</div><p class="muted" style="font-size:14px">${text}</p><a class="btn c" style="width:100%;margin:10px 0 0" href="/account.html?src=app">Увійти через Telegram або Google</a></div>`;
+}
+function renderHome() {
+  $('hello').textContent = ME ? 'Привіт, ' + String(ME.name || '').split(' ')[0] : '';
+  if (!ME) { $('homeAuth').innerHTML = loginCard('Увійдіть, щоб бачити свої бронювання і бали та отримувати нагадування перед грою.'); return; }
+  let h = '';
+  const next = BK && BK.upcoming && BK.upcoming[0];
+  if (next) {
+    const t = bkTime(next);
+    h += `<div class="card"><div class="lbl">Наступна гра</div><div class="big">${dayLabel(t)} ${esc(next.time)}</div><div class="muted">${what(next)}</div>
+      <div class="row" style="margin-top:10px"><span class="cnt" data-t="${t}">${untilTxt(t - Date.now())}</span><span class="muted">${next.total ? 'до оплати ' + money(next.total - (next.bonusUsed || 0)) : ''}</span></div>
+      <a class="b2" href="https://www.google.com/maps/search/?api=1&query=%D0%9D%D0%B5%D0%B7%D0%B0%D0%BB%D0%B5%D0%B6%D0%BD%D0%BE%D1%81%D1%82%D1%96+46+%D0%9A%D0%B0%D0%BB%D0%B8%D0%BD%D1%96%D0%B2%D0%BA%D0%B0" target="_blank" rel="noopener">Як дістатись</a><a class="b2" href="tel:+380985897388">Подзвонити</a>
+      ${next.confirmed ? '<span class="tag">підтверджено</span>' : '<span class="tag w">чекає підтвердження</span>'}</div>`;
+  } else if (BK) {
+    h += `<div class="card"><div class="lbl">Наступна гра</div><p class="muted" style="font-size:14px;margin:8px 0 0">Поки немає бронювань. Забронюйте гру — і ми нагадаємо за годину до початку.</p></div>`;
+  }
+  if (BON) {
+    h += `<div class="card pk" onclick="go('bonus')" style="cursor:pointer"><div class="lbl">Мої бали</div><div class="row"><div class="big">${BON.balance}</div><span class="muted">= ${money(BON.balance)} знижки</span></div>
+      <div class="muted">+${BON.rules.percent}% з кожної гри · можна оплатити до ${BON.rules.maxShare}%</div><span class="b2 pk">Запроси друга: +${BON.rules.referral}</span></div>`;
+  }
+  $('homeAuth').innerHTML = h;
+}
+function renderBook() {
+  if (!ME) { $('bookList').innerHTML = loginCard('Увійдіть, щоб бачити свої бронювання.'); return; }
+  if (!BK) { $('bookList').innerHTML = '<div class="card"><div class="sk"></div><div class="sk" style="width:60%"></div></div>'; return; }
+  const up = BK.upcoming || [], past = (BK.past || []).slice(0, 15);
+  let h = `<div class="card"><div class="lbl">Майбутні</div>${up.length ? up.map((b) => {
+    const t = bkTime(b), canCancel = t - Date.now() >= 2 * 36e5;
+    return `<div class="bk"><div class="row"><b>${dayLabel(t)}, ${esc(b.time)}</b>${b.confirmed ? '<span class="tag">підтверджено</span>' : '<span class="tag w">чекає</span>'}</div>
+      <div class="muted">${what(b)}${b.total ? ' · ' + money(b.total) : ''}${b.bonusUsed ? ' (балами ' + b.bonusUsed + ')' : ''}</div>
+      ${canCancel ? `<button class="b2 r" onclick="cancelBk(${b.id})">Скасувати</button>` : '<div class="muted" style="font-size:12px;margin-top:6px">Скасувати чи перенести — за телефоном 098 589 73 88</div>'}</div>`;
+  }).join('') : '<div class="empty">Немає майбутніх бронювань</div>'}</div>`;
+  if (past.length) h += `<div class="card" style="border-color:#1d4d4d;box-shadow:none"><div class="lbl" style="color:#6aa">Минулі</div>${past.map((b) => `<div class="bk"><div class="row"><span>${esc(b.date.split('-').reverse().join('.'))}, ${esc(b.time)}</span><span class="muted">${b.total ? money(b.total) : ''}</span></div><div class="muted">${what(b)}</div></div>`).join('')}</div>`;
+  $('bookList').innerHTML = h;
+}
+async function cancelBk(id) {
+  if (!confirm('Скасувати це бронювання? Списані бали повернуться.')) return;
+  try { const j = await api('/api/me/booking/cancel', { method: 'POST', body: { id } }); if (j.success) { toast('Бронювання скасовано'); await loadAll(); } else toast(j.message || 'Не вдалося скасувати'); }
+  catch (e) { toast(e.auth ? 'Увійдіть знову' : 'Немає зв\'язку'); }
+}
+function renderBonus() {
+  if (!ME) { $('bonusBox').innerHTML = loginCard('Увійдіть, щоб бачити і використовувати бали.'); return; }
+  if (!BON) { $('bonusBox').innerHTML = '<div class="card"><div class="sk"></div></div>'; return; }
+  const R = BON.rules;
+  $('bonusBox').innerHTML = `<div class="card pk"><div class="lbl">На рахунку</div><div class="row"><div class="big" style="font-size:40px">${BON.balance}</div><span class="muted">1 бал = 1 ₴</span></div>
+     <div class="muted">+${R.percent}% від кожної гри повертається балами. Оплатити балами можна до ${R.maxShare}% вартості гри.${BON.expiresAt ? '<br>Згорять, якщо не грати до ' + new Date(BON.expiresAt).toLocaleDateString('uk-UA') + '.' : ''}</div></div>
+   <div class="card"><div class="lbl">Запроси друга — отримай +${R.referral}</div><p class="muted" style="margin:8px 0">Друг реєструється за вашим посиланням і приходить грати — вам обом нараховуються бали.</p>
+     <div class="row"><code style="color:var(--c);font-size:13px;word-break:break-all">${esc(BON.refLink)}</code></div>
+     <button class="b2" onclick="shareRef()">Поділитися</button><button class="b2" onclick="copyRef()">Копіювати</button></div>
+   <div class="card"><div class="lbl">Історія</div>${(BON.history || []).length ? BON.history.slice(0, 30).map((t) => `<div class="tx"><span>${esc(t.note || t.kind)}<br><span class="muted" style="font-size:12px">${new Date(t.at || t.created_at).toLocaleDateString('uk-UA')}</span></span><b class="${t.amount > 0 ? 'p' : 'm'}">${t.amount > 0 ? '+' : ''}${t.amount}</b></div>`).join('') : '<div class="empty">Ще немає операцій</div>'}</div>`;
+}
+function shareRef() { const u = BON && BON.refLink; if (!u) return; if (navigator.share) navigator.share({ title: 'Level VR Club', text: 'Приходь грати в Level VR Club — за моїм посиланням отримаєш бонуси!', url: u }).catch(() => {}); else copyRef(); }
+function copyRef() { const u = BON && BON.refLink; if (!u) return; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Посилання скопійовано')).catch(() => toast(u)); }
+function renderMe() {
+  $('meBox').innerHTML = ME ? `<div class="card"><div class="lbl">Акаунт</div><div class="big" style="font-size:22px">${esc(ME.name || '')}</div><div class="muted">${esc(ME.phone || 'телефон не вказано')}</div>
+     <a class="b2" href="/account.html?src=app">Мої дані</a><button class="b2 r" onclick="logout()">Вийти</button></div>` : loginCard('Увійдіть, щоб отримувати нагадування і бачити бали.');
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const ic = $('installCard');
+  if (!standalone && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+    ic.style.display = '';
+    ic.innerHTML = ios ? '<div class="lbl">Встановити на телефон</div><p class="muted" style="font-size:14px;margin:8px 0 0">У Safari натисніть «Поділитися» → «На початковий екран» → «Додати». Після цього можна ввімкнути нагадування.</p>'
+      : '<div class="lbl">Встановити на телефон</div><button class="btn" style="width:100%;margin:10px 0 0" onclick="window.LevelInstall&&LevelInstall.canPrompt()?LevelInstall.prompt():toast(\'Меню браузера ⋮ → «Встановити застосунок»\')">Встановити застосунок</button>';
+  } else ic.style.display = 'none';
+}
+async function logout() { try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {} try { localStorage.removeItem('levelAuthToken'); } catch (e) {} ME = BK = BON = null; renderAll(); toast('Ви вийшли'); }
+
+/* ---- сповіщення ---- */
+function b64ToU8(b) { const p = '='.repeat((4 - b.length % 4) % 4); const s = atob((b + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...s].map((c) => c.charCodeAt(0))); }
+async function pushState() {
+  const sw = $('pushSw'), note = $('pushNote');
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    sw.disabled = true; note.textContent = /iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'На iPhone сповіщення працюють, коли застосунок встановлено на початковий екран (iOS 16.4+).' : 'Цей браузер не підтримує сповіщення.'; return;
+  }
+  try { const reg = await navigator.serviceWorker.ready; const s = await reg.pushManager.getSubscription(); sw.checked = !!s && Notification.permission === 'granted'; } catch (e) {}
+  if (Notification.permission === 'denied') note.textContent = 'Сповіщення заблоковані в налаштуваннях браузера для цього сайту.';
+}
+async function togglePush(on) {
+  const sw = $('pushSw');
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    if (!on) { const s = await reg.pushManager.getSubscription(); if (s) { await api('/api/push/unsubscribe', { method: 'POST', body: { endpoint: s.endpoint } }).catch(() => {}); await s.unsubscribe(); } toast('Сповіщення вимкнено'); return; }
+    if (!ME) { sw.checked = false; toast('Спершу увійдіть в акаунт'); return go('me'); }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { sw.checked = false; toast('Дозвольте сповіщення, щоб отримувати нагадування'); return; }
+    const k = await api('/api/push/key');
+    if (!k.key) { sw.checked = false; toast('Сповіщення ще налаштовуються — спробуйте пізніше'); return; }
+    let s = await reg.pushManager.getSubscription();
+    if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(k.key) });
+    const j = await api('/api/push/subscribe', { method: 'POST', body: { sub: s.toJSON(), test: true } });
+    if (j.success) toast('Готово! Нагадаємо за годину до гри'); else { sw.checked = false; toast(j.message || 'Не вдалося'); }
+  } catch (e) { sw.checked = false; toast(e.auth ? 'Увійдіть знову' : 'Не вдалося ввімкнути сповіщення'); }
+}
+
+/* ---- що вільно ---- */
+async function loadFree() {
+  try {
+    const j = await api('/api/free-now');
+    if (!j.success) throw 0;
+    if (!j.open) { $('free').innerHTML = '<span class="z">Клуб зачинений · працюємо 10:00–22:00</span>'; $('freeNote').textContent = ''; return; }
+    const f = j.free || {}, L = [['PS5', f.ps5], ['Oculus', f.oculus], ['PS VR2', f.vr2], ['VIP', f.vip]];
+    $('free').innerHTML = (j.power ? `<span class="z">⚡ без світла до ${esc(j.power.until)}</span>` : '') + L.map(([n, v]) => `<span class="${v > 0 ? '' : 'z'}">${n}${v > 1 ? ' × ' + v : ''}${v > 0 ? '' : ' — зайнято'}</span>`).join('');
+    $('freeNote').textContent = 'на найближчу годину';
+  } catch (e) { $('free').innerHTML = '<span class="z">Немає зв\'язку з клубом</span>'; }
+}
+
+/* ---- навігація ---- */
+function go(p) { if (!['home', 'book', 'bonus', 'me'].includes(p)) p = 'home'; document.querySelectorAll('.pg').forEach((x) => x.classList.toggle('on', x.id === 'pg-' + p)); document.querySelectorAll('.tab a').forEach((a) => a.classList.toggle('on', a.dataset.p === p)); if (location.hash !== '#' + p) history.replaceState(null, '', '#' + p); window.scrollTo(0, 0); }
+document.querySelectorAll('.tab a').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(a.dataset.p); }));
+function renderAll() { renderHome(); renderBook(); renderBonus(); renderMe(); }
+async function loadAll() {
+  if (!getToken()) { ME = null; renderAll(); return; }
+  try {
+    const me = await api('/api/me'); ME = me.success ? me.user : null; renderAll();
+    if (!ME) return;
+    const [b, bo] = await Promise.all([api('/api/me/bookings').catch(() => null), api('/api/bonus').catch(() => null)]);
+    BK = b && b.success ? b : { upcoming: [], past: [] }; BON = bo && bo.success ? bo : null;
+  } catch (e) { if (!e.auth) toast('Немає зв\'язку — показуємо останні дані'); }
+  renderAll();
+}
+setInterval(() => document.querySelectorAll('.cnt[data-t]').forEach((e) => { e.textContent = untilTxt(+e.dataset.t - Date.now()); }), 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadAll(); loadFree(); } });
+go((location.hash || '#home').slice(1));
+renderAll(); loadAll(); loadFree(); pushState();
+</script>
+<script src="/pwa.js" defer></script>
+</body>
+</html>

@@ -9,6 +9,12 @@
         <title>Особистий кабінет | Level VR Club</title>
         <link href="styles.css" rel="stylesheet"/>
         <link rel="icon" href="images/favicon.svg" type="image/svg+xml">
+        <link rel="manifest" href="/manifest.webmanifest">
+        <meta name="theme-color" content="#050505">
+        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-title" content="Level VR">
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
         <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
@@ -592,6 +598,7 @@
                     if (st === 'ok') {
                         stopWaiting();
                         LevelAuth.setToken(r.data.token);
+                        if (/[?&]src=app\b/.test(location.search)) { location.replace('/app.html#home'); return; }
                         showUser(r.data.user);
                     } else if (st === 'denied') {
                         stopWaiting();
@@ -660,6 +667,7 @@
                     if (r.status === 200 && r.data.success) {
                         stopWaiting();
                         LevelAuth.setToken(r.data.token);
+                        if (/[?&]src=app\b/.test(location.search)) { location.replace('/app.html#home'); return; }
                         showUser(r.data.user);
                     } else {
                         setMsg('acc-login-msg', r.data.message || 'Не вдалося увійти через Google.');
@@ -1558,5 +1566,6 @@
         
 
                         
-    </body>
+    <script src="/pwa.js" defer></script>
+</body>
 </html>

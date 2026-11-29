@@ -1,0 +1,22 @@
+{
+  "name": "Level VR Club",
+  "short_name": "Level VR",
+  "description": "Бронювання, бали і нагадування Level VR Club у Калинівці",
+  "lang": "uk",
+  "id": "/app.html",
+  "start_url": "/app.html?src=app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050505",
+  "theme_color": "#050505",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Забронювати", "url": "/index.html?src=app#booking" },
+    { "name": "Мої бали", "url": "/app.html#bonus" }
+  ]
+}
