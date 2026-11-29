@@ -239,7 +239,7 @@ async function loadFree() {
     if (!j.success) throw 0;
     if (!j.open) { $('free').innerHTML = '<span class="z">Клуб зачинений · працюємо 10:00–22:00</span>'; $('freeNote').textContent = ''; return; }
     const f = j.free || {}, L = [['PS5', f.ps5], ['Oculus', f.oculus], ['PS VR2', f.vr2], ['VIP', f.vip]];
-    $('free').innerHTML = (j.power ? `<span class="z">⚡ без світла до ${esc(j.power.until)}</span>` : '') + L.map(([n, v]) => `<span class="${v > 0 ? '' : 'z'}">${n}${v > 1 ? ' × ' + v : ''}${v > 0 ? '' : ' — зайнято'}</span>`).join('');
+    $('free').innerHTML = (j.power ? `<span style="color:#FFC857;border-color:#6a5a20">⚡ можливе відключення ${esc(j.power.from)}–${esc(j.power.to)}</span>` : '') + L.map(([n, v]) => `<span class="${v > 0 ? '' : 'z'}">${n}${v > 1 ? ' × ' + v : ''}${v > 0 ? '' : ' — зайнято'}</span>`).join('');
     $('freeNote').textContent = 'на найближчу годину';
   } catch (e) { $('free').innerHTML = '<span class="z">Немає зв\'язку з клубом</span>'; }
 }

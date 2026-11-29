@@ -775,7 +775,7 @@ function evaluateRequest(existing, date, time, cart) {
     { ps5: 0, oculus: 0, vr2: 0, vrAny: 0, vip: 0 }
   );
   const suggestions = suggestStarts(existing, cart, date, start);
-  const off = powerConflict(date, start, end);
+  const off = clubPower.mode === 'block' ? powerConflict(date, start, end) : null;
   if (off) {
     const alt = suggestions && suggestions.length ? ` Вільний час: ${suggestions.slice(0, 3).join(', ')}.` : '';
     return { ok: false, free, suggestions, power: true, message: `З ${hhmm(off[0])} до ${hhmm(Math.min(off[1], 1439))} за графіком немає світла, тому цей час недоступний.${alt}` };
@@ -794,10 +794,11 @@ function clubLiveRows(date) {
 }
 // Графік відключень світла (присилає програма клубу). У ці години сайт не приймає бронювань.
 // days: { 'YYYY-MM-DD': [[fromMin, toMin], ...] } — київський час.
-let clubPower = { at: 0, days: {} };
+let clubPower = { at: 0, days: {}, mode: 'warn' }; // mode: warn — лише попереджати, block — закривати бронювання
 function powerWindows(date) { return (clubPower.days && clubPower.days[date]) || []; }
 function powerRows(date) {
   const rows = [];
+  if (clubPower.mode !== 'block') return rows;
   for (const [from, to] of powerWindows(date)) {
     const duration = (to - from) / 60;
     const cart = [];
@@ -811,6 +812,11 @@ function powerRows(date) {
 }
 function powerConflict(date, start, end) {
   return powerWindows(date).find(([f, t]) => start < t && end > f) || null;
+}
+// Попередження для клієнта: «за графіком можливе відключення»
+function powerNote(date, start, end) {
+  const w = powerConflict(date, start, end);
+  return w ? { from: hhmm(w[0]), to: hhmm(Math.min(w[1], 1439)).replace('23:59', '24:00'), block: clubPower.mode === 'block' } : null;
 }
 const loadDayRows = async (db, date) => {
   const r = await db.query('SELECT booking_time, cart_details FROM bookings WHERE booking_date = $1', [date]);
@@ -854,6 +860,8 @@ app.post('/api/availability', async (req, res) => {
     const verdict = cart.length ? evaluateRequest(existing, date, time, cart) : { ok: true };
     out.ok = verdict.ok;
     if (!verdict.ok) { out.message = verdict.message; out.suggestions = verdict.suggestions; }
+    const pn = powerNote(date, start, start + hours * 60);
+    if (pn) out.power = pn;
 
     res.set('Cache-Control', 'no-store');
     res.json(out);
@@ -1896,8 +1904,8 @@ app.get('/api/free-now', async (req, res) => {
     if (now.min < OPEN_MIN || now.min >= CLOSE_MIN) return res.json({ success: true, open: false });
     const { rows } = await loadDayRows(pool, now.date);
     const free = windowFree(dayIntervals(rows), now.min, Math.min(now.min + 60, CLOSE_MIN));
-    const off = powerConflict(now.date, now.min, now.min + 1);
-    res.json({ success: true, open: true, free, power: off ? { until: hhmm(Math.min(off[1], 1439)) } : null });
+    const pn = powerNote(now.date, now.min, now.min + 60);
+    res.json({ success: true, open: true, free, power: pn });
   } catch (e) {
     console.error('free-now:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
@@ -2445,7 +2453,7 @@ app.post('/api/club/power', async (req, res) => {
     // старі дати відкидаємо, нові замінюють попередні
     const keep = {};
     for (const [d, w] of Object.entries(clubPower.days || {})) if (d >= today) keep[d] = w;
-    clubPower = { at: Date.now(), days: { ...keep, ...days } };
+    clubPower = { at: Date.now(), days: { ...keep, ...days }, mode: b.mode === 'block' ? 'block' : 'warn' };
     res.set('Cache-Control', 'no-store');
     res.json({ success: true, days: Object.keys(clubPower.days).length });
   } catch (e) {
