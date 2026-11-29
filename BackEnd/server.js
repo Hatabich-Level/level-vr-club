@@ -763,6 +763,11 @@ function evaluateRequest(existing, date, time, cart) {
     { ps5: 0, oculus: 0, vr2: 0, vrAny: 0, vip: 0 }
   );
   const suggestions = suggestStarts(existing, cart, date, start);
+  const off = powerConflict(date, start, end);
+  if (off) {
+    const alt = suggestions && suggestions.length ? ` Вільний час: ${suggestions.slice(0, 3).join(', ')}.` : '';
+    return { ok: false, free, suggestions, power: true, message: `З ${hhmm(off[0])} до ${hhmm(Math.min(off[1], 1439))} за графіком немає світла, тому цей час недоступний.${alt}` };
+  }
   return { ok: false, free, suggestions, message: shortageMessage(start, end, need, free, suggestions) };
 }
 
@@ -775,9 +780,29 @@ function clubLiveRows(date) {
   if (Date.now() - clubLive.at > CLUB_LIVE_TTL || clubLive.date !== date) return [];
   return clubLive.rows;
 }
+// Графік відключень світла (присилає програма клубу). У ці години сайт не приймає бронювань.
+// days: { 'YYYY-MM-DD': [[fromMin, toMin], ...] } — київський час.
+let clubPower = { at: 0, days: {} };
+function powerWindows(date) { return (clubPower.days && clubPower.days[date]) || []; }
+function powerRows(date) {
+  const rows = [];
+  for (const [from, to] of powerWindows(date)) {
+    const duration = (to - from) / 60;
+    const cart = [];
+    for (let i = 0; i < CAPACITY.ps5; i++) cart.push({ device: 'PlayStation 5', duration });
+    for (let i = 0; i < CAPACITY.oculus; i++) cart.push({ device: 'Oculus 2', duration });
+    for (let i = 0; i < CAPACITY.vr2; i++) cart.push({ device: 'PS VR2', duration });
+    for (let i = 0; i < CAPACITY.vip; i++) cart.push({ device: 'VIP кімната', duration });
+    rows.push({ booking_time: hhmm(from), cart_details: cart });
+  }
+  return rows;
+}
+function powerConflict(date, start, end) {
+  return powerWindows(date).find(([f, t]) => start < t && end > f) || null;
+}
 const loadDayRows = async (db, date) => {
   const r = await db.query('SELECT booking_time, cart_details FROM bookings WHERE booking_date = $1', [date]);
-  return { rows: r.rows.concat(clubLiveRows(date)) };
+  return { rows: r.rows.concat(clubLiveRows(date), powerRows(date)) };
 };
 
 // Для сайту: скільки вільно на обраний час і чи пройде обраний набір (без створення бронювання)
@@ -2263,6 +2288,36 @@ app.post('/api/club/live', async (req, res) => {
     res.json({ success: true, busy: rows.length });
   } catch (e) {
     console.error('club/live:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+// Програма клубу надсилає графік відключень світла на сьогодні/завтра.
+// body: { days: { 'YYYY-MM-DD': [['10:00','12:00'], ...] } }; порожній список для дати — світло буде весь день.
+app.post('/api/club/power', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const today = kyivToday().date;
+    const days = {};
+    for (const [date, list] of Object.entries(b.days && typeof b.days === 'object' ? b.days : {}).slice(0, 4)) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < today) continue;
+      const w = [];
+      for (const x of (Array.isArray(list) ? list : []).slice(0, 12)) {
+        const f = toMin(x && x[0]), t = x && x[1] === '24:00' ? 1440 : toMin(x && x[1]);
+        if (f === null || t === null || t <= f || f < 0 || t > 1440) continue;
+        w.push([f, t]);
+      }
+      days[date] = w;
+    }
+    // старі дати відкидаємо, нові замінюють попередні
+    const keep = {};
+    for (const [d, w] of Object.entries(clubPower.days || {})) if (d >= today) keep[d] = w;
+    clubPower = { at: Date.now(), days: { ...keep, ...days } };
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, days: Object.keys(clubPower.days).length });
+  } catch (e) {
+    console.error('club/power:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
   }
 });
