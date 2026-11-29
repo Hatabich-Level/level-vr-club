@@ -598,6 +598,7 @@ function validateBooking(b) {
     cart.push({ device, duration, persons: Number.isFinite(persons) ? persons : undefined, price });
     total += price;
   }
+  if (lateStartFail(startMin, cart)) return fail(lateStartFail(startMin, cart));
 
   const longest = Math.max(...cart.map((c) => c.duration));
   if (startMin + longest * 60 > 22 * 60) {
@@ -620,6 +621,11 @@ const CAPACITY = { ps5: 3, oculus: 2, vr2: 1, vip: 1 };
 const OPEN_MIN = 10 * 60;
 const CLOSE_MIN = 22 * 60;
 const LAST_START_MIN = 21 * 60; // найпізніший початок гри; закінчитись можна й після 22:00
+// Почати о 21:00 можна лише на 1 годину
+function lateStartFail(startMin, cart) {
+  const longest = Math.max(0, ...(cart || []).map((i) => Number(i.duration) || 1));
+  return startMin >= LAST_START_MIN && longest > 1 ? 'О 21:00 можна взяти лише 1 годину. Щоб грати довше, оберіть раніший час.' : null;
+}
 
 const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 const toMin = (t) => {
@@ -876,7 +882,10 @@ app.post('/api/availability', async (req, res) => {
     const verdict = cart.length ? evaluateRequest(existing, date, time, cart) : { ok: true };
     out.ok = verdict.ok;
     if (!verdict.ok) { out.message = verdict.message; out.suggestions = verdict.suggestions; }
-    else { const gf = genRuleFail(date, time, cart); if (gf) { out.ok = false; out.gen = true; out.message = gf; out.suggestions = []; } }
+    else {
+      const gf = lateStartFail(start, cart) || genRuleFail(date, time, cart);
+      if (gf) { out.ok = false; out.gen = !lateStartFail(start, cart); out.message = gf; out.suggestions = []; }
+    }
     const pn = powerNote(date, start, start + hours * 60);
     if (pn) out.power = pn;
 
