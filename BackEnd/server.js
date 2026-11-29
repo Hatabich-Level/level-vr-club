@@ -576,8 +576,8 @@ function validateBooking(b) {
   if (when - now > 365 * 24 * 60 * 60 * 1000) return fail('Бронювання можливе не більш ніж на рік уперед.');
 
   const startMin = hh * 60 + mm;
-  if (startMin < 10 * 60 || startMin >= 22 * 60) {
-    return fail('Клуб працює щодня з 10:00 до 22:00. Оберіть час у цей проміжок.');
+  if (startMin < OPEN_MIN || startMin > LAST_START_MIN) {
+    return fail('Клуб працює щодня з 10:00 до 22:00, останній запис на гру — о 21:00. Оберіть час з 10:00 до 21:00.');
   }
 
   if (!Array.isArray(b.cart) || b.cart.length < 1 || b.cart.length > 10) {
@@ -619,6 +619,7 @@ const PHONE_TAIL_SQL = "RIGHT(regexp_replace(phone, '\\D', '', 'g'), 9)";
 const CAPACITY = { ps5: 3, oculus: 2, vr2: 1, vip: 1 };
 const OPEN_MIN = 10 * 60;
 const CLOSE_MIN = 22 * 60;
+const LAST_START_MIN = 21 * 60; // найпізніший початок гри; закінчитись можна й після 22:00
 
 const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 const toMin = (t) => {
@@ -735,7 +736,7 @@ function suggestStarts(existing, cart, date, requestedStart) {
   const maxDur = Math.max(60, ...cart.map((i) => (Number(i.duration) || 1) * 60));
   const today = kyivToday();
   const out = [];
-  for (let s = OPEN_MIN; s + maxDur <= CLOSE_MIN; s += 30) {
+  for (let s = OPEN_MIN; s <= LAST_START_MIN; s += 30) {
     if (s === requestedStart) continue;
     if (date === today.date && s < today.min) continue;
     if (fits(existing, itemIntervals(s, cart))) out.push(s);
@@ -863,7 +864,7 @@ app.post('/api/availability', async (req, res) => {
 
     const out = {
       success: true, date, time, hours,
-      open: start >= OPEN_MIN && start + hours * 60 <= CLOSE_MIN,
+      open: start >= OPEN_MIN && start <= LAST_START_MIN,
       resources: {
         ps5: { total: CAPACITY.ps5, free: free.ps5, busy: CAPACITY.ps5 - free.ps5 },
         oculus: { total: CAPACITY.oculus, free: free.oculus, busy: CAPACITY.oculus - free.oculus },

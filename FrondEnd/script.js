@@ -164,7 +164,7 @@ function renderAvailability(box, data, onPickTime) {
     wrap.appendChild(chips);
 
     if (data.open === false) {
-        wrap.appendChild(mk('div', 'margin-top:8px;color:#FFC857', 'Клуб працює щодня з 10:00 до 22:00.'));
+        wrap.appendChild(mk('div', 'margin-top:8px;color:#FFC857', 'Клуб працює щодня з 10:00 до 22:00, останній запис на гру — о 21:00.'));
     }
 
     if (data.power && !data.power.block && !data.gen) {
