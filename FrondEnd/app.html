@@ -50,6 +50,16 @@ h1{font-family:KogniGear;font-weight:400;font-size:26px;letter-spacing:.04em;mar
 .toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#111;border:1px solid var(--c);padding:10px 16px;font-size:14px;z-index:9;max-width:90vw;text-align:center;display:none}
 .sw{position:relative;width:48px;height:28px;flex:0 0 auto}.sw input{opacity:0;width:0;height:0}.sw i{position:absolute;inset:0;background:#222;border:1px solid #345;border-radius:20px;transition:.2s}
 .sw i:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;background:#889;border-radius:50%;transition:.2s}.sw input:checked+i{background:rgba(0,202,202,.25);border-color:var(--c)}.sw input:checked+i:before{transform:translateX(20px);background:var(--c)}
+.tab.a5{grid-template-columns:repeat(5,1fr)}
+.seg{display:flex;margin:10px 16px 0;border:1px solid #0b5050}.seg button{flex:1;background:none;border:0;color:#889;font:600 14px "Noto Sans",Arial;padding:10px 4px;cursor:pointer}.seg button.on{background:rgba(0,202,202,.14);color:var(--c)}
+.hall{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.pl{border:1px solid #1d4d4d;padding:10px;min-height:86px}.pl.busy{border-color:var(--c);box-shadow:inset 0 0 12px rgba(0,202,202,.15)}.pl.warn{border-color:#d9a400}.pl.over{border-color:#e0245e}.pl.pause{border-color:#e0245e;opacity:.85}
+.pl h4{margin:0 0 4px;font-size:14px;display:flex;justify-content:space-between;gap:6px}.pl h4 small{color:#678;font-weight:400}.pl .t{font-weight:800;font-size:22px;font-variant-numeric:tabular-nums}.pl.warn .t{color:#fc4}.pl.over .t{color:#ff5c8a}
+.tag.t{border-color:#a5f;color:#c9f}.tag.n{border-color:#e0245e;color:#ff5c8a}
+.pwr{display:block;width:100%;margin:12px 0 0;padding:14px;font:700 16px "Noto Sans",Arial;border:2px solid #e0245e;background:rgba(224,36,94,.12);color:#ff7aa5;cursor:pointer}.pwr.on{border-color:#4c4;background:rgba(80,200,80,.12);color:#8f8}
+.inp{width:100%;background:#0b0b0b;border:1px solid #1d4d4d;color:#fff;font:15px "Noto Sans",Arial;padding:11px 12px;margin-top:8px;outline:none}.inp:focus{border-color:var(--c)}
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.65);display:none;align-items:flex-end;justify-content:center}.sheet.on{display:flex}
+.sheet>div{width:100%;max-width:560px;background:#070909;border-top:2px solid var(--c);padding:16px 16px calc(18px + env(safe-area-inset-bottom));max-height:86vh;overflow:auto}
+.cl{padding:11px 2px;border-bottom:1px solid #123;cursor:pointer}.cl:last-child{border:0}
 .sk{color:#345;background:linear-gradient(90deg,#0b0b0b,#141414,#0b0b0b);background-size:200% 100%;animation:sk 1.2s infinite;height:16px;margin:8px 0}@keyframes sk{to{background-position:-200% 0}}
 </style>
 </head>
@@ -93,14 +103,27 @@ h1{font-family:KogniGear;font-weight:400;font-size:26px;letter-spacing:.04em;mar
         <label class="sw"><input type="checkbox" id="pushSw" onchange="togglePush(this.checked)"><i></i></label></div>
     </div>
     <div class="card" id="installCard" style="display:none"></div>
+    <div class="card" id="admPushHint" style="display:none"></div>
     <div class="card" style="padding:12px 16px"><div class="row"><span class="muted">Питання? Телефонуйте:</span><a class="b2" style="margin:0" href="tel:+380985897388">098 589 73 88</a></div></div>
   </section>
+
+  <!-- АДМІН (лише для адміністраторів сайту) -->
+  <section class="pg" id="pg-adm">
+    <div class="row" style="padding-right:16px"><h1>Адмін</h1><button class="b2 pk" style="margin:14px 0 0" onclick="testBooking()">🧪 Тестова бронь</button></div>
+    <div class="seg"><button data-s="hall" class="on" onclick="admSeg('hall')">Зал</button><button data-s="bk" onclick="admSeg('bk')">Бронювання</button><button data-s="cl" onclick="admSeg('cl')">Клієнти</button></div>
+    <div id="admHall"></div>
+    <div id="admBk" style="display:none"></div>
+    <div id="admCl" style="display:none"><div class="card"><input class="inp" style="margin:0" id="clQ" placeholder="Пошук: ім'я, телефон або 4 цифри" oninput="renderClients()" autocomplete="off"><div id="clList"></div></div></div>
+  </section>
 </div>
+
+<div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()"><div id="sheetBox"></div></div>
 
 <nav class="tab">
   <a href="#home" data-p="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg>Головна</a>
   <a href="#book" data-p="book"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="1"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Бронь</a>
   <a href="#bonus" data-p="bonus"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v10M9.5 9.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4"/></svg>Бали</a>
+  <a href="#adm" data-p="adm" id="tabAdm" style="display:none"><svg viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg>Адмін</a>
   <a href="#me" data-p="me"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/></svg>Профіль</a>
 </nav>
 <div class="toast" id="toast"></div>
@@ -244,10 +267,160 @@ async function loadFree() {
   } catch (e) { $('free').innerHTML = '<span class="z">Немає зв\'язку з клубом</span>'; }
 }
 
+/* ---- адмін ---- */
+let ADM = { seg: 'hall', hall: null, hallAt: 0, ov: null, cl: null, busy: false };
+const admOn = () => ME && ME.isAdmin && $('pg-adm').classList.contains('on') && !document.hidden;
+function openSheet(h) { $('sheetBox').innerHTML = h; $('sheet').classList.add('on'); }
+function closeSheet() { $('sheet').classList.remove('on'); }
+function admPushHint() {
+  const e = $('admPushHint'); if (!e) return;
+  if (ME && ME.isAdmin) { e.style.display = ''; e.innerHTML = '<div class="lbl">Ви адміністратор</div><p class="muted" style="margin:8px 0 0">Увімкніть «Нагадування на телефон» вище — тоді сюди приходитимуть нові бронювання і скасування клієнтів.</p>'; }
+  else e.style.display = 'none';
+}
+function admSeg(s) {
+  ADM.seg = s; document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.s === s));
+  $('admHall').style.display = s === 'hall' ? '' : 'none'; $('admBk').style.display = s === 'bk' ? '' : 'none'; $('admCl').style.display = s === 'cl' ? '' : 'none';
+  admLoad();
+}
+async function admLoad() {
+  if (!(ME && ME.isAdmin)) return;
+  try {
+    if (ADM.seg === 'hall') { const j = await api('/api/admin/hall'); if (j.success) { ADM.hall = j; ADM.hallAt = Date.now(); } renderHall(); }
+    else if (ADM.seg === 'bk') { if (!ADM.ov) renderAdmBk(); const j = await api('/api/admin/overview'); if (j.success) ADM.ov = j; renderAdmBk(); }
+    else { if (!ADM.cl) { $('clList').innerHTML = '<div class="sk"></div><div class="sk" style="width:60%"></div>'; const j = await api('/api/admin/clients'); if (j.success) ADM.cl = j.clients; } renderClients(); }
+  } catch (e) { if (!e.auth) toast('Немає зв\'язку з сервером'); else { renderAll(); } }
+}
+const hms = (ms) => { ms = Math.max(0, ms); const m = Math.floor(ms / 6e4); return Math.floor(m / 60) + ':' + pad(m % 60); };
+const clock = (t) => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+function renderHall() {
+  const box = $('admHall'), j = ADM.hall;
+  if (!j) { box.innerHTML = '<div class="card"><div class="sk"></div><div class="sk" style="width:60%"></div></div>'; return; }
+  const H = j.hall, skew = j.now - ADM.hallAt, now = Date.now() + skew;
+  if (!H) { box.innerHTML = '<div class="card"><div class="lbl">Зал</div><p class="muted" style="font-size:14px">Програма в клубі ще не надсилала стан залу. Він з\'явиться, коли в клубі запущено PS Клуб версії 1.21.9 або новішої з налаштованим сайтом бронювань.</p></div>'; return; }
+  const age = now - j.at, stale = age > 75e3, P = H.places || [];
+  const busy = P.filter((p) => p.busy).length;
+  const pend = j.cmd && now - j.cmd.at < 10 * 6e4;
+  let h = `<div class="card"><div class="row"><span class="lbl">Зал зараз</span><span class="muted">${stale ? '<b style="color:#ff5c8a">програма не на зв\'язку з ' + clock(j.at) + '</b>' : 'оновлено ' + clock(j.at)}${H.admin ? ' · ' + esc(H.admin) : ''}</span></div>
+    <div class="row" style="margin-top:6px"><span>Зайнято <b class="cnt">${busy}</b> з ${P.length}</span><span class="muted">Каса: ${money(H.totals.cash)} гот. · ${money(H.totals.card)} карт.</span></div>
+    ${H.power ? `<div class="muted" style="margin-top:6px;color:${H.paused ? '#ff7aa5' : H.power.state === 'on' ? '#8c8' : '#FFC857'}">⚡ ${esc(H.power.text)}</div>` : ''}
+    <div class="hall">${P.map((p) => {
+      if (!p.busy) return `<div class="pl"><h4>${esc(p.name)}<small>${esc(p.group)}</small></h4><div class="muted">Вільно</div>${p.tariff ? `<div class="muted" style="color:#FFC857;font-size:12px;margin-top:4px">📅 ${esc(p.tariff)}</div>` : ''}</div>`;
+      const left = p.end ? p.end - now : null, cls = p.paused ? 'pause' : left !== null && left <= 0 ? 'over' : p.warn ? 'warn' : 'busy';
+      return `<div class="pl ${cls}"><h4>${esc(p.name)}<small>${esc(p.group)}</small></h4>
+        <div class="t">${p.paused ? '⏸ пауза' : left !== null ? (left > 0 ? hms(left) : 'ЧАС!') : hms(now - p.start)}</div>
+        <div class="muted" style="font-size:12px">${p.free ? 'адмін-сеанс' : esc(p.tariff)}${p.end ? ' · до ' + clock(p.end) : ' · відкр.'}${p.joy > 1 ? ' · ' + p.joy + ' дж.' : ''}</div>
+        ${p.amount ? `<div style="margin-top:4px"><b>${money(p.amount)}</b></div>` : ''}</div>`;
+    }).join('')}</div>
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Тут лише перегляд — керувати сеансами можна тільки в програмі в клубі.</p>
+    ${pend ? `<div class="muted" style="margin-top:10px;color:#FFC857">⏳ Команда «${j.cmd.action === 'off' ? 'немає світла' : 'світло дали'}» від ${esc(j.cmd.by)} надіслана — чекаємо програму…</div>` : ''}
+    <button class="pwr ${H.paused ? 'on' : ''}" onclick="hallPower(${H.paused ? "'on'" : "'off'"})" ${stale ? 'disabled style="opacity:.5"' : ''}>${H.paused ? '💡 Світло дали — продовжити сеанси' : '⚡ Немає світла — пауза всіх сеансів'}</button>
+    ${stale ? '<p class="muted" style="font-size:12px;margin:6px 0 0">Програма не відповідає (комп\'ютер вимкнений або немає інтернету). Коли вона запуститься, сама запитає, чи повернути гравцям час простою.</p>' : ''}</div>`;
+  box.innerHTML = h;
+}
+async function hallPower(action) {
+  if (!confirm(action === 'off' ? 'Поставити всі сеанси в клубі на паузу через відсутність світла?' : 'Світло дали? Сеанси продовжаться, гравцям повернеться час паузи.')) return;
+  try { const j = await api('/api/admin/hall/power', { method: 'POST', body: { action } }); toast(j.success ? 'Надіслано в програму — застосується за кілька секунд' : (j.message || 'Не вдалося')); admLoad(); }
+  catch (e) { toast('Немає зв\'язку'); }
+}
+function renderAdmBk() {
+  const box = $('admBk'), j = ADM.ov;
+  if (!j) { box.innerHTML = '<div class="card"><div class="sk"></div><div class="sk" style="width:60%"></div></div>'; return; }
+  const list = (j.bookings || []).filter((b) => b.date >= j.today), groups = {};
+  list.forEach((b) => { (groups[b.date] = groups[b.date] || []).push(b); });
+  const ds = Object.keys(groups).sort().slice(0, 10);
+  box.innerHTML = `<div class="card" style="padding:10px 16px"><div class="row"><span class="muted">Сьогодні: <b>${j.stats.today}</b></span><span class="muted">Не підтверджено: <b style="color:${j.stats.pending ? '#ff5c8a' : 'inherit'}">${j.stats.pending}</b></span></div></div>` +
+    (ds.length ? ds.map((d) => { const t = bkTime({ date: d, time: '12:00' });
+      return `<div class="card"><div class="lbl">${dayLabel(t)}${d === j.today ? '' : ' · ' + d.split('-').reverse().slice(0, 2).join('.')}</div>${groups[d].map((b) => `<div class="bk">
+        <div class="row"><b>${esc(b.time)} · ${esc(b.name)}</b><span>${b.isTest ? '<span class="tag t">ТЕСТ</span>' : ''}${b.confirmed ? '<span class="tag">підтв.</span>' : '<span class="tag n">НОВА</span>'}</span></div>
+        <div class="muted">${what(b)}${b.total ? ' · ' + money(b.total) : ''}${b.bonusUsed ? ' (балами ' + b.bonusUsed + ')' : ''}</div>
+        <div class="muted"><a href="tel:${esc(b.phone)}" style="color:var(--c)">${esc(b.phone)}</a>${b.comment ? ' · ' + esc(b.comment) : ''}</div>
+        <div>${b.confirmed ? '' : `<button class="b2" onclick="bkAct('confirm',${b.id})">Підтвердити</button>`}<button class="b2" onclick="bkMove(${b.id})">Перенести</button><button class="b2 r" onclick="bkCancel(${b.id})">Скасувати</button></div></div>`).join('')}</div>`; }).join('')
+      : '<div class="card"><div class="empty">Немає майбутніх бронювань</div></div>');
+}
+const findBk = (id) => ((ADM.ov && ADM.ov.bookings) || []).find((b) => b.id === id);
+async function bkAct(kind, id, extra) {
+  try {
+    const j = await api('/api/admin/booking/' + kind, { method: 'POST', body: Object.assign({ id }, extra || {}) });
+    toast(j.success ? ({ confirm: 'Підтверджено — клієнту надіслано', cancel: 'Бронювання скасовано', move: 'Перенесено' }[kind]) : (j.message || 'Не вдалося'));
+    if (j.success) { closeSheet(); ADM.ov = null; admLoad(); }
+    return j;
+  } catch (e) { toast('Немає зв\'язку'); }
+}
+function bkMove(id) {
+  const b = findBk(id); if (!b) return;
+  openSheet(`<div class="lbl">Перенести бронь #${id}</div><div class="big" style="font-size:18px">${esc(b.name)}</div><div class="muted">Зараз: ${esc(b.date.split('-').reverse().join('.'))} о ${esc(b.time)} · ${what(b)}</div>
+    <input class="inp" type="date" id="mvD" value="${esc(b.date)}" min="${esc(ADM.ov.today)}"><input class="inp" type="time" id="mvT" value="${esc(b.time)}" min="10:00" max="21:00" step="1800">
+    <p class="muted" style="font-size:12px">Старт з 10:00 до 21:00, о 21:00 — лише на 1 годину. Сервер перевірить, чи вільно.</p>
+    <button class="btn" style="width:100%;margin:12px 0 0" onclick="bkAct('move',${id},{date:$('mvD').value,time:$('mvT').value})">Перенести</button><button class="btn c" style="width:100%;margin:8px 0 0" onclick="closeSheet()">Назад</button>`);
+}
+function bkCancel(id) {
+  const b = findBk(id); if (!b) return;
+  openSheet(`<div class="lbl">Скасувати бронь #${id}</div><div class="big" style="font-size:18px">${esc(b.name)}</div><div class="muted">${esc(b.date.split('-').reverse().join('.'))} о ${esc(b.time)} · ${what(b)}</div>
+    <input class="inp" id="cnR" placeholder="Причина (клієнт побачить її в повідомленні)" maxlength="300">
+    <button class="btn" style="width:100%;margin:12px 0 0;background:#a0173f" onclick="bkAct('cancel',${id},{reason:$('cnR').value})">Скасувати бронювання</button><button class="btn c" style="width:100%;margin:8px 0 0" onclick="closeSheet()">Назад</button>`);
+}
+function renderClients() {
+  const box = $('clList'); if (!ADM.cl) return;
+  const q = $('clQ').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+  const L = ADM.cl.filter((c) => !q || c.name.toLowerCase().includes(q) || (qd.length >= 3 && String(c.phone).replace(/\D/g, '').includes(qd))).slice(0, 60);
+  box.innerHTML = L.length ? L.map((c) => `<div class="cl" onclick="clOpen('${esc(c.tail)}')"><div class="row"><b>${esc(c.name || 'Без імені')}</b><span class="muted">${c.bonus != null ? '<b style="color:var(--pl)">' + c.bonus + '</b> балів' : 'без акаунта'}</span></div>
+     <div class="muted">${esc(c.phone)} · ігор: ${c.visits}${c.last ? ' · остання ' + esc(c.last.split('-').reverse().slice(0, 2).join('.')) : ''}${c.upcoming ? ' · <span style="color:var(--c)">є бронь</span>' : ''}</div>${c.note ? `<div class="muted" style="color:#FFC857">📝 ${esc(c.note)}</div>` : ''}</div>`).join('')
+    : `<div class="empty">${q ? 'Нікого не знайдено' : 'Клієнтів ще немає'}</div>`;
+  if (ADM.cl.length > 60 && !q) box.innerHTML += '<div class="muted" style="text-align:center;padding:8px">Показано 60 останніх — скористайтесь пошуком</div>';
+}
+const findCl = (t) => (ADM.cl || []).find((c) => c.tail === t);
+function clOpen(tail) {
+  const c = findCl(tail); if (!c) return;
+  openSheet(`<div class="lbl">Клієнт</div><div class="big" style="font-size:20px">${esc(c.name || 'Без імені')}</div>
+    <div class="muted"><a href="tel:${esc(c.phone)}" style="color:var(--c)">${esc(c.phone)}</a>${c.username ? ' · @' + esc(c.username) : ''}${c.source ? ' · ' + (c.source === 'tg' ? 'Telegram' : 'Google') : ''}</div>
+    <div class="muted">Ігор: ${c.visits} · витратив ${money(c.spent)}${c.first ? ' · з ' + esc(c.first.split('-').reverse().join('.')) : ''}</div>
+    ${c.userId ? `<div class="card pk" style="margin:12px 0 0"><div class="row"><span class="lbl">Бали</span><b style="font-size:22px">${c.bonus}</b></div>
+      <input class="inp" id="bnA" type="number" inputmode="numeric" placeholder="Скільки: 50 або -50"><input class="inp" id="bnR" placeholder="Причина (обов'язково)" maxlength="150">
+      <button class="b2 pk" onclick="bonusAdj(${c.userId},'${esc(c.tail)}')">Змінити бали</button></div>` : '<p class="muted" style="font-size:13px">Клієнт без акаунта на сайті — бали недоступні, поки він не увійде через Telegram або Google.</p>'}
+    <div class="lbl" style="margin-top:14px">Нотатка для адмінів</div><textarea class="inp" id="clN" rows="2" maxlength="500">${esc(c.note)}</textarea>
+    <button class="b2" onclick="noteSave('${esc(c.tail)}')">Зберегти нотатку</button>
+    <button class="btn c" style="width:100%;margin:14px 0 0" onclick="closeSheet()">Закрити</button>`);
+}
+async function bonusAdj(userId, tail) {
+  const amount = parseInt($('bnA').value, 10), reason = $('bnR').value.trim();
+  if (!amount) return toast('Вкажіть кількість балів');
+  if (reason.length < 2) return toast('Вкажіть причину');
+  try { const j = await api('/api/admin/bonus/adjust', { method: 'POST', body: { userId, amount, reason } });
+    if (j.success) { const c = findCl(tail); if (c) c.bonus = j.balance != null ? j.balance : c.bonus + amount; toast(`Готово: ${amount > 0 ? '+' : ''}${amount} балів`); clOpen(tail); renderClients(); } else toast(j.message || 'Не вдалося');
+  } catch (e) { toast('Немає зв\'язку'); }
+}
+async function noteSave(tail) {
+  const note = $('clN').value.trim();
+  try { const j = await api('/api/admin/client/note', { method: 'POST', body: { tail, note } });
+    if (j.success) { const c = findCl(tail); if (c) c.note = note; toast('Нотатку збережено'); renderClients(); } else toast(j.message || 'Не вдалося');
+  } catch (e) { toast('Немає зв\'язку'); }
+}
+async function testBooking() {
+  if (!confirm('Створити тестову бронь? Вона прийде в Telegram-групу і програму клубу з позначкою ТЕСТ, місць не займе і сама видалиться через 30 хв.')) return;
+  try { const j = await api('/api/admin/test-booking', { method: 'POST' });
+    if (!j.success) return toast(j.message || 'Не вдалося');
+    openSheet(`<div class="lbl">🧪 Тестова бронь #${j.id}</div><div class="big" style="font-size:20px">${esc(j.date.split('-').reverse().join('.'))} о ${esc(j.time)}</div>
+      <div class="tx"><span>Збережено на сервері</span><b class="p">✓</b></div>
+      <div class="tx"><span>Повідомлення в Telegram-групу</span><b class="${j.telegram ? 'p' : 'm'}">${j.telegram ? '✓' : '✗ не надіслано'}</b></div>
+      <div class="tx"><span>Сповіщення на цей телефон</span><b class="${j.push ? 'p' : 'm'}">${j.push ? '✓ має прийти' : j.pushOn ? '✗ увімкніть у Профілі' : '✗ не налаштовано на сервері'}</b></div>
+      <div class="tx"><span>Програма в клубі</span><span class="muted">з'явиться у «Бронюваннях» протягом хвилини</span></div>
+      <p class="muted" style="font-size:13px">Місць не займає. Видалиться сама через 30 хв. Кнопки «Підтвердити/Скасувати» в Telegram можна натиснути для перевірки.</p>
+      <button class="btn c" style="width:100%;margin:10px 0 0" onclick="closeSheet()">Добре</button>`);
+    ADM.ov = null; if (ADM.seg === 'bk') admLoad();
+  } catch (e) { toast('Немає зв\'язку'); }
+}
+setInterval(() => { if (admOn() && ADM.seg === 'hall') admLoad(); }, 10000);
+setInterval(() => { if (admOn() && ADM.seg === 'hall' && ADM.hall) renderHall(); }, 1000 * 20);
+setInterval(() => { if (admOn() && ADM.seg === 'bk' && !$('sheet').classList.contains('on')) admLoad(); }, 60000);
+
 /* ---- навігація ---- */
-function go(p) { if (!['home', 'book', 'bonus', 'me'].includes(p)) p = 'home'; document.querySelectorAll('.pg').forEach((x) => x.classList.toggle('on', x.id === 'pg-' + p)); document.querySelectorAll('.tab a').forEach((a) => a.classList.toggle('on', a.dataset.p === p)); if (location.hash !== '#' + p) history.replaceState(null, '', '#' + p); window.scrollTo(0, 0); }
+function go(p) { if (!['home', 'book', 'bonus', 'me', 'adm'].includes(p) || (p === 'adm' && !(ME && ME.isAdmin))) p = 'home'; document.querySelectorAll('.pg').forEach((x) => x.classList.toggle('on', x.id === 'pg-' + p)); document.querySelectorAll('.tab a').forEach((a) => a.classList.toggle('on', a.dataset.p === p)); if (location.hash !== '#' + p) history.replaceState(null, '', '#' + p); window.scrollTo(0, 0); if (p === 'adm') admLoad(); }
 document.querySelectorAll('.tab a').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); go(a.dataset.p); }));
-function renderAll() { renderHome(); renderBook(); renderBonus(); renderMe(); }
+function renderAll() {
+  const adm = !!(ME && ME.isAdmin); $('tabAdm').style.display = adm ? '' : 'none'; document.querySelector('.tab').classList.toggle('a5', adm);
+  if (!adm && $('pg-adm').classList.contains('on')) go('home');
+  renderHome(); renderBook(); renderBonus(); renderMe(); admPushHint();
+}
 async function loadAll() {
   if (!getToken()) { ME = null; renderAll(); return; }
   try {
@@ -259,9 +432,10 @@ async function loadAll() {
   renderAll();
 }
 setInterval(() => document.querySelectorAll('.cnt[data-t]').forEach((e) => { e.textContent = untilTxt(+e.dataset.t - Date.now()); }), 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadAll(); loadFree(); } });
-go((location.hash || '#home').slice(1));
-renderAll(); loadAll(); loadFree(); pushState();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadAll(); loadFree(); if (admOn()) admLoad(); } });
+const START = (location.hash || '#home').slice(1);
+go(START === 'adm' ? 'home' : START);
+renderAll(); loadAll().then(() => { if (START === 'adm' && ME && ME.isAdmin) go('adm'); }); loadFree(); pushState();
 </script>
 <script src="/pwa.js" defer></script>
 </body>

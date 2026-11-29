@@ -154,6 +154,7 @@ const pool = new Pool({
     );
   `);
   await client.query(`CREATE INDEX IF NOT EXISTS idx_push_user ON push_subs (user_id)`);
+  await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS is_test BOOLEAN DEFAULT FALSE`);
   // Бонуси і запрошення друзів
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ref_code TEXT UNIQUE`);
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by INTEGER`);
@@ -841,7 +842,7 @@ function powerNote(date, start, end) {
   return w ? { from: hhmm(w[0]), to: hhmm(Math.min(w[1], 1439)).replace('23:59', '24:00'), block: clubPower.mode === 'block' } : null;
 }
 const loadDayRows = async (db, date) => {
-  const r = await db.query('SELECT booking_time, cart_details FROM bookings WHERE booking_date = $1', [date]);
+  const r = await db.query('SELECT booking_time, cart_details FROM bookings WHERE booking_date = $1 AND NOT COALESCE(is_test, FALSE)', [date]);
   return { rows: r.rows.concat(clubLiveRows(date), powerRows(date)) };
 };
 
@@ -1272,6 +1273,7 @@ app.post('/api/me/booking/cancel', async (req, res) => {
     if (!r.rows[0]) return res.status(404).json({ success: false, message: 'Бронювання вже скасоване.' });
     await refundBookingBonus(r.rows[0]);
     tellGroup(`🚫 Клієнт сам скасував #${id} (${b.name}, ${b.phone}, ${fmtDate(b.booking_date)} ${b.booking_time}) у застосунку`);
+    pushToAdmins(`🚫 ${b.name} скасував бронь на ${fmtDate(b.booking_date).slice(0, 5)} ${b.booking_time}`);
     res.json({ success: true });
   } catch (e) {
     console.error('me/cancel:', e.message);
@@ -1457,6 +1459,7 @@ app.post('/api/book', bookBurstLimit, bookDailyLimit, async (req, res) => {
       console.error(`Не вдалося сповістити адміна про замовлення #${newId}:`, e.message);
     }
 
+    pushToAdmins(`🆕 Нова бронь #${newId}: ${name}, ${fmtDate(date).slice(0, 5)} о ${time} · ${cart.map((i) => i.device).join(', ').slice(0, 60)}`);
     res.json({ success: true, orderId: newId, claimToken, botLinked: !!accountChatId, bonusUsed, toPay: total - bonusUsed });
   } catch (err) {
     console.error(err);
@@ -1939,8 +1942,100 @@ app.get('/api/free-now', async (req, res) => {
   }
 });
 
+/* ================= ЗАСТОСУНОК: ВКЛАДКА «АДМІН» ================= */
+// Сповіщення всім адмінам сайту, які ввімкнули сповіщення в застосунку
+async function pushToAdmins(text, url) {
+  if (!pushOn) return;
+  try {
+    const tg = [...SITE_ADMIN_TG], em = [...SITE_ADMIN_EMAILS];
+    const r = await pool.query(
+      `SELECT DISTINCT u.id FROM users u JOIN push_subs p ON p.user_id = u.id
+        WHERE u.telegram_id = ANY($1::text[]) OR (u.google_sub IS NOT NULL AND LOWER(u.email) = ANY($2::text[]))`, [tg, em]);
+    for (const row of r.rows) pushToUser(row.id, 'Level VR Club · адмін', text, url || '/app.html#adm');
+  } catch (e) { console.error('pushToAdmins:', e.message); }
+}
+
+// Стан залу з програми PS Клуб (лише для адмінів) і команда «немає світла» назад у програму
+let clubHall = { at: 0, data: null };
+let clubCmd = null; // { id, action: 'off' | 'on', at, by }
+app.post('/api/club/hall', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const clip = (v, n) => String(v ?? '').slice(0, n);
+    const places = (Array.isArray(b.places) ? b.places : []).slice(0, 30).map((p) => ({
+      name: clip(p.name, 30), group: clip(p.group, 30), busy: !!p.busy, start: Number(p.start) || 0, end: Number(p.end) || 0,
+      tariff: clip(p.tariff, 40), joy: Number(p.joy) || 0, amount: Number(p.amount) || 0, warn: !!p.warn, paused: !!p.paused, free: !!p.free
+    }));
+    const t = b.totals && typeof b.totals === 'object' ? b.totals : {};
+    clubHall = { at: Date.now(), data: { places, totals: { cash: Number(t.cash) || 0, card: Number(t.card) || 0 },
+      power: b.power && typeof b.power === 'object' ? { text: clip(b.power.text, 80), state: clip(b.power.state, 10) } : null,
+      paused: !!b.paused, admin: clip(b.admin, 40) } };
+    if (clubCmd && b.ack && b.ack === clubCmd.id) clubCmd = null;
+    res.json({ success: true, cmd: clubCmd && Date.now() - clubCmd.at < 10 * 60000 ? clubCmd : null });
+  } catch (e) {
+    console.error('club/hall:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+app.get('/api/admin/hall', async (req, res) => {
+  try {
+    if (!(await requireSiteAdmin(req, res))) return;
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, at: clubHall.at, now: Date.now(), hall: clubHall.data, cmd: clubCmd });
+  } catch (e) {
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+// Адмін з телефона: «немає світла» (пауза всіх сеансів у програмі) або «світло дали»
+app.post('/api/admin/hall/power', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    const account = await requireSiteAdmin(req, res);
+    if (!account) return;
+    const action = req.body && req.body.action === 'on' ? 'on' : 'off';
+    clubCmd = { id: crypto.randomBytes(6).toString('hex'), action, at: Date.now(), by: adminWho(account) };
+    tellGroup(action === 'off' ? `⚡ ${adminWho(account)}: світла немає — сеанси в клубі на паузі (з телефона)` : `💡 ${adminWho(account)}: світло дали — сеанси продовжено (з телефона)`);
+    res.json({ success: true, cmd: clubCmd });
+  } catch (e) {
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+// Тестова бронь: проходить увесь шлях (Telegram-група, програма клубу, сповіщення), місць не займає, сама зникає за 30 хв
+app.post('/api/admin/test-booking', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    const account = await requireSiteAdmin(req, res);
+    if (!account) return;
+    const now = kyivToday();
+    let date = now.date, start = Math.ceil((now.min + 30) / 30) * 30;
+    if (start < OPEN_MIN) start = OPEN_MIN;
+    if (start > LAST_START_MIN) { date = shiftDate(now.date, 1); start = OPEN_MIN; }
+    const time = `${String(Math.floor(start / 60)).padStart(2, '0')}:${String(start % 60).padStart(2, '0')}`;
+    const cart = [{ device: 'PlayStation 5', duration: 1, persons: 2, price: 0 }];
+    const who = adminWho(account);
+    const r = await pool.query(
+      `INSERT INTO bookings (name, phone, booking_date, booking_time, total_price, cart_details, comment, claim_token, user_id, client_chat_id, bonus_used, is_test)
+       VALUES ($1, $2, $3, $4, 0, $5, $6, $7, $8, NULL, 0, TRUE) RETURNING *`,
+      [`🧪 ТЕСТ (${who})`.slice(0, 80), account.user.phone || '+380000000000', date, time, JSON.stringify(cart),
+       'Тестова бронь — видалиться сама через 30 хв', crypto.randomBytes(8).toString('hex'), account.user.id]);
+    const b = r.rows[0];
+    let msg = `<b>🧪 ТЕСТОВЕ ЗАМОВЛЕННЯ #${b.id}</b>\n\n👤 <b>Хто:</b> ${escapeHtml(who)}\n📅 <b>Дата:</b> ${escapeHtml(date)}\n⏰ <b>Час:</b> ${escapeHtml(time)}\n\n`;
+    msg += `Перевірка бронювання з застосунку. Місць не займає і видалиться сама через 30 хв. Кнопки нижче можна натискати — це теж перевірка.`;
+    let tgOk = true;
+    try { await bot.sendMessage(ADMIN_CHAT_ID, msg, { parse_mode: 'HTML', reply_markup: bookingKeyboard(b.id, false) }); } catch (e) { tgOk = false; }
+    const pushed = await pushToUser(account.user.id, 'Level VR Club', `🧪 Тестова бронь #${b.id} створена: ${fmtDate(date)} о ${time}`, '/app.html#adm');
+    res.json({ success: true, id: b.id, date, time, telegram: tgOk, push: pushed > 0, pushOn });
+  } catch (e) {
+    console.error('admin/test-booking:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
 /* ================= REMINDER ================= */
 cron.schedule('* * * * *', async () => {
+  // тестові брoні з застосунку прибираємо через 30 хв
+  pool.query(`DELETE FROM bookings WHERE COALESCE(is_test, FALSE) AND created_at < NOW() - INTERVAL '30 minutes'`).catch(() => {});
   try {
     // Київський час (сервер працює в UTC)
     const now = kyivToday();
@@ -2339,7 +2434,8 @@ function adminBooking(b) {
     confirmed: !!b.confirmed, comment: b.comment && b.comment !== 'Немає' ? b.comment : '',
     items: parseCart(b.cart_details), botLinked: !!b.client_chat_id,
     username: b.username || '', source: b.telegram_id ? 'tg' : (b.google_sub ? 'google' : ''),
-    bonusUsed: Number(b.bonus_used) || 0, bonusState: b.bonus_state || '', hasAccount: !!b.user_id
+    bonusUsed: Number(b.bonus_used) || 0, bonusState: b.bonus_state || '', hasAccount: !!b.user_id,
+    isTest: !!b.is_test
   };
 }
 
@@ -2362,7 +2458,7 @@ app.get('/api/admin/overview', async (req, res) => {
            COUNT(*) FILTER (WHERE booking_date >= $1 AND NOT COALESCE(confirmed, FALSE))::int AS pending,
            COALESCE(SUM(total_price) FILTER (WHERE booking_date LIKE $2 || '-%'), 0)::float AS month_sum,
            COUNT(DISTINCT ${PHONE_TAIL_SQL})::int AS clients
-         FROM bookings`, [today, month])
+         FROM bookings WHERE NOT COALESCE(is_test, FALSE)`, [today, month])
     ]);
     const st = stats.rows[0];
     res.json({
@@ -2589,7 +2685,7 @@ app.get('/api/admin/clients', async (req, res) => {
                 MIN(booking_date) AS first_date,
                 MAX(booking_date) FILTER (WHERE booking_date <= $1) AS last_date,
                 MAX(user_id) AS user_id
-           FROM bookings GROUP BY 1
+           FROM bookings WHERE NOT COALESCE(is_test, FALSE) GROUP BY 1
        )
        SELECT c.*, u.username, u.telegram_id, u.google_sub, n.note,
               (SELECT COALESCE(SUM(amount), 0) FROM bonus_tx t WHERE t.user_id = c.user_id)::int AS bonus
@@ -2603,7 +2699,7 @@ app.get('/api/admin/clients', async (req, res) => {
         tail: c.tail, name: c.name || '', phone: c.phone || '', visits: c.visits, upcoming: c.upcoming,
         spent: Math.round(c.spent), first: c.first_date, last: c.last_date || '',
         username: c.username || '', source: c.telegram_id ? 'tg' : (c.google_sub ? 'google' : ''),
-        note: c.note || '', bonus: c.user_id ? c.bonus : null
+        note: c.note || '', bonus: c.user_id ? c.bonus : null, userId: c.user_id || null
       }))
     });
   } catch (e) {
