@@ -163,6 +163,13 @@ const pool = new Pool({
   `);
   await client.query(`CREATE INDEX IF NOT EXISTS idx_push_user ON push_subs (user_id)`);
   await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS is_test BOOLEAN DEFAULT FALSE`);
+  // Зашифровані копії даних програми PS Клуб (на випадок, якщо комп'ютер у клубі зламається)
+  await client.query(`CREATE TABLE IF NOT EXISTS club_backups (id SERIAL PRIMARY KEY, created_at TIMESTAMP DEFAULT NOW(), size INTEGER, meta TEXT, data TEXT NOT NULL)`);
+  // Турніри й події
+  await client.query(`CREATE TABLE IF NOT EXISTS events (id SERIAL PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'tournament', title TEXT NOT NULL, ev_date TEXT NOT NULL, ev_time TEXT NOT NULL, end_time TEXT,
+    fee INTEGER NOT NULL DEFAULT 0, prize TEXT, slots INTEGER NOT NULL DEFAULT 0, info TEXT, active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMP DEFAULT NOW())`);
+  await client.query(`CREATE TABLE IF NOT EXISTS event_regs (event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT, phone TEXT, created_at TIMESTAMP DEFAULT NOW(), PRIMARY KEY (event_id, user_id))`);
   // Бонуси і запрошення друзів
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ref_code TEXT UNIQUE`);
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by INTEGER`);
@@ -2062,6 +2069,167 @@ app.post('/api/admin/test-booking', async (req, res) => {
     res.json({ success: true, id: b.id, date, time, telegram: tgOk, push: pushed > 0, pushOn });
   } catch (e) {
     console.error('admin/test-booking:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+/* ================= КОПІЯ ДАНИХ ПРОГРАМИ ================= */
+// Програма шле зашифровану копію (сервер її не може прочитати — пароль знає лише власник).
+// Тримаємо 48 останніх + по одній на кожен день за 2 місяці; раз на добу ще файлом у Telegram власнику.
+let lastTgBackup = 0;
+app.post('/api/club/backup', express.text({ type: 'text/plain', limit: '8mb' }), async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const txt = typeof req.body === 'string' ? req.body : '';
+    let env;
+    try { env = JSON.parse(txt); } catch (e) { env = null; }
+    if (!env || env.v !== 1 || !env.ct || !env.iv || !env.salt) return res.status(400).json({ success: false, message: 'Невірний формат копії.' });
+    const meta = JSON.stringify(env.meta && typeof env.meta === 'object' ? env.meta : {}).slice(0, 2000);
+    const r = await pool.query('INSERT INTO club_backups (size, meta, data) VALUES ($1, $2, $3) RETURNING id, created_at', [txt.length, meta, txt]);
+    await pool.query(`DELETE FROM club_backups WHERE created_at < NOW() - INTERVAL '62 days'
+      OR (id NOT IN (SELECT id FROM club_backups ORDER BY id DESC LIMIT 48)
+          AND id NOT IN (SELECT DISTINCT ON (created_at::date) id FROM club_backups ORDER BY created_at::date, id DESC))`);
+    let tg = false;
+    if (OWNER_CHAT_ID && Date.now() - lastTgBackup > 20 * 3600e3) {
+      lastTgBackup = Date.now();
+      const d = kyivToday().date;
+      bot.sendDocument(OWNER_CHAT_ID, Buffer.from(txt, 'utf8'), { caption: `💾 Копія даних PS Клуб за ${fmtDate(d)}. Відкривається лише в програмі (Налаштування → Копії → Відновити з файлу) з паролем копій.` },
+        { filename: `ps-club-${d}.psbak`, contentType: 'application/octet-stream' }).catch((e) => console.error('backup tg:', e.message));
+      tg = true;
+    }
+    res.json({ success: true, id: r.rows[0].id, at: r.rows[0].created_at, telegram: tg });
+  } catch (e) {
+    console.error('club/backup:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+app.get('/api/club/backups', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const r = await pool.query('SELECT id, created_at, size, meta FROM club_backups ORDER BY id DESC LIMIT 100');
+    res.json({ success: true, backups: r.rows.map((b) => ({ id: b.id, at: b.created_at, size: b.size, meta: (() => { try { return JSON.parse(b.meta || '{}'); } catch (e) { return {}; } })() })) });
+  } catch (e) {
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+app.get('/api/club/backup/:id', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) return res.status(400).json({ success: false, message: 'Невірний номер.' });
+    const r = await pool.query('SELECT data FROM club_backups WHERE id = $1', [id]);
+    if (!r.rows[0]) return res.status(404).json({ success: false, message: 'Копію не знайдено.' });
+    res.type('text/plain').send(r.rows[0].data);
+  } catch (e) {
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+/* ================= ТУРНІРИ Й ПОДІЇ ================= */
+const EV_KINDS = { tournament: 'Турнір', event: 'Подія' };
+function evOut(r, mine) {
+  return { id: r.id, kind: r.kind, kindName: EV_KINDS[r.kind] || 'Подія', title: r.title, date: r.ev_date, time: r.ev_time, end: r.end_time || '',
+    fee: Number(r.fee) || 0, prize: r.prize || '', slots: Number(r.slots) || 0, info: r.info || '', active: !!r.active, count: Number(r.cnt) || 0, mine: !!mine };
+}
+app.get('/api/events', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const today = kyivToday().date;
+    const r = await pool.query(`SELECT e.*, (SELECT COUNT(*) FROM event_regs g WHERE g.event_id = e.id) AS cnt FROM events e
+      WHERE e.active AND e.ev_date >= $1 ORDER BY e.ev_date, e.ev_time LIMIT 30`, [today]);
+    let mine = new Set();
+    const account = await accountFromRequest(req).catch(() => null);
+    if (account && r.rows.length) {
+      const m = await pool.query('SELECT event_id FROM event_regs WHERE user_id = $1 AND event_id = ANY($2::int[])', [account.user.id, r.rows.map((x) => x.id)]);
+      mine = new Set(m.rows.map((x) => x.event_id));
+    }
+    res.json({ success: true, events: r.rows.map((x) => evOut(x, mine.has(x.id))) });
+  } catch (e) {
+    console.error('events:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+app.post('/api/events/join', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    const account = await requireAccount(req, res);
+    if (!account) return;
+    const id = Number(req.body && req.body.id);
+    const u = account.user;
+    if (!u.phone) return res.status(400).json({ success: false, message: 'Додайте номер телефону в профілі («Мої дані»), щоб записатись.' });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const e = (await client.query('SELECT * FROM events WHERE id = $1 AND active FOR UPDATE', [id])).rows[0];
+      if (!e || e.ev_date < kyivToday().date) { await client.query('ROLLBACK'); return res.status(404).json({ success: false, message: 'Подію не знайдено.' }); }
+      const cnt = Number((await client.query('SELECT COUNT(*) AS c FROM event_regs WHERE event_id = $1', [id])).rows[0].c);
+      if (e.slots > 0 && cnt >= e.slots) { await client.query('ROLLBACK'); return res.status(409).json({ success: false, message: 'Усі місця вже зайняті.' }); }
+      const ins = await client.query('INSERT INTO event_regs (event_id, user_id, name, phone) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING event_id', [id, u.id, u.name || '', u.phone]);
+      await client.query('COMMIT');
+      if (ins.rows[0]) {
+        tellGroup(`🏆 Запис на «${e.title}» (${fmtDate(e.ev_date)} ${e.ev_time}): ${u.name || ''}, ${u.phone} — ${cnt + 1}${e.slots ? '/' + e.slots : ''}`);
+        pushToAdmins(`🏆 ${u.name || 'Клієнт'} записався на «${e.title}» · ${cnt + 1}${e.slots ? '/' + e.slots : ''}`);
+      }
+      res.json({ success: true });
+    } catch (err) { await client.query('ROLLBACK').catch(() => {}); throw err; } finally { client.release(); }
+  } catch (e) {
+    console.error('events/join:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+app.post('/api/events/leave', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    const account = await requireAccount(req, res);
+    if (!account) return;
+    const id = Number(req.body && req.body.id);
+    const r = await pool.query('DELETE FROM event_regs WHERE event_id = $1 AND user_id = $2 RETURNING event_id', [id, account.user.id]);
+    if (r.rows[0]) {
+      const e = (await pool.query('SELECT title FROM events WHERE id = $1', [id])).rows[0];
+      tellGroup(`↩️ ${account.user.name || 'Клієнт'} (${account.user.phone || ''}) відписався від «${e ? e.title : id}»`);
+    }
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+app.get('/api/admin/events', async (req, res) => {
+  try {
+    if (!(await requireSiteAdmin(req, res))) return;
+    const since = shiftDate(kyivToday().date, -30);
+    const r = await pool.query(`SELECT e.*, (SELECT COUNT(*) FROM event_regs g WHERE g.event_id = e.id) AS cnt FROM events e WHERE e.ev_date >= $1 ORDER BY e.ev_date DESC, e.ev_time DESC LIMIT 60`, [since]);
+    const regs = r.rows.length ? (await pool.query('SELECT event_id, name, phone, created_at FROM event_regs WHERE event_id = ANY($1::int[]) ORDER BY created_at', [r.rows.map((x) => x.id)])).rows : [];
+    res.json({ success: true, events: r.rows.map((x) => Object.assign(evOut(x), { regs: regs.filter((g) => g.event_id === x.id).map((g) => ({ name: g.name, phone: g.phone })) })) });
+  } catch (e) {
+    console.error('admin/events:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+app.post('/api/admin/events/save', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    if (!(await requireSiteAdmin(req, res))) return;
+    const b = req.body || {}, clip = (v, n) => String(v ?? '').trim().slice(0, n);
+    const title = clip(b.title, 120), date = clip(b.date, 10), time = clip(b.time, 5), end = clip(b.end, 5);
+    if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time) || (end && !/^\d{2}:\d{2}$/.test(end))) return res.status(400).json({ success: false, message: 'Вкажіть назву, дату й час.' });
+    const v = [EV_KINDS[b.kind] ? b.kind : 'tournament', title, date, time, end || null, Math.max(0, Math.round(+b.fee || 0)), clip(b.prize, 200), Math.max(0, Math.round(+b.slots || 0)), clip(b.info, 1000), b.active !== false];
+    const id = Number(b.id);
+    const r = id ? await pool.query('UPDATE events SET kind=$1,title=$2,ev_date=$3,ev_time=$4,end_time=$5,fee=$6,prize=$7,slots=$8,info=$9,active=$10 WHERE id=$11 RETURNING id', [...v, id])
+      : await pool.query('INSERT INTO events (kind,title,ev_date,ev_time,end_time,fee,prize,slots,info,active) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id', v);
+    if (!r.rows[0]) return res.status(404).json({ success: false, message: 'Подію не знайдено.' });
+    res.json({ success: true, id: r.rows[0].id });
+  } catch (e) {
+    console.error('admin/events/save:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+app.post('/api/admin/events/delete', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    if (!(await requireSiteAdmin(req, res))) return;
+    await pool.query('DELETE FROM events WHERE id = $1', [Number(req.body && req.body.id)]);
+    res.json({ success: true });
+  } catch (e) {
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
   }
 });

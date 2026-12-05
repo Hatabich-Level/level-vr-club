@@ -483,6 +483,33 @@
                 </div>
             </div>
         </section>
+        <section id="events" hidden>
+            <style>
+                #events{max-width:1120px;margin:0 auto;padding:60px 20px 80px;font-family:'Noto Sans',sans-serif}
+                #events h2.ev-h{font-family:KogniGear,'Noto Sans',sans-serif;color:#00F0FF;text-shadow:0 0 18px rgba(0,240,255,.5);letter-spacing:.08em;margin:0 0 24px;font-weight:400}
+                .ev-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
+                .ev-c{border-radius:20px;padding:2px;background:linear-gradient(135deg,#00f0ff,#ff0080)}
+                .ev-c>div{border-radius:18px;background:#0a0c12;padding:20px;height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;color:#fff}
+                .ev-k{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#ff4fa7;font-weight:700}
+                .ev-t{font-size:22px;font-weight:800}.ev-w{font-family:ui-monospace,'Roboto Mono',monospace;color:#00F0FF;font-size:16px}
+                .ev-i{color:#A9B4BC;font-size:14px;line-height:1.5;white-space:pre-line}
+                .ev-kv{display:flex;gap:10px;margin-top:6px}.ev-kv div{flex:1;border:1px solid #1B2A30;border-radius:12px;padding:8px 12px}.ev-kv span{display:block;font-size:11px;letter-spacing:.1em;color:#A9B4BC;text-transform:uppercase}
+                .ev-b{margin-top:auto;display:block;text-align:center;padding:14px;border-radius:14px;background:linear-gradient(135deg,#ff0080,#7a00ff);color:#fff;font-weight:800;letter-spacing:.06em;text-transform:uppercase;text-decoration:none;box-shadow:0 0 20px rgba(255,0,128,.35)}
+                .ev-s{font-size:13px;color:#ffc857}
+            </style>
+            <h2 class="ev-h">ТУРНІРИ Й ПОДІЇ</h2>
+            <div class="ev-grid" id="ev-grid"></div>
+        </section>
+        <script>
+            (function(){const API='https://level-vr-club.onrender.com',esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+             const M=['січня','лютого','березня','квітня','травня','червня','липня','серпня','вересня','жовтня','листопада','грудня'],D=['нд','пн','вт','ср','чт','пт','сб'];
+             fetch(API+'/api/events').then(r=>r.json()).then(j=>{if(!j.success||!j.events.length)return;
+              document.getElementById('ev-grid').innerHTML=j.events.map(e=>{const [y,m,d]=e.date.split('-').map(Number),dd=new Date(y,m-1,d),left=e.slots?Math.max(0,e.slots-e.count):null;
+               return '<div class="ev-c"><div><span class="ev-k">'+esc(e.kindName)+'</span><span class="ev-t">'+esc(e.title)+'</span><span class="ev-w">'+D[dd.getDay()]+', '+d+' '+M[m-1]+' · '+esc(e.time)+(e.end?'–'+esc(e.end):'')+'</span>'
+                +(e.info?'<span class="ev-i">'+esc(e.info)+'</span>':'')+((e.fee||e.prize)?'<div class="ev-kv">'+(e.fee?'<div><span>Внесок</span>'+e.fee+' ₴</div>':'')+(e.prize?'<div><span>Призи</span>'+esc(e.prize)+'</div>':'')+'</div>':'')
+                +(left!==null?'<span class="ev-s">'+(left?'Залишилось місць: '+left:'Місць немає')+'</span>':'')+(left===0?'':'<a class="ev-b" href="/app.html#home">Записатись</a>')+'</div></div>'}).join('');
+              document.getElementById('events').hidden=false}).catch(()=>{})})();
+        </script>
         <footer>
             <div class="footer-coment">
                 <div>///CONTACT</div>
