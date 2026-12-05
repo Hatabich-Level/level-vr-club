@@ -57,6 +57,14 @@ const ALLOWED_ORIGINS = new Set(
 const isAllowedOrigin = (origin) =>
   !origin || ALLOWED_ORIGINS.has(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 
+// Android-застосунок у Google Play (TWA): Google перевіряє, що сайт довіряє застосунку.
+// На Render: TWA_PACKAGE=ua.vn.levelvrclub.app і TWA_SHA256=AA:BB:… (відбиток ключа з Play Console → «Цілісність застосунку»; кілька — через кому)
+app.get('/.well-known/assetlinks.json', (req, res) => {
+  const pkg = (process.env.TWA_PACKAGE || 'ua.vn.levelvrclub.app').trim();
+  const fps = (process.env.TWA_SHA256 || '').split(',').map((x) => x.trim().toUpperCase()).filter((x) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(x));
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json(fps.length ? [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: pkg, sha256_cert_fingerprints: fps } }] : []);
+});
 app.use(cors({ origin: (origin, cb) => cb(null, isAllowedOrigin(origin)) }));
 app.use(express.json({ limit: '20kb' }));
 // Картинки й шрифти браузер тримає тиждень; HTML, CSS і JS щоразу звіряє з сервером (ETag)
@@ -1304,6 +1312,32 @@ app.post('/api/me/profile', async (req, res) => {
     console.error('me/profile:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
   }
+});
+
+// Видалення акаунта (вимога Google Play): прибираємо профіль, бали, сесії й сповіщення.
+// Бронювання лишаються в історії клубу, але вже не привʼязані до людини.
+app.post('/api/me/delete', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    if (!authOrigin(req, res)) return;
+    const account = await requireAccount(req, res);
+    if (!account) return;
+    const uid = account.user.id;
+    await client.query('BEGIN');
+    await client.query('UPDATE bookings SET user_id = NULL, client_chat_id = NULL WHERE user_id = $1', [uid]);
+    await client.query('DELETE FROM bonus_tx WHERE user_id = $1', [uid]);
+    await client.query('UPDATE users SET referred_by = NULL WHERE referred_by = $1', [uid]).catch(() => {});
+    await client.query('DELETE FROM push_subs WHERE user_id = $1', [uid]);
+    await client.query('DELETE FROM sessions WHERE user_id = $1', [uid]);
+    await client.query('DELETE FROM users WHERE id = $1', [uid]);
+    await client.query('COMMIT');
+    tellGroup(`🗑 Клієнт видалив свій акаунт (${account.user.name || 'без імені'}${account.user.phone ? ', ' + account.user.phone : ''})`);
+    res.json({ success: true });
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('me/delete:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  } finally { client.release(); }
 });
 
 app.post('/api/auth/logout', async (req, res) => {

@@ -216,7 +216,8 @@ function shareRef() { const u = BON && BON.refLink; if (!u) return; if (navigato
 function copyRef() { const u = BON && BON.refLink; if (!u) return; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Посилання скопійовано')).catch(() => toast(u)); }
 function renderMe() {
   $('meBox').innerHTML = ME ? `<div class="card"><div class="lbl">Акаунт</div><div class="big" style="font-size:22px">${esc(ME.name || '')}</div><div class="muted">${esc(ME.phone || 'телефон не вказано')}</div>
-     <a class="b2" href="/account.html?src=app">Мої дані</a><button class="b2 r" onclick="logout()">Вийти</button></div>` : loginCard('Увійдіть, щоб отримувати нагадування і бачити бали.');
+     <a class="b2" href="/account.html?src=app">Мої дані</a><button class="b2 r" onclick="logout()">Вийти</button>
+     <div style="margin-top:14px"><a href="#" onclick="event.preventDefault();delAccount()" class="muted" style="font-size:13px">Видалити акаунт</a></div></div>` : loginCard('Увійдіть, щоб отримувати нагадування і бачити бали.');
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
   const ic = $('installCard');
@@ -225,6 +226,16 @@ function renderMe() {
     ic.innerHTML = ios ? '<div class="lbl">Встановити на телефон</div><p class="muted" style="font-size:14px;margin:8px 0 0">У Safari натисніть «Поділитися» → «На початковий екран» → «Додати». Після цього можна ввімкнути нагадування.</p>'
       : '<div class="lbl">Встановити на телефон</div><button class="btn" style="width:100%;margin:10px 0 0" onclick="window.LevelInstall&&LevelInstall.canPrompt()?LevelInstall.prompt():toast(\'Меню браузера ⋮ → «Встановити застосунок»\')">Встановити застосунок</button>';
   } else ic.style.display = 'none';
+}
+function delAccount() {
+  openSheet(`<div class="lbl" style="color:#ff5c8a">Видалити акаунт</div><p style="font-size:15px">Буде видалено ваш профіль, <b>усі бали</b>, нагадування і вхід через Telegram/Google. Повернути це не можна.</p>
+    <p class="muted" style="font-size:13px">Ваші минулі бронювання лишаться в історії клубу без привʼязки до вас (це потрібно для обліку).</p>
+    <button class="btn" style="width:100%;margin:12px 0 0;background:#a0173f" onclick="delAccountGo()">Так, видалити назавжди</button><button class="btn c" style="width:100%;margin:8px 0 0" onclick="closeSheet()">Скасувати</button>`);
+}
+async function delAccountGo() {
+  try { const j = await api('/api/me/delete', { method: 'POST' }); if (!j.success) return toast(j.message || 'Не вдалося');
+    try { localStorage.removeItem('levelAuthToken'); } catch (e) {} ME = BK = BON = null; closeSheet(); renderAll(); toast('Акаунт видалено'); go('home');
+  } catch (e) { toast('Немає звʼязку з сервером'); }
 }
 async function logout() { try { await api('/api/auth/logout', { method: 'POST' }); } catch (e) {} try { localStorage.removeItem('levelAuthToken'); } catch (e) {} ME = BK = BON = null; renderAll(); toast('Ви вийшли'); }
 

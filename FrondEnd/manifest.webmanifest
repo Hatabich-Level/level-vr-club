@@ -11,12 +11,66 @@
   "background_color": "#050505",
   "theme_color": "#050505",
   "icons": [
-    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "shortcuts": [
-    { "name": "Забронювати", "url": "/index.html?src=app#booking" },
-    { "name": "Мої бали", "url": "/app.html#bonus" }
+    {
+      "name": "Забронювати",
+      "url": "/index.html?src=app#booking"
+    },
+    {
+      "name": "Мої бали",
+      "url": "/app.html#bonus"
+    }
+  ],
+  "categories": [
+    "entertainment",
+    "games",
+    "lifestyle"
+  ],
+  "screenshots": [
+    {
+      "src": "/images/app/home.jpg",
+      "sizes": "540x960",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Головна: наступна гра і бали"
+    },
+    {
+      "src": "/images/app/book.jpg",
+      "sizes": "540x960",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Мої бронювання"
+    },
+    {
+      "src": "/images/app/bonus.jpg",
+      "sizes": "540x960",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Бонусні бали"
+    },
+    {
+      "src": "/images/app/me.jpg",
+      "sizes": "540x960",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Профіль і нагадування"
+    }
   ]
 }
