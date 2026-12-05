@@ -215,7 +215,48 @@
                 .bn-rules{grid-template-columns:1fr}
                 .bn-hero-stats{width:100%;justify-content:space-between}
             }
-        </style>
+        
+            /* --- адмін-панель у новому стилі (як застосунок): неон, однакові заокруглені кути --- */
+            @font-face{font-family:KogniGearA;src:url('fonts/KogniGear/KogniGear.woff2') format('woff2');font-display:swap}
+            #acc-admin{--c:#00f0ff;--p:#ff0080;--v:#7a00ff;--pl:#ff4fa7;--ok:#2ef08f;--line:rgba(0,240,255,.25);--card:rgba(10,14,20,.86);--mono:ui-monospace,"SF Mono","Roboto Mono","DejaVu Sans Mono",monospace}
+            #acc-admin .acc-hero{clip-path:none;border-radius:22px;border:0;padding:2px;background:linear-gradient(135deg,#00f0ff,#ff0080);box-shadow:0 0 30px rgba(255,0,128,.18)}
+            #acc-admin .acc-hero>*{position:relative}
+            #acc-admin .acc-hero.adm{padding:28px;background:linear-gradient(#0a0c12,#0a0c12) padding-box,linear-gradient(135deg,#00f0ff,#ff0080) border-box;border:2px solid transparent}
+            #acc-admin .acc-label{font-weight:700;letter-spacing:.2em}#acc-admin .acc-label:before{content:"// "}
+            #acc-admin .acc-name{font-family:KogniGearA,'Noto Sans',sans-serif;font-weight:400;letter-spacing:.06em;text-transform:uppercase;color:var(--c);text-shadow:0 0 18px rgba(0,240,255,.5)}
+            #acc-admin .adm-switch{border-radius:14px;border-color:var(--line);background:rgba(0,240,255,.05);color:var(--c)}
+            #acc-admin .adm-stat{border-radius:16px;border-color:var(--line);background:rgba(0,240,255,.04)}
+            #acc-admin .adm-stat b{font-family:var(--mono);font-weight:700;text-shadow:0 0 14px currentColor}
+            #acc-admin .adm-stat b.y{color:#ffc857}#acc-admin .adm-stat b.g{color:var(--ok)}#acc-admin .adm-stat b.c{color:var(--c)}
+            #acc-admin .acc-tabs{border:1px solid var(--line);border-radius:16px;padding:5px;background:var(--card);gap:4px;align-self:flex-start}
+            #acc-admin .acc-tab{border:0;margin:0;border-radius:12px;min-height:40px;transition:background .25s,color .25s}
+            #acc-admin .acc-tab[aria-selected="true"]{background:linear-gradient(135deg,#00d5e5,#ff2f92);color:#fff;box-shadow:0 0 16px rgba(255,47,146,.4)}
+            #acc-admin .adm-day{font-weight:700;letter-spacing:.2em}#acc-admin .adm-day:before{content:"// "}
+            #acc-admin .acc-booking,#acc-admin .acc-empty,#acc-admin .acc-box,#acc-admin .adm-c{border-radius:18px;border-color:var(--line);background:var(--card)}
+            #acc-admin .acc-date{border-radius:14px;border-color:rgba(0,240,255,.45);background:rgba(0,240,255,.06)}
+            #acc-admin .acc-date b{font-family:var(--mono);color:#fff;text-shadow:0 0 12px rgba(0,240,255,.6)}
+            #acc-admin .acc-chip{border-radius:9px}
+            #acc-admin .adm-acts{border-top-color:rgba(255,255,255,.07)}
+            #acc-admin .adm-btn,#acc-admin .adm-pill{border-radius:12px;background:rgba(255,255,255,.03)}
+            #acc-admin .adm-btn.ok{background:rgba(46,240,143,.08);border-color:rgba(46,240,143,.55);color:var(--ok)}
+            #acc-admin .adm-btn.no{background:rgba(255,0,80,.06)}
+            #acc-admin .adm-pill[aria-pressed="true"]{background:linear-gradient(135deg,#00d5e5,#ff2f92);border-color:transparent;color:#fff}
+            #acc-admin .adm-form{border-radius:16px;border-color:var(--line)}
+            #acc-admin .adm-form input,#acc-admin .adm-form select,#acc-admin .adm-filters input,#acc-admin .adm-note,#acc-admin .acc-box input{border-radius:12px}
+            #acc-admin .adm-kv div{border-radius:14px;border-color:var(--line)}
+            #acc-admin .adm-kv b{font-family:var(--mono)}
+            #acc-admin .adm-scroll{border-radius:18px;border:1px solid var(--line)}
+            #acc-admin .adm-table{border:0;background:var(--card)}
+            #acc-admin .adm-table tbody tr:hover td,#acc-admin .adm-table tr.sel td{background:rgba(0,240,255,.07)}
+            #acc-admin .adm-c.sel{border-color:var(--c);box-shadow:0 0 14px rgba(0,240,255,.2)}
+            #acc-admin .acc-save{border-radius:14px;background:linear-gradient(135deg,var(--p),var(--v));color:#fff;box-shadow:0 0 20px rgba(255,0,128,.35)}
+            #acc-admin .acc-save:hover{filter:brightness(1.1);background:linear-gradient(135deg,var(--p),var(--v))}
+            #acc-admin .acc-cta{border-radius:14px}
+            #acc-admin .acc-logout{border-radius:14px}
+            #acc-admin .adm-games>*{border-radius:16px}
+            #acc-admin .adm-src{border-radius:7px}
+            @media (max-width:600px){#acc-admin .acc-hero.adm{padding:20px}#acc-admin .adm-stat{padding:12px 14px}#acc-admin .adm-stat b{font-size:28px}#acc-admin .adm-stat span{letter-spacing:.5px;font-size:11px;hyphens:auto}#acc-admin .acc-name{font-size:24px}}
+</style>
     </head>
     <body>
 
