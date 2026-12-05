@@ -79,7 +79,15 @@ h1{font-family:KogniGear,var(--font);font-weight:400;font-size:25px;letter-spaci
 .inp{width:100%;background:#0b0f16;border:1px solid #232c36;border-radius:12px;color:#fff;font:16px var(--font);padding:12px 13px;margin-top:8px;outline:none}.inp:focus{border-color:var(--c)}
 .sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.65);display:none;align-items:flex-end;justify-content:center}.sheet.on{display:flex}
 .sheet>div{width:100%;max-width:560px;background:#090c12;border:1px solid var(--line);border-bottom:0;border-radius:24px 24px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:86vh;overflow:auto;animation:sh .25s ease}@keyframes sh{from{transform:translateY(40px);opacity:0}}
-.cl{padding:11px 2px;border-bottom:1px solid rgba(255,255,255,.06);cursor:pointer}.cl:last-child{border:0}
+.cl{padding:11px 2px;border-bottom:1px solid rgba(255,255,255,.06);cursor:pointer;display:flex;gap:12px;align-items:center}.cl:last-child{border:0}.cl>div{flex:1;min-width:0}
+.av{flex:none;width:40px;height:40px;border-radius:50%;background:var(--grad,linear-gradient(135deg,#00d5e5,#ff2f92));display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;color:#fff}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.tiles div{border:1px solid var(--line);border-radius:14px;padding:10px;background:rgba(0,240,255,.04)}
+.tiles b{display:block;font-family:var(--mono);font-size:22px;color:#fff;text-shadow:0 0 12px rgba(0,240,255,.45)}.tiles b.y{color:#ffc857}.tiles b.g{color:var(--ok)}.tiles b.p{color:var(--pl)}
+.tiles span{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut)}
+.pl .t{color:var(--c);text-shadow:0 0 10px rgba(0,240,255,.5)}.pl:not(.busy) h4{color:#9aa6b2}
+.pwr{border:0;padding:2px;background:linear-gradient(135deg,#ff2f6e,#ff8a00);color:#fff}.pwr>span{display:block;border-radius:12px;background:#140a10;padding:13px}.pwr.on{background:linear-gradient(135deg,#2ef08f,#00d5e5)}.pwr.on>span{background:#07140f;color:#8f8}
+.bkt{display:flex;gap:12px;align-items:flex-start}.bkt .tm{flex:none;width:64px;text-align:center;border:1px solid rgba(0,240,255,.45);border-radius:12px;background:rgba(0,240,255,.06);padding:7px 0}
+.bkt .tm b{display:block;font-family:var(--mono);font-size:18px;text-shadow:0 0 10px rgba(0,240,255,.5)}.bkt .tm small{font-size:10px;color:var(--mut)}.bkt>div:last-child{flex:1;min-width:0}
 .sk{color:#345;background:linear-gradient(90deg,#0b0f16,#151b24,#0b0f16);background-size:200% 100%;animation:sk 1.2s infinite;height:16px;margin:8px 0;border-radius:8px}@keyframes sk{to{background-position:-200% 0}}
 </style>
 </head>
@@ -193,7 +201,7 @@ function cdHtml(ms) {
   return d >= 1 ? box(d, 'ДН') + box(h, 'ГОД') + box(m, 'ХВ') : box(h, 'ГОД') + box(m, 'ХВ') + box(x, 'СЕК');
 }
 function renderHome() {
-  $('hello').innerHTML = ME ? 'Гравець: <b>' + esc(String(ME.name || '').split(' ')[0]) + '</b>' : '';
+  $('hello').innerHTML = ME ? (ME.isAdmin ? 'Адмін: <b>' : 'Гравець: <b>') + esc(String(ME.name || '').split(' ')[0]) + '</b>' : '';
   $('homeTitle').style.display = ME ? '' : 'none';
   if (!ME) { $('homeAuth').innerHTML = loginCard('Увійдіть, щоб бачити свої бронювання і бали та отримувати нагадування перед грою.'); $('homeBonus').innerHTML = ''; return; }
   let h = '';
@@ -342,7 +350,7 @@ function renderHall() {
   const busy = P.filter((p) => p.busy).length;
   const pend = j.cmd && now - j.cmd.at < 10 * 6e4;
   let h = `<div class="card"><div class="row"><span class="lbl">Зал зараз</span><span class="muted">${stale ? '<b style="color:#ff5c8a">програма не на зв\'язку з ' + clock(j.at) + '</b>' : 'оновлено ' + clock(j.at)}${H.admin ? ' · ' + esc(H.admin) : ''}</span></div>
-    <div class="row" style="margin-top:6px"><span>Зайнято <b class="cnt">${busy}</b> з ${P.length}</span><span class="muted">Каса: ${money(H.totals.cash)} гот. · ${money(H.totals.card)} карт.</span></div>
+    <div class="tiles"><div><b>${busy}<span style="font-size:14px;color:var(--mut);letter-spacing:0">/${P.length}</span></b><span>зайнято</span></div><div><b class="g">${Math.round(H.totals.cash)}</b><span>готівка ₴</span></div><div><b class="p">${Math.round(H.totals.card)}</b><span>картка ₴</span></div></div>
     ${H.power ? `<div class="muted" style="margin-top:6px;color:${H.paused ? '#ff7aa5' : H.power.state === 'on' ? '#8c8' : '#FFC857'}">⚡ ${esc(H.power.text)}</div>` : ''}
     <div class="hall">${P.map((p) => {
       if (!p.busy) return `<div class="pl"><h4>${esc(p.name)}<small>${esc(p.group)}</small></h4><div class="muted">Вільно</div>${p.tariff ? `<div class="muted" style="color:#FFC857;font-size:12px;margin-top:4px">📅 ${esc(p.tariff)}</div>` : ''}</div>`;
@@ -354,7 +362,7 @@ function renderHall() {
     }).join('')}</div>
     <p class="muted" style="font-size:12px;margin:10px 0 0">Тут лише перегляд — керувати сеансами можна тільки в програмі в клубі.</p>
     ${pend ? `<div class="muted" style="margin-top:10px;color:#FFC857">⏳ Команда «${j.cmd.action === 'off' ? 'немає світла' : 'світло дали'}» від ${esc(j.cmd.by)} надіслана — чекаємо програму…</div>` : ''}
-    <button class="pwr ${H.paused ? 'on' : ''}" onclick="hallPower(${H.paused ? "'on'" : "'off'"})" ${stale ? 'disabled style="opacity:.5"' : ''}>${H.paused ? '💡 Світло дали — продовжити сеанси' : '⚡ Немає світла — пауза всіх сеансів'}</button>
+    <button class="pwr ${H.paused ? 'on' : ''}" onclick="hallPower(${H.paused ? "'on'" : "'off'"})" ${stale ? 'disabled style="opacity:.5"' : ''}><span>${H.paused ? '💡 Світло дали — продовжити сеанси' : '⚡ Немає світла — пауза всіх сеансів'}</span></button>
     ${stale ? '<p class="muted" style="font-size:12px;margin:6px 0 0">Програма не відповідає (комп\'ютер вимкнений або немає інтернету). Коли вона запуститься, сама запитає, чи повернути гравцям час простою.</p>' : ''}</div>`;
   box.innerHTML = h;
 }
@@ -369,13 +377,13 @@ function renderAdmBk() {
   const list = (j.bookings || []).filter((b) => b.date >= j.today), groups = {};
   list.forEach((b) => { (groups[b.date] = groups[b.date] || []).push(b); });
   const ds = Object.keys(groups).sort().slice(0, 10);
-  box.innerHTML = `<div class="card" style="padding:10px 16px"><div class="row"><span class="muted">Сьогодні: <b>${j.stats.today}</b></span><span class="muted">Не підтверджено: <b style="color:${j.stats.pending ? '#ff5c8a' : 'inherit'}">${j.stats.pending}</b></span></div></div>` +
+  box.innerHTML = `<div class="card" style="padding:4px 12px 12px"><div class="tiles"><div><b>${j.stats.today}</b><span>сьогодні</span></div><div><b class="${j.stats.pending ? 'y' : ''}">${j.stats.pending}</b><span>не підтв.</span></div><div><b class="g">${j.stats.clients ?? '–'}</b><span>клієнтів</span></div></div></div>` +
     (ds.length ? ds.map((d) => { const t = bkTime({ date: d, time: '12:00' });
-      return `<div class="card"><div class="lbl">${dayLabel(t)}${d === j.today ? '' : ' · ' + d.split('-').reverse().slice(0, 2).join('.')}</div>${groups[d].map((b) => `<div class="bk">
-        <div class="row"><b>${esc(b.time)} · ${esc(b.name)}</b><span>${b.isTest ? '<span class="tag t">ТЕСТ</span>' : ''}${b.confirmed ? '<span class="tag">підтв.</span>' : '<span class="tag n">НОВА</span>'}</span></div>
+      return `<div class="card"><div class="lbl">${dayLabel(t)}${d === j.today ? '' : ' · ' + d.split('-').reverse().slice(0, 2).join('.')}</div>${groups[d].map((b) => `<div class="bk"><div class="bkt"><div class="tm"><b>${esc(b.time)}</b><small>${(b.items || []).reduce((a, i) => a + (+i.duration || 0), 0) || ''} год</small></div><div>
+        <div class="row"><b>${esc(b.name)}</b><span>${b.isTest ? '<span class="tag t">ТЕСТ</span>' : ''}${b.confirmed ? '<span class="tag">підтв.</span>' : '<span class="tag n">НОВА</span>'}</span></div>
         <div class="muted">${what(b)}${b.total ? ' · ' + money(b.total) : ''}${b.bonusUsed ? ' (балами ' + b.bonusUsed + ')' : ''}</div>
         <div class="muted"><a href="tel:${esc(b.phone)}" style="color:var(--c)">${esc(b.phone)}</a>${b.comment ? ' · ' + esc(b.comment) : ''}</div>
-        <div>${b.confirmed ? '' : `<button class="b2" onclick="bkAct('confirm',${b.id})">Підтвердити</button>`}<button class="b2" onclick="bkMove(${b.id})">Перенести</button><button class="b2 r" onclick="bkCancel(${b.id})">Скасувати</button></div></div>`).join('')}</div>`; }).join('')
+        <div>${b.confirmed ? '' : `<button class="b2" onclick="bkAct('confirm',${b.id})">Підтвердити</button>`}<button class="b2" onclick="bkMove(${b.id})">Перенести</button><button class="b2 r" onclick="bkCancel(${b.id})">Скасувати</button></div></div></div></div>`).join('')}</div>`; }).join('')
       : '<div class="card"><div class="empty">Немає майбутніх бронювань</div></div>');
 }
 const findBk = (id) => ((ADM.ov && ADM.ov.bookings) || []).find((b) => b.id === id);
@@ -404,8 +412,8 @@ function renderClients() {
   const box = $('clList'); if (!ADM.cl) return;
   const q = $('clQ').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
   const L = ADM.cl.filter((c) => !q || c.name.toLowerCase().includes(q) || (qd.length >= 3 && String(c.phone).replace(/\D/g, '').includes(qd))).slice(0, 60);
-  box.innerHTML = L.length ? L.map((c) => `<div class="cl" onclick="clOpen('${esc(c.tail)}')"><div class="row"><b>${esc(c.name || 'Без імені')}</b><span class="muted">${c.bonus != null ? '<b style="color:var(--pl)">' + c.bonus + '</b> балів' : 'без акаунта'}</span></div>
-     <div class="muted">${esc(c.phone)} · ігор: ${c.visits}${c.last ? ' · остання ' + esc(c.last.split('-').reverse().slice(0, 2).join('.')) : ''}${c.upcoming ? ' · <span style="color:var(--c)">є бронь</span>' : ''}</div>${c.note ? `<div class="muted" style="color:#FFC857">📝 ${esc(c.note)}</div>` : ''}</div>`).join('')
+  box.innerHTML = L.length ? L.map((c) => `<div class="cl" onclick="clOpen('${esc(c.tail)}')"><span class="av">${esc((c.name || '?').trim().charAt(0).toUpperCase())}</span><div><div class="row"><b>${esc(c.name || 'Без імені')}</b><span class="muted">${c.bonus != null ? '<b style="color:var(--pl)">' + c.bonus + '</b> балів' : 'без акаунта'}</span></div>
+     <div class="muted">${esc(c.phone)} · ігор: ${c.visits}${c.last ? ' · остання ' + esc(c.last.split('-').reverse().slice(0, 2).join('.')) : ''}${c.upcoming ? ' · <span style="color:var(--c)">є бронь</span>' : ''}</div>${c.note ? `<div class="muted" style="color:#FFC857">📝 ${esc(c.note)}</div>` : ''}</div></div>`).join('')
     : `<div class="empty">${q ? 'Нікого не знайдено' : 'Клієнтів ще немає'}</div>`;
   if (ADM.cl.length > 60 && !q) box.innerHTML += '<div class="muted" style="text-align:center;padding:8px">Показано 60 останніх — скористайтесь пошуком</div>';
 }
