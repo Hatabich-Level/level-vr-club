@@ -1331,9 +1331,11 @@ app.post('/api/me/delete', async (req, res) => {
     if (!account) return;
     const uid = account.user.id;
     await client.query('BEGIN');
+    // минулі бронювання знеособлюємо повністю; майбутні лишаємо з контактом, щоб клуб міг звʼязатись щодо вже заброньованої гри
+    await client.query(`UPDATE bookings SET name = 'Видалений акаунт', phone = '—' WHERE user_id = $1 AND booking_date < $2`, [uid, kyivToday().date]);
     await client.query('UPDATE bookings SET user_id = NULL, client_chat_id = NULL WHERE user_id = $1', [uid]);
     await client.query('DELETE FROM bonus_tx WHERE user_id = $1', [uid]);
-    await client.query('UPDATE users SET referred_by = NULL WHERE referred_by = $1', [uid]).catch(() => {});
+    await client.query('UPDATE users SET referred_by = NULL WHERE referred_by = $1', [uid]);
     await client.query('DELETE FROM push_subs WHERE user_id = $1', [uid]);
     await client.query('DELETE FROM sessions WHERE user_id = $1', [uid]);
     await client.query('DELETE FROM users WHERE id = $1', [uid]);

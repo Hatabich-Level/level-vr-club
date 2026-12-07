@@ -99,7 +99,7 @@
          const btn='display:inline-block;padding:12px 18px;border:2px solid #e0245e;color:#ff7aa5;background:rgba(224,36,94,.1);font:700 15px "Noto Sans",sans-serif;cursor:pointer;text-decoration:none';
          if(!t){box.innerHTML='<p><a href="account.html" style="'+btn+'">Увійти, щоб видалити акаунт</a></p>';return}
          fetch(API+'/api/me',{headers:{Authorization:'Bearer '+t}}).then(r=>r.json()).then(j=>{if(!j.success){box.innerHTML='<p><a href="account.html" style="'+btn+'">Увійти, щоб видалити акаунт</a></p>';return}
-          const u=j.user||{};box.innerHTML='<p>Ви увійшли як <b>'+(u.name||'')+'</b> '+(u.phone||'')+'</p><p><button id="del-go" style="'+btn+'">Видалити мій акаунт назавжди</button></p>';
+          const u=j.user||{},e=x=>String(x||'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');box.innerHTML='<p>Ви увійшли як <b>'+e(u.name)+'</b> '+e(u.phone)+'</p><p><button id="del-go" style="'+btn+'">Видалити мій акаунт назавжди</button></p>';
           document.getElementById('del-go').onclick=function(){if(!confirm('Видалити акаунт і всі бали назавжди? Це не можна скасувати.'))return;
            fetch(API+'/api/me/delete',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/json'},body:'{}'}).then(r=>r.json()).then(k=>{
             if(k.success){try{localStorage.removeItem('levelAuthToken')}catch(e){}box.innerHTML='<p style="color:#7d7"><b>Акаунт видалено.</b> Дякуємо, що були з нами.</p>'}else box.innerHTML='<p style="color:#ff7aa5">'+(k.message||'Не вдалося')+'</p>'})
