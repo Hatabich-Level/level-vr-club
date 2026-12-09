@@ -1,0 +1,8 @@
+{
+ "version": "1.21.18",
+ "file": "/updates/PSClub-Update-1.21.18.exe",
+ "sha256": "a0b80e2af99bc0655e2f1cb0e523fa52fb333081edb96d4c996ede7c8157550e",
+ "size": 523621,
+ "sig": "x+KPjdTN5CKIZp8VL8CcMtWxT9ACjE8PtfSdCytNoleVa6BVO/Od2mds2N6zqdeaqKE7YyEWEEPxpUkNFEsgBQ==",
+ "notes": "• Оновлення через інтернет: програма сама шукає нові версії\n• Швидший запис даних і «Швидкий режим» для слабких ПК\n• Сеанс на години рахується повністю (600, а не 599)"
+}
