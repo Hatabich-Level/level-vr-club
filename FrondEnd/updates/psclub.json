@@ -1,8 +1,8 @@
 {
- "version": "1.21.18",
- "file": "/updates/PSClub-Update-1.21.18.exe",
- "sha256": "a0b80e2af99bc0655e2f1cb0e523fa52fb333081edb96d4c996ede7c8157550e",
- "size": 523621,
- "sig": "x+KPjdTN5CKIZp8VL8CcMtWxT9ACjE8PtfSdCytNoleVa6BVO/Od2mds2N6zqdeaqKE7YyEWEEPxpUkNFEsgBQ==",
- "notes": "• Оновлення через інтернет: програма сама шукає нові версії\n• Швидший запис даних і «Швидкий режим» для слабких ПК\n• Сеанс на години рахується повністю (600, а не 599)"
+ "version": "1.21.19",
+ "file": "/updates/PSClub-Update-1.21.19.exe",
+ "sha256": "43d140ab941ea33149a9b84eeb2df1eb87f39d2620dff172de0cc7bb8fc6e805",
+ "size": 523627,
+ "sig": "93AE+kjNL9zQ5Q+TioGjuOQa764/6ACBU0etCh0TTSqLC2Vma4W+WqxWYU6/I7am+/s9u/sLhC5q+8vWyX20Ag==",
+ "notes": "• Виправлено галочку «Швидкий режим» у налаштуваннях\n• Галочки більше не розтягуються на всю ширину"
 }
