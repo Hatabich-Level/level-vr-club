@@ -61,6 +61,8 @@ class TelegramBot extends EventEmitter {
 
   // ---------- методи, якими користується сервер ----------
   getMe() { return this._call('getMe'); }
+  getMyCommands(params = {}) { return this._call('getMyCommands', params); }
+  setMyCommands(commands, params = {}) { return this._call('setMyCommands', { ...params, commands }); }
   sendMessage(chatId, text, options = {}) { return this._call('sendMessage', { ...options, chat_id: chatId, text }); }
   editMessageText(text, options = {}) { return this._call('editMessageText', { ...options, text }); }
   editMessageCaption(caption, options = {}) { return this._call('editMessageCaption', { ...options, caption }); }

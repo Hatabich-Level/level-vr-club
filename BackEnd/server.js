@@ -2336,6 +2336,17 @@ process.on('unhandledRejection', (err) => {
 server.listen(PORT, () => {
   console.log(`🚀 Server ${PORT}`);
   bot.sendMessage(OWNER_CHAT_ID, `🚀 Сервер запущено`).catch(() => {});
+  // Меню бота у власника: звичайні команди + службові (/backup, /status, /online)
+  (async () => {
+    const base = await bot.getMyCommands().catch(() => []);
+    const own = [
+      { command: 'backup', description: 'Копія даних програми (можна з датою: /backup 2026-12-10)' },
+      { command: 'status', description: 'Чи все працює' },
+      { command: 'online', description: 'Скільки зараз на сайті' }
+    ];
+    const list = [...(Array.isArray(base) ? base : []).filter((c) => !own.some((o) => o.command === c.command)), ...own];
+    await bot.setMyCommands(list, { scope: { type: 'chat', chat_id: Number(OWNER_CHAT_ID) } });
+  })().catch((e) => console.error('menu:', e.message));
 });
 
 /* ================= ADMIN GAMES MANAGEMENT ================= */
