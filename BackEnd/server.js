@@ -2077,8 +2077,7 @@ app.post('/api/admin/test-booking', async (req, res) => {
 
 /* ================= КОПІЯ ДАНИХ ПРОГРАМИ ================= */
 // Програма шле зашифровану копію (сервер її не може прочитати — пароль знає лише власник).
-// Тримаємо 48 останніх + по одній на кожен день за 2 місяці; раз на добу ще файлом у Telegram власнику.
-let lastTgBackup = 0;
+// Тримаємо 48 останніх + по одній на кожен день за 2 місяці. Власник може взяти копію в Telegram командою /backup.
 app.post('/api/club/backup', express.text({ type: 'text/plain', limit: '8mb' }), async (req, res) => {
   try {
     if (!clubKeyOk(req, res)) return;
@@ -2091,14 +2090,7 @@ app.post('/api/club/backup', express.text({ type: 'text/plain', limit: '8mb' }),
     await pool.query(`DELETE FROM club_backups WHERE created_at < NOW() - INTERVAL '62 days'
       OR (id NOT IN (SELECT id FROM club_backups ORDER BY id DESC LIMIT 48)
           AND id NOT IN (SELECT DISTINCT ON (created_at::date) id FROM club_backups ORDER BY created_at::date, id DESC))`);
-    let tg = false;
-    if (OWNER_CHAT_ID && Date.now() - lastTgBackup > 20 * 3600e3) {
-      lastTgBackup = Date.now();
-      const d = kyivToday().date;
-      bot.sendDocument(OWNER_CHAT_ID, Buffer.from(txt, 'utf8'), { caption: `💾 Копія даних PS Клуб за ${fmtDate(d)}. Відкривається лише в програмі (Налаштування → Копії → Відновити з файлу) з паролем копій.` },
-        { filename: `ps-club-${d}.psbak`, contentType: 'application/octet-stream' }).catch((e) => console.error('backup tg:', e.message));
-      tg = true;
-    }
+    const tg = false; // у Telegram копія йде лише на запит: /backup
     res.json({ success: true, id: r.rows[0].id, at: r.rows[0].created_at, telegram: tg });
   } catch (e) {
     console.error('club/backup:', e.message);
@@ -2297,6 +2289,29 @@ bot.onText(/\/status/, async (msg) => {
     bot.sendMessage(msg.chat.id, '✅ Все працює');
   } catch {
     bot.sendMessage(msg.chat.id, '❌ БД проблема');
+  }
+});
+
+// /backup — остання копія; /backup 2026-12-10 — копія за цей день (остання того дня)
+bot.onText(/^\/backup(?:@\w+)?(?:\s+(\d{4}-\d{2}-\d{2}))?\s*$/i, async (msg, match) => {
+  if (!isOwner(msg.chat.id)) return;
+  try {
+    const day = match && match[1];
+    const r = day
+      ? await pool.query("SELECT data, created_at FROM club_backups WHERE (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Kyiv')::date = $1::date ORDER BY id DESC LIMIT 1", [day])
+      : await pool.query('SELECT data, created_at FROM club_backups ORDER BY id DESC LIMIT 1');
+    const b = r.rows[0];
+    if (!b) {
+      const l = await pool.query("SELECT DISTINCT (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Kyiv')::date::text AS d FROM club_backups ORDER BY d DESC LIMIT 10");
+      return bot.sendMessage(msg.chat.id, '❌ Копії ' + (day ? 'за ' + day + ' ' : '') + 'немає.' + (l.rows.length ? '\nЄ дні: ' + l.rows.map((x) => x.d).join(', ') : ''));
+    }
+    const at = new Date(b.created_at).toLocaleString('uk-UA', { timeZone: 'Europe/Kyiv' });
+    const d = new Date(b.created_at).toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
+    await bot.sendDocument(msg.chat.id, Buffer.from(b.data, 'utf8'), { caption: `💾 Копія даних PS Клуб від ${at}. Відкривається лише в програмі (Налаштування → Копії → Відновити з файлу) з паролем копій.` },
+      { filename: `ps-club-${d}.psbak`, contentType: 'application/octet-stream' });
+  } catch (e) {
+    console.error('backup cmd:', e.message);
+    bot.sendMessage(msg.chat.id, '❌ Не вдалося дістати копію.').catch(() => {});
   }
 });
 
