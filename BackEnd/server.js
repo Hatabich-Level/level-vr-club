@@ -2855,6 +2855,7 @@ app.post('/api/club/bonus', async (req, res) => {
     const game = Math.max(0, Math.floor(Number(b.game) || 0));
     const spendAsk = Math.max(0, Math.floor(Number(b.spend) || 0));
     const note = String(b.note ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 120);
+    const siteId = Number.isInteger(Number(b.siteId)) && Number(b.siteId) > 0 ? Number(b.siteId) : 0;
     if (ref.length < 4) return res.status(400).json({ success: false, message: 'Немає номера сеансу.' });
 
     const db = await pool.connect();
@@ -2872,7 +2873,18 @@ app.post('/api/club/bonus', async (req, res) => {
         const bal = await bonusBalance(db, u.id);
         spent = Math.min(spendAsk, bal, Math.floor(game * BONUS.maxShare / 100));
         if (spent > 0) await addBonusTx(db, u.id, -spent, 'spend', null, `Оплата в клубі${note ? ' · ' + note : ''} ${tag}`);
-        if (b.earn !== false) {
+        // Гра з бронювання на сайті: клієнт прийшов і заплатив — нараховуємо одразу тут (за фактично сплачене),
+        // а бронювання позначаємо підтвердженим і вже нарахованим, щоб сайт не нарахував удруге.
+        let earnHere = b.earn !== false;
+        if (!earnHere && siteId) {
+          const bk = await db.query(
+            `UPDATE bookings SET confirmed = TRUE, user_id = COALESCE(user_id, $2),
+                bonus_state = CASE WHEN cart_details::text ~* '"День народження' THEN 'birthday' ELSE 'done' END
+              WHERE id = $1 AND COALESCE(bonus_state, '') IN ('new', 'guest', 'skipped') AND (user_id IS NULL OR user_id = $2)
+              RETURNING bonus_state`, [siteId, u.id]);
+          earnHere = !!bk.rows[0] && bk.rows[0].bonus_state === 'done';
+        }
+        if (earnHere) {
           const earn = Math.floor(paid * BONUS.percent / 100);
           if (earn > 0) { await addBonusTx(db, u.id, earn, 'earn', null, `Гра в клубі${note ? ' · ' + note : ''} (${paid} грн) ${tag}`); got += earn; }
           const welcomed = await db.query(`SELECT 1 FROM bonus_tx WHERE user_id = $1 AND kind = 'welcome' LIMIT 1`, [u.id]);
@@ -3168,6 +3180,13 @@ async function creditVisits() {
 
   // Непідтверджені ігри без руху два тижні: закриваємо, щоб не перевіряти щоразу
   await pool.query(`UPDATE bookings SET bonus_state = 'skipped' WHERE bonus_state = 'new' AND booking_date < $1 AND NOT COALESCE(confirmed, FALSE)`, [shiftDate(now.date, -14)]);
+  // Бронювали без входу в акаунт, але акаунт з цим телефоном є — гра його
+  const guests = await pool.query(`SELECT id, phone FROM bookings WHERE bonus_state = 'new' AND user_id IS NULL AND COALESCE(confirmed, FALSE)
+      AND booking_date <= $1 LIMIT 200`, [lastDay]);
+  for (const g of guests.rows) {
+    const gu = await clubFindUser(pool, g.phone);
+    if (gu) await pool.query('UPDATE bookings SET user_id = $1 WHERE id = $2 AND user_id IS NULL', [gu.id, g.id]);
+  }
   await pool.query(`UPDATE bookings SET bonus_state = 'guest' WHERE bonus_state = 'new' AND user_id IS NULL AND booking_date <= $1`, [lastDay]);
 
   const due = await pool.query(
