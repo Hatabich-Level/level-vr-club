@@ -1,8 +1,8 @@
 {
- "version": "1.21.19",
- "file": "/updates/PSClub-Update-1.21.19.exe",
- "sha256": "43d140ab941ea33149a9b84eeb2df1eb87f39d2620dff172de0cc7bb8fc6e805",
- "size": 523627,
- "sig": "93AE+kjNL9zQ5Q+TioGjuOQa764/6ACBU0etCh0TTSqLC2Vma4W+WqxWYU6/I7am+/s9u/sLhC5q+8vWyX20Ag==",
- "notes": "• Виправлено галочку «Швидкий режим» у налаштуваннях\n• Галочки більше не розтягуються на всю ширину"
+ "version": "1.21.20",
+ "file": "/updates/PSClub-Update-1.21.20.exe",
+ "sha256": "0b1ec2cc6abfc926063fda103cc6abba99dd931c3941c53b1c05c0d4c61d8147",
+ "size": 523575,
+ "sig": "PSRGgUbuOzPFq5E9GJ9RFnXOxXE9JBh+oAqyLeHmb1fgnhRPMJLuQTUU6vX2bpshlhzwpkex6QUReSEEgic5Bw==",
+ "notes": "• Бали за гру з бронювання на сайті нараховуються одразу при оплаті в клубі"
 }
