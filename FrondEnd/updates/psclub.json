@@ -1,8 +1,8 @@
 {
- "version": "1.21.20",
- "file": "/updates/PSClub-Update-1.21.20.exe",
- "sha256": "0b1ec2cc6abfc926063fda103cc6abba99dd931c3941c53b1c05c0d4c61d8147",
- "size": 523575,
- "sig": "PSRGgUbuOzPFq5E9GJ9RFnXOxXE9JBh+oAqyLeHmb1fgnhRPMJLuQTUU6vX2bpshlhzwpkex6QUReSEEgic5Bw==",
- "notes": "• Бали за гру з бронювання на сайті нараховуються одразу при оплаті в клубі"
+ "version": "1.21.21",
+ "file": "/updates/PSClub-Update-1.21.21.exe",
+ "sha256": "30f2ffd23039f3f7c8d8806c5f8672fa1e97a280be95f2916576232bc1e8e526",
+ "size": 524021,
+ "sig": "76uw+mrINC2qI+9EPM3r8Y6JskodY6AEEDcCGHQRDTwyh5V0LcVHK5mf6Old82sIbAGHLbC44qIMKKvXZ16zDw==",
+ "notes": "• Якщо плата сама вимкнула телевізор під час сеансу — програма вмикає його знову за кілька секунд і пише про це в журнал"
 }
