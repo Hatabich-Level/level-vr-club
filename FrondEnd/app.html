@@ -92,6 +92,14 @@ h1{font-family:KogniGear,var(--font);font-weight:400;font-size:25px;letter-spaci
 .bkt{display:flex;gap:12px;align-items:flex-start}.bkt .tm{flex:none;width:64px;text-align:center;border:1px solid rgba(0,240,255,.45);border-radius:12px;background:rgba(0,240,255,.06);padding:7px 0}
 .bkt .tm b{display:block;font-family:var(--mono);font-size:18px;text-shadow:0 0 10px rgba(0,240,255,.5)}.bkt .tm small{font-size:10px;color:var(--mut)}.bkt>div:last-child{flex:1;min-width:0}
 .sk{color:#345;background:linear-gradient(90deg,#0b0f16,#151b24,#0b0f16);background-size:200% 100%;animation:sk 1.2s infinite;height:16px;margin:8px 0;border-radius:8px}@keyframes sk{to{background-position:-200% 0}}
+.pw-day{margin-top:12px}.pw-day .row b{font-size:14px}
+.pw-bar{position:relative;height:14px;border-radius:7px;background:linear-gradient(90deg,rgba(0,234,255,.18),rgba(140,255,170,.18));margin-top:6px;overflow:hidden}
+.pw-bar i{position:absolute;top:0;bottom:0;background:linear-gradient(90deg,#ff2a8a,#ff5c8a);border-radius:4px}
+.pw-bar em{position:absolute;top:-2px;bottom:-2px;width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 6px #fff}
+.pw-h{display:flex;justify-content:space-between;font-size:10px;color:var(--mut);margin-top:3px}
+.pw-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.pw-off,.pw-ok{font-size:13px;padding:3px 9px;border-radius:999px;background:rgba(255,42,138,.14);color:#ff8ab5}
+.pw-off.now{background:#ff2a8a;color:#fff}.pw-ok{background:rgba(140,255,170,.14);color:#8fe8a8}
+.pw-next{margin-top:8px;font-size:14px;padding:8px 12px;border-radius:12px;background:rgba(0,234,255,.1);color:#bdf6ff}.pw-next.off{background:rgba(255,42,138,.15);color:#ff9cc2}.pw-next.ok{background:rgba(140,255,170,.12);color:#9ff0b6}
 </style>
 </head>
 <body>
@@ -401,7 +409,34 @@ function renderHall() {
     ${pend ? `<div class="muted" style="margin-top:10px;color:#FFC857">⏳ Команда «${j.cmd.action === 'off' ? 'немає світла' : 'світло дали'}» від ${esc(j.cmd.by)} надіслана — чекаємо програму…</div>` : ''}
     <button class="pwr ${H.paused ? 'on' : ''}" onclick="hallPower(${H.paused ? "'on'" : "'off'"})" ${stale ? 'disabled style="opacity:.5"' : ''}><span>${H.paused ? '💡 Світло дали — продовжити сеанси' : '⚡ Немає світла — пауза всіх сеансів'}</span></button>
     ${stale ? '<p class="muted" style="font-size:12px;margin:6px 0 0">Програма не відповідає (комп\'ютер вимкнений або немає інтернету). Коли вона запуститься, сама запитає, чи повернути гравцям час простою.</p>' : ''}</div>`;
-  box.innerHTML = h;
+  box.innerHTML = h + powerCard(j, now);
+}
+// Графік відключень світла (програма в клубі надсилає його на сьогодні й завтра)
+function powerCard(j, now) {
+  const P = j.power;
+  if (!P || !P.at) return `<div class="card"><div class="lbl">Графік світла</div><p class="muted" style="font-size:14px;margin:6px 0 0">Програма ще не надсилала графік. Він з'явиться, коли в програмі буде графік для черги клубу.</p></div>`;
+  const kyiv = (t) => new Date(new Date(t).toLocaleString('en-US', { timeZone: 'Europe/Kyiv' }));
+  const k = kyiv(now), ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const today = ymd(k), tmr = ymd(new Date(k.getFullYear(), k.getMonth(), k.getDate() + 1)), nowMin = k.getHours() * 60 + k.getMinutes();
+  const hm = (m) => m >= 1440 ? '24:00' : pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+  const dur = (m) => (m >= 60 ? Math.floor(m / 60) + ' год ' : '') + (m % 60 ? (m % 60) + ' хв' : '').trim();
+  const day = (date, label, isToday) => {
+    const W = P.days[date];
+    if (!W) return `<div class="pw-day"><div class="row"><b>${label}</b><span class="muted">графіка ще немає</span></div></div>`;
+    const bar = W.map(([f, t]) => `<i style="left:${f / 14.4}%;width:${(t - f) / 14.4}%"></i>`).join('') + (isToday ? `<em style="left:${nowMin / 14.4}%"></em>` : '');
+    const txt = W.length ? W.map(([f, t]) => `<span class="pw-off${isToday && nowMin >= f && nowMin < t ? ' now' : ''}">${hm(f)}–${hm(t)}</span>`).join('') : '<span class="pw-ok">світло весь день</span>';
+    return `<div class="pw-day"><div class="row"><b>${label}</b><span class="muted">${W.length ? 'без світла ' + dur(W.reduce((a, [f, t]) => a + t - f, 0)) : ''}</span></div>
+      <div class="pw-bar">${bar}</div><div class="pw-h"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div><div class="pw-list">${txt}</div></div>`;
+  };
+  let next = '';
+  const W = P.days[today];
+  if (W) {
+    const cur = W.find(([f, t]) => nowMin >= f && nowMin < t), up = W.find(([f]) => f > nowMin);
+    if (cur) next = `<div class="pw-next off">⚡ Зараз за графіком світла немає — має з'явитися о ${hm(cur[1])} (через ${dur(cur[1] - nowMin)})</div>`;
+    else if (up) next = `<div class="pw-next">💡 Світло є · вимкнуть о ${hm(up[0])} (через ${dur(up[0] - nowMin)})</div>`;
+    else next = `<div class="pw-next ok">💡 Сьогодні відключень більше немає</div>`;
+  }
+  return `<div class="card"><div class="row"><span class="lbl">Графік світла</span><span class="muted">з програми · ${clock(P.at)}</span></div>${next}${day(today, 'Сьогодні', true)}${day(tmr, 'Завтра', false)}</div>`;
 }
 async function hallPower(action) {
   if (!confirm(action === 'off' ? 'Поставити всі сеанси в клубі на паузу через відсутність світла?' : 'Світло дали? Сеанси продовжаться, гравцям повернеться час паузи.')) return;

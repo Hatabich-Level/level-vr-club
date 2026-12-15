@@ -2025,7 +2025,7 @@ app.get('/api/admin/hall', async (req, res) => {
   try {
     if (!(await requireSiteAdmin(req, res))) return;
     res.set('Cache-Control', 'no-store');
-    res.json({ success: true, at: clubHall.at, now: Date.now(), hall: clubHall.data, cmd: clubCmd });
+    res.json({ success: true, at: clubHall.at, now: Date.now(), hall: clubHall.data, cmd: clubCmd, power: { at: clubPower.at, days: clubPower.days || {} } });
   } catch (e) {
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
   }
