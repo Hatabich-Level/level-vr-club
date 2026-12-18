@@ -1,8 +1,8 @@
 {
- "version": "1.21.21",
- "file": "/updates/PSClub-Update-1.21.21.exe",
- "sha256": "30f2ffd23039f3f7c8d8806c5f8672fa1e97a280be95f2916576232bc1e8e526",
- "size": 524021,
- "sig": "76uw+mrINC2qI+9EPM3r8Y6JskodY6AEEDcCGHQRDTwyh5V0LcVHK5mf6Old82sIbAGHLbC44qIMKKvXZ16zDw==",
- "notes": "• Якщо плата сама вимкнула телевізор під час сеансу — програма вмикає його знову за кілька секунд і пише про це в журнал"
+ "version": "1.21.22",
+ "file": "/updates/PSClub-Update-1.21.22.exe",
+ "sha256": "829c02b6a8cdb4545394702c9b0ccfbea7ff0a8d56831756d1bf7a61da41bd89",
+ "size": 524861,
+ "sig": "QO0e3I9KEirpidNTSUwJI4q5ggRlmKIQbQYj+WQWD5dZmRwBUYDTSe91iBI/9B2g6U+2oKwWQOYHG18QyW8VAw==",
+ "notes": "• Графік світла: якщо сайт bezsvitla не пускає програму (код 403), графік береться через вбудований браузер"
 }
