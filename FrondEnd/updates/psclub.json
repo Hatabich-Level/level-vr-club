@@ -1,8 +1,8 @@
 {
- "version": "1.21.23",
- "file": "/updates/PSClub-Update-1.21.23.exe",
- "sha256": "5cdb436541d8c4ad90cbbb839a044defc99aa5416c181a2d61ee7495ee2bc7b6",
- "size": 525188,
- "sig": "8AgaiBl9W6B6jWsL8ihAZ5A6C4/03s89n0qnrVXzrtY+cx/06uh//kupJZxmTk8ai56J6xN/UZJWwrU+ADdhDQ==",
- "notes": "• Графік світла з bezsvitla: програма чекає, поки сторінка домалює графік; відключення до 00:00 більше не губляться"
+ "version": "1.21.24",
+ "file": "/updates/PSClub-Update-1.21.24.exe",
+ "sha256": "a4e5ee97cc463157e25a9d863e864eaa2f87133e1471b9a7a016d97268ef3159",
+ "size": 525363,
+ "sig": "b9mJ5qCbloj1sBBQOQIh4yRub6CF/mu5szB8RdZl8dnu7TwDXAaKh+mmKrhgIRiUtrq4UXd9H0fUFjCkxUhxDg==",
+ "notes": "• Графік світла з bezsvitla: сторінка-заглушка захисту сайту більше не приймається за графік — програма чекає справжню сторінку"
 }
