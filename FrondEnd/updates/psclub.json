@@ -1,8 +1,8 @@
 {
- "version": "1.21.22",
- "file": "/updates/PSClub-Update-1.21.22.exe",
- "sha256": "829c02b6a8cdb4545394702c9b0ccfbea7ff0a8d56831756d1bf7a61da41bd89",
- "size": 524861,
- "sig": "QO0e3I9KEirpidNTSUwJI4q5ggRlmKIQbQYj+WQWD5dZmRwBUYDTSe91iBI/9B2g6U+2oKwWQOYHG18QyW8VAw==",
- "notes": "• Графік світла: якщо сайт bezsvitla не пускає програму (код 403), графік береться через вбудований браузер"
+ "version": "1.21.23",
+ "file": "/updates/PSClub-Update-1.21.23.exe",
+ "sha256": "5cdb436541d8c4ad90cbbb839a044defc99aa5416c181a2d61ee7495ee2bc7b6",
+ "size": 525188,
+ "sig": "8AgaiBl9W6B6jWsL8ihAZ5A6C4/03s89n0qnrVXzrtY+cx/06uh//kupJZxmTk8ai56J6xN/UZJWwrU+ADdhDQ==",
+ "notes": "• Графік світла з bezsvitla: програма чекає, поки сторінка домалює графік; відключення до 00:00 більше не губляться"
 }
