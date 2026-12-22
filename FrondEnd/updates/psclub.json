@@ -1,8 +1,8 @@
 {
- "version": "1.21.24",
- "file": "/updates/PSClub-Update-1.21.24.exe",
- "sha256": "a4e5ee97cc463157e25a9d863e864eaa2f87133e1471b9a7a016d97268ef3159",
- "size": 525363,
- "sig": "b9mJ5qCbloj1sBBQOQIh4yRub6CF/mu5szB8RdZl8dnu7TwDXAaKh+mmKrhgIRiUtrq4UXd9H0fUFjCkxUhxDg==",
- "notes": "• Графік світла з bezsvitla: сторінка-заглушка захисту сайту більше не приймається за графік — програма чекає справжню сторінку"
+ "version": "1.21.25",
+ "file": "/updates/PSClub-Update-1.21.25.exe",
+ "sha256": "8fde72a708bfa7cc3465e9aed4b3a9f179a7b72d990689dc4f4d8da751f3a906",
+ "size": 525560,
+ "sig": "kO1uQF0YZ1OjVWTrxvVBfJvxcIjMAEimL3dinc/AzoFxaB5gN0ze4aEDy10wGI3KrE6IKt+BSBTpdbtYx7g4BA==",
+ "notes": "• Після відключення світла сеанси з передоплатою більше не показують зайву 1 ₴"
 }
