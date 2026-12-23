@@ -191,6 +191,24 @@ const pool = new Pool({
     );
   `);
   await client.query(`CREATE INDEX IF NOT EXISTS idx_bonus_tx_user ON bonus_tx (user_id)`);
+  // Обміняні на бали години гри: код показують адміну, програма списує при оплаті
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS bonus_vouchers (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      kind TEXT NOT NULL,
+      points INTEGER NOT NULL,
+      code TEXT NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      expires_at TIMESTAMP NOT NULL,
+      used_at TIMESTAMP,
+      used_ref TEXT,
+      used_note TEXT,
+      refunded BOOLEAN DEFAULT FALSE
+    );
+  `);
+  await client.query(`CREATE INDEX IF NOT EXISTS idx_bonus_vouchers_user ON bonus_vouchers (user_id)`);
+  await client.query(`ALTER TABLE bonus_vouchers ADD COLUMN IF NOT EXISTS hours INTEGER DEFAULT 1`);
   await client.query(`CREATE INDEX IF NOT EXISTS idx_users_referred_by ON users (referred_by)`);
   // Нотатки адміна про клієнта (клієнт = останні 9 цифр телефону)
   await client.query(`
@@ -1425,7 +1443,8 @@ app.post('/api/book', bookBurstLimit, bookDailyLimit, async (req, res) => {
     const account = await accountFromRequest(req).catch(() => null);
     const accountChatId = account && account.user.telegram_id ? account.user.telegram_id : null;
     // Оплата балами: лише з акаунтом і не для дня народження (там своя ціна, бонусів немає)
-    const wantsBonus = body.useBonus === true && !!account && !isBirthdayCart(cart);
+    // Часткову оплату балами прибрано: бали тепер обмінюються лише на цілі години (/api/bonus/redeem)
+    const wantsBonus = false;
     let bonusUsed = 0;
 
     const claimToken = crypto.randomBytes(8).toString('hex');
@@ -2832,10 +2851,11 @@ app.get('/api/club/client', async (req, res) => {
   try {
     if (!clubKeyOk(req, res)) return;
     const u = await clubFindUser(pool, req.query.phone);
-    if (!u) return res.json({ success: true, found: false, rules: { percent: BONUS.percent, maxShare: BONUS.maxShare } });
+    if (!u) return res.json({ success: true, found: false, rules: { percent: BONUS.percent, maxShare: 0 } });
     res.json({
       success: true, found: true, userId: u.id, name: u.name || '', balance: await bonusBalance(pool, u.id),
-      rules: { percent: BONUS.percent, maxShare: BONUS.maxShare, welcome: BONUS.welcome }
+      vouchers: await activeVouchers(pool, u.id),
+      rules: { percent: BONUS.percent, maxShare: 0, welcome: BONUS.welcome }
     });
   } catch (e) {
     console.error('club/client:', e.message);
@@ -2853,13 +2873,14 @@ app.post('/api/club/bonus', async (req, res) => {
     const ref = String(b.ref || '').replace(/[^\w-]/g, '').slice(0, 40);
     const paid = Math.max(0, Math.floor(Number(b.paid) || 0));
     const game = Math.max(0, Math.floor(Number(b.game) || 0));
-    const spendAsk = Math.max(0, Math.floor(Number(b.spend) || 0));
+    // Оплата балами вимкнена (старі версії програми ще можуть надіслати spend — ігноруємо)
+    const voucherId = Number.isInteger(Number(b.voucher)) && Number(b.voucher) > 0 ? Number(b.voucher) : 0;
     const note = String(b.note ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 120);
     const siteId = Number.isInteger(Number(b.siteId)) && Number(b.siteId) > 0 ? Number(b.siteId) : 0;
     if (ref.length < 4) return res.status(400).json({ success: false, message: 'Немає номера сеансу.' });
 
     const db = await pool.connect();
-    let u; let balance; let spent = 0; let got = 0; let repeated = false;
+    let u; let balance; let spent = 0; let got = 0; let repeated = false; let voucherUsed = null;
     try {
       await db.query('BEGIN');
       u = await clubFindUser(db, b.phone);
@@ -2871,8 +2892,16 @@ app.post('/api/club/bonus', async (req, res) => {
         repeated = true;
       } else {
         const bal = await bonusBalance(db, u.id);
-        spent = Math.min(spendAsk, bal, Math.floor(game * BONUS.maxShare / 100));
-        if (spent > 0) await addBonusTx(db, u.id, -spent, 'spend', null, `Оплата в клубі${note ? ' · ' + note : ''} ${tag}`);
+        void bal;
+        if (voucherId) {
+          const v = await db.query(`UPDATE bonus_vouchers SET used_at = NOW(), used_ref = $3, used_note = $4
+              WHERE id = $1 AND user_id = $2 AND used_at IS NULL AND NOT refunded AND expires_at > NOW() RETURNING *`, [voucherId, u.id, ref, note || null]);
+          if (v.rows[0]) {
+            voucherUsed = voucherOut(v.rows[0]);
+            // нульовий запис в історії, щоб клієнт бачив, коли використав годину (і щоб повтор запиту не списав удруге)
+            await addBonusTx(db, u.id, 0, 'voucher', null, `Використано: ${voucherUsed.label}${note ? ' · ' + note : ''} ${tag}`);
+          }
+        }
         // Гра з бронювання на сайті: клієнт прийшов і заплатив — нараховуємо одразу тут (за фактично сплачене),
         // а бронювання позначаємо підтвердженим і вже нарахованим, щоб сайт не нарахував удруге.
         let earnHere = b.earn !== false;
@@ -2902,10 +2931,10 @@ app.post('/api/club/bonus', async (req, res) => {
     } finally {
       db.release();
     }
-    if (!repeated && (got > 0 || spent > 0)) {
-      tellUser(u, `🎮 LEVEL VR CLUB: ${spent ? `списано ${spent} балів` : ''}${spent && got ? ', ' : ''}${got ? `нараховано +${got} балів` : ''}. На рахунку: ${balance} (1 бал = 1 грн).`);
+    if (!repeated && (got > 0 || voucherUsed)) {
+      tellUser(u, `🎮 LEVEL VR CLUB: ${voucherUsed ? `використано «${voucherUsed.label}»` : ''}${voucherUsed && got ? ', ' : ''}${got ? `нараховано +${got} балів` : ''}. На рахунку: ${balance} балів.`);
     }
-    res.json({ success: true, found: true, name: u.name || '', spent, got, balance, repeated });
+    res.json({ success: true, found: true, name: u.name || '', spent, got, balance, repeated, voucherUsed });
   } catch (e) {
     console.error('club/bonus:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
@@ -3127,6 +3156,28 @@ const BONUS = {
   refMonthly: 10                                       // скільки друзів на місяць винагороджуємо
 };
 const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// Що можна отримати за бали: лише цілі години гри (часткової оплати балами більше немає)
+const REWARDS = [
+  { kind: 'ps5_1', label: '1 година PS5 · 1 гравець', short: 'PS5', device: 'PS5', joy: 1, minutes: 60, points: envInt('REWARD_PS5_1', 500, 1, 100000) },
+  { kind: 'ps5_2', label: '1 година PS5 · 2 гравці', short: 'PS5', device: 'PS5', joy: 2, minutes: 60, points: envInt('REWARD_PS5_2', 600, 1, 100000) },
+  { kind: 'vr', label: '1 година VR', short: 'VR', device: 'VR', joy: 2, minutes: 60, points: envInt('REWARD_VR', 800, 1, 100000) },
+  { kind: 'vip', label: '1 година VIP', short: 'VIP', device: 'VIP', joy: 4, minutes: 60, points: envInt('REWARD_VIP', 1200, 1, 100000) }
+];
+const VOUCHER_DAYS = 90;
+const VOUCHER_MAX_HOURS = 3; // за раз можна взяти 1–3 години, бали множаться
+const hoursWord = (h) => (h === 1 ? '1 година' : h >= 2 && h <= 4 ? h + ' години' : h + ' годин');
+const rewardLabel = (r, h) => String(r.label || '').replace(/^1 година/, hoursWord(h));
+const rewardOf = (kind) => REWARDS.find((r) => r.kind === kind) || null;
+const voucherOut = (v) => {
+  const r = rewardOf(v.kind) || {};
+  const h = Math.max(1, Number(v.hours) || 1);
+  return { id: v.id, kind: v.kind, label: r.label ? rewardLabel(r, h) : v.kind, short: r.short || '', device: r.device || '', joy: r.joy || 1, hours: h, minutes: (r.minutes || 60) * h,
+    points: v.points, code: v.code, createdAt: v.created_at, expiresAt: v.expires_at, usedAt: v.used_at || null, refunded: !!v.refunded };
+};
+async function activeVouchers(q, userId) {
+  const r = await q.query('SELECT * FROM bonus_vouchers WHERE user_id = $1 AND used_at IS NULL AND NOT refunded AND expires_at > NOW() ORDER BY id', [userId]);
+  return r.rows.map(voucherOut);
+}
 
 function isBirthdayCart(cart) {
   return parseCart(cart).some((i) => /^День народження/i.test(i.device));
@@ -3260,6 +3311,15 @@ async function creditVisits() {
 }
 
 // Бали згорають, якщо довго не було візитів; за місяць попереджаємо
+// Обміняна година не використана вчасно — бали повертаються на рахунок
+async function refundExpiredVouchers() {
+  const r = await pool.query(`UPDATE bonus_vouchers SET refunded = TRUE WHERE used_at IS NULL AND NOT refunded AND expires_at <= NOW() RETURNING *`);
+  for (const v of r.rows) {
+    const rr = rewardOf(v.kind);
+    const lbl = rr ? rewardLabel(rr, Math.max(1, Number(v.hours) || 1)) : v.kind;
+    await addBonusTx(pool, v.user_id, v.points, 'refund', null, `Повернення: «${lbl}» не використали за ${VOUCHER_DAYS} днів`);
+  }
+}
 async function expireBonuses() {
   const r = await pool.query(
     `WITH s AS (
@@ -3288,6 +3348,7 @@ async function bonusJob() {
   bonusJobRunning = true;
   try {
     await creditVisits();
+    await refundExpiredVouchers().catch((e) => console.error('vouchers refund:', e.message));
     await expireBonuses();
   } catch (e) {
     console.error('Бонуси (щогодини):', e.message);
@@ -3330,7 +3391,9 @@ app.get('/api/bonus', async (req, res) => {
     res.json({
       success: true,
       balance: bal,
-      rules: { percent: BONUS.percent, maxShare: BONUS.maxShare, referral: BONUS.referral, welcome: BONUS.welcome, expireDays: BONUS.expireDays },
+      rules: { percent: BONUS.percent, maxShare: 0, referral: BONUS.referral, welcome: BONUS.welcome, expireDays: BONUS.expireDays, voucherDays: VOUCHER_DAYS, maxHours: VOUCHER_MAX_HOURS },
+      rewards: REWARDS.map(({ kind, label, short, points }) => ({ kind, label, short, points })),
+      vouchers: await activeVouchers(pool, u.id),
       expiresAt: bal > 0 && lastAct ? new Date(new Date(lastAct).getTime() + BONUS.expireDays * 86400000) : null,
       history: tx.rows.map(txOut),
       refCode: code,
@@ -3340,6 +3403,51 @@ app.get('/api/bonus', async (req, res) => {
     });
   } catch (e) {
     console.error('bonus:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+// Обміняти бали на годину гри
+app.post('/api/bonus/redeem', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    const account = await requireAccount(req, res);
+    if (!account) return;
+    const r = rewardOf(String((req.body && req.body.kind) || ''));
+    if (!r) return res.status(400).json({ success: false, message: 'Невідома нагорода.' });
+    const hours = Number((req.body && req.body.hours) || 1);
+    if (!Number.isInteger(hours) || hours < 1 || hours > VOUCHER_MAX_HOURS) return res.status(400).json({ success: false, message: `Можна обміняти від 1 до ${VOUCHER_MAX_HOURS} годин.` });
+    const cost = r.points * hours, lbl = rewardLabel(r, hours);
+    const db = await pool.connect();
+    let v;
+    try {
+      await db.query('BEGIN');
+      await db.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [account.user.id]);
+      const bal = await bonusBalance(db, account.user.id);
+      if (bal < cost) { await db.query('ROLLBACK'); return res.status(409).json({ success: false, message: `Не вистачає ${cost - bal} балів.`, balance: bal }); }
+      const active = await db.query('SELECT COUNT(*)::int AS n FROM bonus_vouchers WHERE user_id = $1 AND used_at IS NULL AND NOT refunded AND expires_at > NOW()', [account.user.id]);
+      if (active.rows[0].n >= 10) { await db.query('ROLLBACK'); return res.status(409).json({ success: false, message: 'У вас уже 10 невикористаних годин — спершу зіграйте їх.' }); }
+      let code = '';
+      for (let k = 0; k < 20 && !code; k++) {
+        const c = Array.from(crypto.randomBytes(4), (x) => REF_ALPHABET[x % REF_ALPHABET.length]).join('');
+        const busy = await db.query('SELECT 1 FROM bonus_vouchers WHERE code = $1 AND used_at IS NULL AND NOT refunded AND expires_at > NOW()', [c]);
+        if (!busy.rows.length) code = c;
+      }
+      if (!code) throw new Error('no free code');
+      const ins = await db.query(`INSERT INTO bonus_vouchers (user_id, kind, points, code, expires_at, hours) VALUES ($1, $2, $3, $4, NOW() + ($5 || ' days')::interval, $6) RETURNING *`,
+        [account.user.id, r.kind, cost, code, String(VOUCHER_DAYS), hours]);
+      v = voucherOut(ins.rows[0]);
+      await addBonusTx(db, account.user.id, -cost, 'redeem', null, `Обмін на «${lbl}» · код ${code}`);
+      await db.query('COMMIT');
+    } catch (e) {
+      try { await db.query('ROLLBACK'); } catch (_) { /* вже відкочено */ }
+      throw e;
+    } finally {
+      db.release();
+    }
+    res.json({ success: true, voucher: v, balance: await bonusBalance(pool, account.user.id) });
+  } catch (e) {
+    console.error('bonus/redeem:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
   }
 });

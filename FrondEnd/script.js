@@ -678,7 +678,7 @@ async function refreshBonusBox(force) {
       const res = await fetch(`${BOOKING_API}/api/bonus`, { headers: LevelAuth.headers(), cache: 'no-store' });
       const d = await res.json();
       if (!d || !d.success) return hide();
-      bonusInfo = { balance: d.balance, maxShare: d.rules.maxShare, percent: d.rules.percent };
+      bonusInfo = { balance: d.balance, maxShare: d.rules.maxShare, percent: d.rules.percent, vouchers: d.vouchers || [], minReward: Math.min(...(d.rewards || []).map((r) => r.points), Infinity) };
     }
   } catch (e) { return hide(); }
 
@@ -709,6 +709,8 @@ async function refreshBonusBox(force) {
   }
   const earn = Math.floor((total - use) * bonusInfo.percent / 100);
   if (earn > 0) box.appendChild(mk('div', 'bonus-earn', `🎁 За цю гру повернеться +${pts(earn)} після візиту`));
+  if (bonusInfo.vouchers.length) box.appendChild(mk('div', 'bonus-earn', `🎟 У тебе є обміняна година (${bonusInfo.vouchers.map((v) => v.label).join(', ')}) — назви адміну телефон, і її спишуть`));
+  else if (bonusInfo.balance >= bonusInfo.minReward) box.appendChild(mk('div', 'bonus-earn', `💎 У тебе ${pts(bonusInfo.balance)} — можна обміняти на годину гри в застосунку (вкладка «Бали»)`));
   if (!box.childNodes.length) return hide();
   box.hidden = false;
 }

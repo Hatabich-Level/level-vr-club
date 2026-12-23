@@ -100,6 +100,16 @@ h1{font-family:KogniGear,var(--font);font-weight:400;font-size:25px;letter-spaci
 .pw-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.pw-off,.pw-ok{font-size:13px;padding:3px 9px;border-radius:999px;background:rgba(255,42,138,.14);color:#ff8ab5}
 .pw-off.now{background:#ff2a8a;color:#fff}.pw-ok{background:rgba(140,255,170,.14);color:#8fe8a8}
 .pw-next{margin-top:8px;font-size:14px;padding:8px 12px;border-radius:12px;background:rgba(0,234,255,.1);color:#bdf6ff}.pw-next.off{background:rgba(255,42,138,.15);color:#ff9cc2}.pw-next.ok{background:rgba(140,255,170,.12);color:#9ff0b6}
+.h2s{font:800 14px var(--font);letter-spacing:.14em;text-transform:uppercase;color:var(--c);margin:18px 18px 4px}
+.rw{display:grid;gap:10px;margin:12px 16px}.rc{display:flex;align-items:center;gap:12px;border:1px solid var(--line);background:var(--card);border-radius:16px;padding:13px 14px}
+.rc .ic{width:46px;height:46px;border-radius:13px;display:flex;align-items:center;justify-content:center;font:800 15px var(--font);background:rgba(0,240,255,.1);color:var(--c);flex:0 0 auto}
+.rc .t{flex:1;min-width:0}.rc b{font-size:15px}.rc .pts{font-family:var(--mono);color:var(--pl);font-weight:800}
+.rc button{border:0;border-radius:12px;padding:10px 14px;font:800 13px var(--font);color:#fff;background:linear-gradient(135deg,var(--p),var(--v));cursor:pointer;flex:0 0 auto}.rc button[disabled]{background:#1b222b;color:#5d6b76;cursor:default}
+.rbar{height:8px;border-radius:4px;background:#1b222b;overflow:hidden;margin-top:8px}.rbar i{display:block;height:100%;background:linear-gradient(90deg,var(--p),var(--v))}
+.vch{margin:12px 16px;border:1px dashed var(--pl);border-radius:18px;padding:16px;text-align:center;background:rgba(255,0,128,.06)}.vch .code{font:800 30px var(--mono);letter-spacing:.18em;color:#fff;margin:8px 0}
+.hsel{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.hsel button{border:1px solid var(--line);background:var(--card);color:#fff;border-radius:14px;padding:10px 4px;font:600 13px var(--font);display:flex;flex-direction:column;gap:3px;cursor:pointer}
+.hsel button b{font-size:14px}.hsel button span{font-family:var(--mono);color:var(--pl);font-size:12px}.hsel button.on{border-color:var(--pl);box-shadow:0 0 0 1px var(--pl),0 0 16px rgba(255,0,128,.35)}.hsel button.no{opacity:.45}
+.btn[disabled]{opacity:.45;box-shadow:none}
 </style>
 </head>
 <body>
@@ -256,12 +266,40 @@ function renderBonus() {
   if (!ME) { $('bonusBox').innerHTML = loginCard('Увійдіть, щоб бачити і використовувати бали.'); return; }
   if (!BON) { $('bonusBox').innerHTML = '<div class="card"><div class="sk"></div></div>'; return; }
   const R = BON.rules;
-  $('bonusBox').innerHTML = `<div class="card pk"><div class="lbl">На рахунку</div><div class="row"><div class="big" style="font-size:40px">${BON.balance}</div><span class="muted">1 бал = 1 ₴</span></div>
-     <div class="muted">+${R.percent}% від кожної гри повертається балами. Оплатити балами можна до ${R.maxShare}% вартості гри.${BON.expiresAt ? '<br>Згорять, якщо не грати до ' + new Date(BON.expiresAt).toLocaleDateString('uk-UA') + '.' : ''}</div></div>
+  const RW = (BON.rewards || []).slice().sort((a, b) => a.points - b.points), bal = BON.balance;
+  const can = RW.filter((r) => r.points <= bal), nextR = RW.find((r) => r.points > bal);
+  const prevP = can.length ? can[can.length - 1].points : 0;
+  const pct = nextR ? Math.max(4, Math.min(100, Math.round(bal / nextR.points * 100))) : 100;
+  $('bonusBox').innerHTML = `<div class="card pk"><div class="lbl">На рахунку</div><div class="row"><div class="big" style="font-size:40px">${bal}</div><span class="muted">${can.length ? 'вистачає на ' + esc(can[can.length - 1].label.replace(/^1 година /, '1 год ')) : 'балів'}</span></div>
+     ${RW.length ? `<div class="rbar"><i style="width:${pct}%"></i></div><div class="muted" style="margin-top:6px">${nextR ? `До «${esc(nextR.label)}»: ще ${nextR.points - bal} балів` : 'Вистачає на будь-яку годину'}</div>` : ''}
+     <div class="muted" style="margin-top:6px">+${R.percent}% від кожної гри повертається балами.${BON.expiresAt ? ' Згорять, якщо не грати до ' + new Date(BON.expiresAt).toLocaleDateString('uk-UA') + '.' : ''}</div></div>
+   ${RW.length ? `<h2 class="h2s">Обміняти на гру</h2><div class="rw">${RW.map((r) => `<div class="rc"><div class="ic">${esc(r.short)}</div><div class="t"><b>${esc(r.label)}</b><div class="pts">${r.points} балів</div></div>${r.points <= bal ? `<button onclick="redeemAsk('${esc(r.kind)}')">Обміняти</button>` : `<button disabled>Ще ${r.points - bal}</button>`}</div>`).join('')}</div>` : ''}
+   ${(BON.vouchers || []).length ? `<h2 class="h2s">Мої години</h2>${BON.vouchers.map((v) => `<div class="vch"><div class="lbl">${esc(v.label)} · до ${new Date(v.expiresAt).toLocaleDateString('uk-UA')}</div><div class="code">${esc(v.code)}</div><div class="muted">Назвіть адміністратору свій телефон або покажіть код — годину спишуть при оплаті гри. Якщо не використаєте вчасно, бали повернуться.</div></div>`).join('')}` : ''}
    <div class="card"><div class="lbl">Запроси друга — отримай +${R.referral}</div><p class="muted" style="margin:8px 0">Друг реєструється за вашим посиланням і приходить грати — вам обом нараховуються бали.</p>
      <div class="row"><code style="color:var(--c);font-size:13px;word-break:break-all">${esc(BON.refLink)}</code></div>
      <button class="b2" onclick="shareRef()">Поділитися</button><button class="b2" onclick="copyRef()">Копіювати</button></div>
-   <div class="card"><div class="lbl">Історія</div>${(BON.history || []).length ? BON.history.slice(0, 30).map((t) => `<div class="tx"><span>${esc(t.note || t.kind)}<br><span class="muted" style="font-size:12px">${new Date(t.at || t.created_at).toLocaleDateString('uk-UA')}</span></span><b class="${t.amount > 0 ? 'p' : 'm'}">${t.amount > 0 ? '+' : ''}${t.amount}</b></div>`).join('') : '<div class="empty">Ще немає операцій</div>'}</div>`;
+   <div class="card"><div class="lbl">Історія</div>${(BON.history || []).length ? BON.history.slice(0, 30).map((t) => `<div class="tx"><span>${esc(t.note || t.kind)}<br><span class="muted" style="font-size:12px">${new Date(t.at || t.created_at).toLocaleDateString('uk-UA')}</span></span><b class="${t.amount > 0 ? 'p' : 'm'}">${t.amount === 0 ? '✓' : (t.amount > 0 ? '+' : '') + t.amount}</b></div>`).join('') : '<div class="empty">Ще немає операцій</div>'}</div>`;
+}
+let RDM = null;
+function redeemAsk(kind) {
+  const r = (BON.rewards || []).find((x) => x.kind === kind); if (!r) return;
+  RDM = { kind, h: 1 }; redeemSheet();
+}
+function redeemSheet() {
+  const r = (BON.rewards || []).find((x) => x.kind === RDM.kind), max = (BON.rules && BON.rules.maxHours) || 3, h = RDM.h, cost = r.points * h, ok = cost <= BON.balance;
+  const hw = (n) => n === 1 ? '1 година' : n + ' години';
+  openSheet(`<div class="lbl">Обмін балів</div><p style="font-size:16px;margin:10px 0 4px">${esc(r.label.replace(/^1 година /, ''))}</p>
+    <div class="hsel">${Array.from({ length: max }, (_, n) => n + 1).map((n) => `<button class="${n === h ? 'on' : ''}${r.points * n > BON.balance ? ' no' : ''}" onclick="RDM.h=${n};redeemSheet()"><b>${hw(n)}</b><span>${r.points * n} балів</span></button>`).join('')}</div>
+    <p class="muted">${ok ? `Спишеться <b style="color:var(--pl)">${cost}</b> з ${BON.balance} балів.` : `Не вистачає <b style="color:var(--pl)">${cost - BON.balance}</b> балів.`} Отримаєте код. Діє ${(BON.rules && BON.rules.voucherDays) || 90} днів, а якщо не використаєте — бали повернуться.</p>
+    <button class="btn" style="margin:14px 0 6px;width:100%" ${ok ? '' : 'disabled'} onclick="redeemGo(this)">Обміняти ${cost} балів</button><button class="b2" style="width:100%" onclick="closeSheet()">Скасувати</button>`);
+}
+async function redeemGo(btn) {
+  btn.disabled = true;
+  try {
+    const j = await api('/api/bonus/redeem', { method: 'POST', body: { kind: RDM.kind, hours: RDM.h } });
+    if (j.success) { closeSheet(); toast('Готово! Ваш код: ' + j.voucher.code); BON = await api('/api/bonus').catch(() => BON); renderBonus(); if (typeof renderHome === 'function') renderHome(); }
+    else { toast(j.message || 'Не вдалося'); btn.disabled = false; }
+  } catch (e) { toast('Немає зв’язку'); btn.disabled = false; }
 }
 function shareRef() { const u = BON && BON.refLink; if (!u) return; if (navigator.share) navigator.share({ title: 'Level VR Club', text: 'Приходь грати в Level VR Club — за моїм посиланням отримаєш бонуси!', url: u }).catch(() => {}); else copyRef(); }
 function copyRef() { const u = BON && BON.refLink; if (!u) return; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Посилання скопійовано')).catch(() => toast(u)); }

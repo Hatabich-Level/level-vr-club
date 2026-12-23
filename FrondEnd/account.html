@@ -347,7 +347,7 @@
                     <div class="acc-hero-stat">
                         <span class="acc-label dim">Бонусний рахунок</span>
                         <span class="acc-big bn-pts" id="bn-balance">–</span>
-                        <span class="acc-sub">балів · 1 бал = 1 грн</span>
+                        <span class="acc-sub">балів</span>
                     </div>
                     <div class="acc-hero-stat">
                         <span class="acc-label dim">Майбутні бронювання</span>
@@ -370,7 +370,7 @@
                         <div class="bn-sub">Як працюють бонуси</div>
                         <div class="bn-rules">
                             <div><b id="bn-r-percent">3%</b><span>від суми, сплаченої грошима, повертається балами</span></div>
-                            <div><b id="bn-r-share">до 50%</b><span>суми гри можна оплатити балами</span></div>
+                            <div><b id="bn-r-share">від 500</b><span>балів — обмін на годину гри (у застосунку, вкладка «Бали»)</span></div>
                             <div><b id="bn-r-ref">+50</b><span>тобі й другу, коли він прийде на першу гру</span></div>
                         </div>
                         <p class="acc-hint" id="bn-rules-more"></p>
@@ -893,7 +893,7 @@
                     const d = r.data, rl = d.rules;
                     $('bn-balance').textContent = String(d.balance);
                     $('bn-r-percent').textContent = rl.percent + '%';
-                    $('bn-r-share').textContent = 'до ' + rl.maxShare + '%';
+                    $('bn-r-share').textContent = d.rewards && d.rewards.length ? 'від ' + Math.min(...d.rewards.map((r) => r.points)) : '—';
                     $('bn-r-ref').textContent = '+' + rl.referral;
                     $('bn-rules-more').textContent = `За першу гру — ще ${rl.welcome} вітальних балів. На день народження бонуси не діють. ` +
                         `Бали нараховуються наступного дня після гри і згорають, якщо ${Math.round(rl.expireDays / 30)} міс. не було візитів` +
