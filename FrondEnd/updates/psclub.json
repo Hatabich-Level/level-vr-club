@@ -1,8 +1,8 @@
 {
- "version": "1.21.31",
- "file": "/updates/PSClub-Update-1.21.31.exe",
- "sha256": "3bf09c485cad15b1f3b9313cdded5803b504a71b614dcbb5d953802de313f65d",
- "size": 534858,
- "sig": "3LNDhaginSSUC3slmHQWVRJ0Gmzt3lopKVnqn/i8QaQ8epWwSf1BEP+v3yd9zmsYnWH3s56xqPhfQinxbuyWBw==",
- "notes": "• «📅 Тиждень»: усі броні на 7 днів по місцях, перенесення мишкою\n• Один рахунок на кілька місць у вікні «Завершити»\n• «⭐ Відгуки»: оцінки клієнтів після гри"
+ "version": "1.21.32",
+ "file": "/updates/PSClub-Update-1.21.32.exe",
+ "sha256": "0e21cdc15a482e0a0526b43dd0e02a9d4cc50d1f8c7d64824ad1ea4a3a6a5fbe",
+ "size": 538332,
+ "sig": "lMfPXxg3D2pxD6hXwr2faGQyMN4bGCQI7N/gc1ZXTbVpHvOZ6uffeZDNILT+xV1rrN+sLHkLand/fGLD+bTCCg==",
+ "notes": "• Клієнт не прийшов — бронь скасовується сама через 30 хв, йому йде повідомлення (Налаштування → Сайт бронювань)\n• Виправлено 9 помилок у розрахунках: додавання часу після закінчення сеансу й під час паузи, подвійний клік «Оплачено», сума у вікні «Завершити», броні на 2 гравців і на кілька приставок та інші"
 }
