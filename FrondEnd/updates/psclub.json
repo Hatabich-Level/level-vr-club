@@ -1,8 +1,8 @@
 {
- "version": "1.21.28",
- "file": "/updates/PSClub-Update-1.21.28.exe",
- "sha256": "dcb855ce47dea25e7f69859bc76a79eb62ca7bb2d1f79fc68660ec9d7981c52f",
- "size": 527780,
- "sig": "oDlVaNSviAE99811ZVFIQ7T+9JlDMguEID4LZ471eLV6dnKiuEzWFM5st/vzzub9YMxl+izesW4yX0v9aTzeCw==",
- "notes": "• Кнопка «🎂 День народження» у залі: бронювання для гостей прямо з програми (до 10 людей, розрахунок як на сайті)"
+ "version": "1.21.29",
+ "file": "/updates/PSClub-Update-1.21.29.exe",
+ "sha256": "c0edbe2fabfbed0519c3e1be24d23c345901c6c84e6dd738b8b82e4676a45217",
+ "size": 529249,
+ "sig": "cPyrtXGmJMQBAKf3S/vyVsnxM48FMDImwJs1Kmx2UREddrPPRVCdbugkbUg8L3tDhP8CjlJpMCfTh2Saxc0bBA==",
+ "notes": "• День народження: адмін сам вибирає, що беруть (PS5, VR, VIP)\n• Завдаток: при бронюванні дня народження або кнопкою «💵 Завдаток» у бронюваннях — іде в касу і віднімається від оплати, коли гості прийдуть"
 }
