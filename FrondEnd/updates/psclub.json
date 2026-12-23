@@ -1,8 +1,8 @@
 {
- "version": "1.21.30",
- "file": "/updates/PSClub-Update-1.21.30.exe",
- "sha256": "86cbd6e0c4c92cbbaded86e186b510b47e7dfeb0a2e034e27730480e16702185",
- "size": 530681,
- "sig": "9bTYisuFaO+MO64wKEWkhBqkHl6m0/6Bq2ODOtib9LnBDsUMcG2hGmYLPBDQq+fgkyRJZd08QSrqrCLUxDOMAg==",
- "notes": "• Автооновлення: коли в залі немає сеансів і з програмою ніхто не працює — оновлення встановлюється само (з попередженням за хвилину)\n• Після цього оновлення Windows більше не питатиме дозволу на нові версії"
+ "version": "1.21.31",
+ "file": "/updates/PSClub-Update-1.21.31.exe",
+ "sha256": "3bf09c485cad15b1f3b9313cdded5803b504a71b614dcbb5d953802de313f65d",
+ "size": 534858,
+ "sig": "3LNDhaginSSUC3slmHQWVRJ0Gmzt3lopKVnqn/i8QaQ8epWwSf1BEP+v3yd9zmsYnWH3s56xqPhfQinxbuyWBw==",
+ "notes": "• «📅 Тиждень»: усі броні на 7 днів по місцях, перенесення мишкою\n• Один рахунок на кілька місць у вікні «Завершити»\n• «⭐ Відгуки»: оцінки клієнтів після гри"
 }
