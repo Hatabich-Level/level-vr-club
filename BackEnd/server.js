@@ -2880,6 +2880,52 @@ app.get('/api/club/client', async (req, res) => {
   }
 });
 
+// Бронювання, яке адмін створює в програмі клубу (наприклад, день народження для гостя на місці).
+// Ті самі перевірки дати, часу й вільних місць, що й на сайті; одразу підтверджене.
+app.post('/api/club/booking', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const v = validateBooking({ ...body, totalPrice: undefined });
+    if (v.error) return res.status(400).json({ success: false, message: v.error });
+    const { name, phone, date, time, cart, total } = v.data;
+    const admin = String(body.admin || '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 40);
+    const comment = String(v.data.comment === 'Немає' ? '' : v.data.comment) + (admin ? `${v.data.comment === 'Немає' ? '' : ' · '}Записав(ла) в клубі: ${admin}` : '');
+    const u = await clubFindUser(pool, phone).catch(() => null);
+    const claimToken = crypto.randomBytes(8).toString('hex');
+    const db = await pool.connect();
+    let newId;
+    try {
+      await db.query('BEGIN');
+      await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`bookings:${date}`]);
+      const dayRows = await loadDayRows(db, date);
+      const verdict = evaluateRequest(dayIntervals(dayRows.rows), date, time, cart);
+      if (!verdict.ok) { await db.query('ROLLBACK'); return res.status(409).json({ success: false, message: verdict.message, suggestions: verdict.suggestions }); }
+      const r = await db.query(
+        `INSERT INTO bookings (name, phone, booking_date, booking_time, total_price, cart_details, comment, claim_token, user_id, client_chat_id, confirmed)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, TRUE) RETURNING id`,
+        [name, phone, date, time, total, JSON.stringify(cart), comment || 'Немає', claimToken, u ? u.id : null, u && u.telegram_id ? u.telegram_id : null]);
+      newId = r.rows[0].id;
+      await db.query('COMMIT');
+    } catch (e) {
+      try { await db.query('ROLLBACK'); } catch (_) { /* вже відкочено */ }
+      throw e;
+    } finally {
+      db.release();
+    }
+    let msg = `<b>🎂 БРОНЮВАННЯ З КЛУБУ #${newId}</b>${admin ? ` (${escapeHtml(admin)})` : ''}\n\n👤 ${escapeHtml(name)}\n📞 <code>${escapeHtml(phone)}</code>\n📅 ${escapeHtml(fmtDate(date))} о ${escapeHtml(time)}\n\n`;
+    cart.forEach((it, i) => { msg += `${i + 1}. ${escapeHtml(it.device)} — ${escapeHtml(it.duration)} год — ${escapeHtml(it.price)} грн\n`; });
+    msg += `\n💰 <b>${escapeHtml(total)} грн</b>${comment ? `\n💬 <i>${escapeHtml(comment)}</i>` : ''}\n\n✅ <b>ПІДТВЕРДЖЕНО</b>`;
+    bot.sendMessage(ADMIN_CHAT_ID, msg, { parse_mode: 'HTML', reply_markup: bookingKeyboard(newId, true) }).catch((e) => console.error('club booking tg:', e.message));
+    pushToAdmins(`🎂 Бронь з клубу #${newId}: ${name}, ${fmtDate(date).slice(0, 5)} о ${time}`);
+    if (u && u.telegram_id) bot.sendMessage(u.telegram_id, `🎮 LEVEL VR CLUB: ваше бронювання #${newId} на ${fmtDate(date)} о ${time} підтверджено. Чекаємо на вас!`).catch(() => {});
+    res.json({ success: true, orderId: newId, total, linked: !!u });
+  } catch (e) {
+    console.error('club/booking:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
 // Оплата в клубі: списати бали (spend) і нарахувати за сплачене грошима (paid).
 // ref — унікальний номер сеансу в програмі, щоб повтор запиту не нарахував двічі.
 // game — сума за гру (від неї рахується ліміт оплати балами), earn:false — не нараховувати (гра вже з сайту).
