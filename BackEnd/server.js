@@ -488,7 +488,8 @@ bot.onText(/^\/clear(?:@\w+)?\s*$/i, async (msg) => {
   // Бали, списані на ігри, які ще не відбулися, повертаємо клієнтам
   const withBonus = await pool.query(`SELECT * FROM bookings WHERE bonus_used > 0 AND bonus_state = 'new'`);
   for (const b of withBonus.rows) await refundBookingBonus(b);
-  await pool.query('TRUNCATE bookings RESTART IDENTITY');
+  // номери броней не починаємо з 1: програма в клубі пам'ятає завдатки й «Прийшов» за номером
+  await pool.query('TRUNCATE bookings');
   bot.sendMessage(msg.chat.id, '🧹 Базу очищено');
 });
 
