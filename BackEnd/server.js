@@ -176,6 +176,7 @@ const pool = new Pool({
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS referral_state TEXT`);
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_warned_at TIMESTAMP`);
   await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS bonus_used INTEGER DEFAULT 0`);
+  await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS deposit INTEGER DEFAULT 0`);
   // Старі бронювання лишаються з NULL: бали за візити до запуску бонусів не нараховуються
   await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS bonus_state TEXT`);
   await client.query(`ALTER TABLE bookings ALTER COLUMN bonus_state SET DEFAULT 'new'`);
@@ -2700,7 +2701,7 @@ function adminBooking(b) {
     confirmed: !!b.confirmed, comment: b.comment && b.comment !== 'Немає' ? b.comment : '',
     items: parseCart(b.cart_details), botLinked: !!b.client_chat_id,
     username: b.username || '', source: b.telegram_id ? 'tg' : (b.google_sub ? 'google' : ''),
-    bonusUsed: Number(b.bonus_used) || 0, bonusState: b.bonus_state || '', hasAccount: !!b.user_id,
+    bonusUsed: Number(b.bonus_used) || 0, deposit: Number(b.deposit) || 0, bonusState: b.bonus_state || '', hasAccount: !!b.user_id,
     isTest: !!b.is_test
   };
 }
@@ -2891,6 +2892,7 @@ app.post('/api/club/booking', async (req, res) => {
     const { name, phone, date, time, cart, total } = v.data;
     const admin = String(body.admin || '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 40);
     const comment = String(v.data.comment === 'Немає' ? '' : v.data.comment) + (admin ? `${v.data.comment === 'Немає' ? '' : ' · '}Записав(ла) в клубі: ${admin}` : '');
+    const deposit = Math.max(0, Math.min(total || 50000, Math.floor(Number(body.deposit) || 0)));
     const u = await clubFindUser(pool, phone).catch(() => null);
     const claimToken = crypto.randomBytes(8).toString('hex');
     const db = await pool.connect();
@@ -2902,9 +2904,9 @@ app.post('/api/club/booking', async (req, res) => {
       const verdict = evaluateRequest(dayIntervals(dayRows.rows), date, time, cart);
       if (!verdict.ok) { await db.query('ROLLBACK'); return res.status(409).json({ success: false, message: verdict.message, suggestions: verdict.suggestions }); }
       const r = await db.query(
-        `INSERT INTO bookings (name, phone, booking_date, booking_time, total_price, cart_details, comment, claim_token, user_id, client_chat_id, confirmed)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, TRUE) RETURNING id`,
-        [name, phone, date, time, total, JSON.stringify(cart), comment || 'Немає', claimToken, u ? u.id : null, u && u.telegram_id ? u.telegram_id : null]);
+        `INSERT INTO bookings (name, phone, booking_date, booking_time, total_price, cart_details, comment, claim_token, user_id, client_chat_id, confirmed, deposit)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, TRUE, $11) RETURNING id`,
+        [name, phone, date, time, total, JSON.stringify(cart), comment || 'Немає', claimToken, u ? u.id : null, u && u.telegram_id ? u.telegram_id : null, deposit]);
       newId = r.rows[0].id;
       await db.query('COMMIT');
     } catch (e) {
@@ -2915,13 +2917,31 @@ app.post('/api/club/booking', async (req, res) => {
     }
     let msg = `<b>🎂 БРОНЮВАННЯ З КЛУБУ #${newId}</b>${admin ? ` (${escapeHtml(admin)})` : ''}\n\n👤 ${escapeHtml(name)}\n📞 <code>${escapeHtml(phone)}</code>\n📅 ${escapeHtml(fmtDate(date))} о ${escapeHtml(time)}\n\n`;
     cart.forEach((it, i) => { msg += `${i + 1}. ${escapeHtml(it.device)} — ${escapeHtml(it.duration)} год — ${escapeHtml(it.price)} грн\n`; });
-    msg += `\n💰 <b>${escapeHtml(total)} грн</b>${comment ? `\n💬 <i>${escapeHtml(comment)}</i>` : ''}\n\n✅ <b>ПІДТВЕРДЖЕНО</b>`;
+    msg += `\n💰 <b>${escapeHtml(total)} грн</b>${deposit ? `\n💵 Завдаток: <b>${deposit} грн</b> · залишок ${total - deposit} грн` : ''}${comment ? `\n💬 <i>${escapeHtml(comment)}</i>` : ''}\n\n✅ <b>ПІДТВЕРДЖЕНО</b>`;
     bot.sendMessage(ADMIN_CHAT_ID, msg, { parse_mode: 'HTML', reply_markup: bookingKeyboard(newId, true) }).catch((e) => console.error('club booking tg:', e.message));
     pushToAdmins(`🎂 Бронь з клубу #${newId}: ${name}, ${fmtDate(date).slice(0, 5)} о ${time}`);
     if (u && u.telegram_id) bot.sendMessage(u.telegram_id, `🎮 LEVEL VR CLUB: ваше бронювання #${newId} на ${fmtDate(date)} о ${time} підтверджено. Чекаємо на вас!`).catch(() => {});
     res.json({ success: true, orderId: newId, total, linked: !!u });
   } catch (e) {
     console.error('club/booking:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+// Завдаток до будь-якого бронювання (додається до вже внесеного)
+app.post('/api/club/booking/deposit', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const id = Number(b.id), add = Math.floor(Number(b.amount) || 0);
+    if (!Number.isInteger(id) || id <= 0 || !(add > 0 && add <= 50000)) return res.status(400).json({ success: false, message: 'Некоректні дані.' });
+    const r = await pool.query('UPDATE bookings SET deposit = COALESCE(deposit, 0) + $2 WHERE id = $1 RETURNING id, name, deposit, total_price, booking_date, booking_time', [id, add]);
+    if (!r.rows[0]) return res.status(404).json({ success: false, message: 'Бронювання не знайдено.' });
+    const x = r.rows[0], admin = String(b.admin || '').slice(0, 40);
+    bot.sendMessage(ADMIN_CHAT_ID, `💵 Завдаток ${add} грн до броні #${x.id} (${x.name}, ${fmtDate(x.booking_date)} о ${String(x.booking_time).slice(0, 5)})${admin ? ' — ' + admin : ''}. Усього внесено: ${x.deposit} грн.`).catch(() => {});
+    res.json({ success: true, deposit: Number(x.deposit) || 0 });
+  } catch (e) {
+    console.error('club/booking/deposit:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
   }
 });

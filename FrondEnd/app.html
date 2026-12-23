@@ -530,7 +530,7 @@ function renderAdmBk() {
     (ds.length ? ds.map((d) => { const t = bkTime({ date: d, time: '12:00' });
       return `<div class="card"><div class="lbl">${dayLabel(t)}${d === j.today ? '' : ' · ' + d.split('-').reverse().slice(0, 2).join('.')}</div>${groups[d].map((b) => `<div class="bk"><div class="bkt"><div class="tm"><b>${esc(b.time)}</b><small>${(b.items || []).reduce((a, i) => a + (+i.duration || 0), 0) || ''} год</small></div><div>
         <div class="row"><b>${esc(b.name)}</b><span>${b.isTest ? '<span class="tag t">ТЕСТ</span>' : ''}${b.confirmed ? '<span class="tag">підтв.</span>' : '<span class="tag n">НОВА</span>'}</span></div>
-        <div class="muted">${what(b)}${b.total ? ' · ' + money(b.total) : ''}${b.bonusUsed ? ' (балами ' + b.bonusUsed + ')' : ''}</div>
+        <div class="muted">${what(b)}${b.total ? ' · ' + money(b.total) : ''}${b.bonusUsed ? ' (балами ' + b.bonusUsed + ')' : ''}${b.deposit ? ' · <b style="color:var(--ok)">завдаток ' + money(b.deposit) + '</b>' : ''}</div>
         <div class="muted"><a href="tel:${esc(b.phone)}" style="color:var(--c)">${esc(b.phone)}</a>${b.comment ? ' · ' + esc(b.comment) : ''}</div>
         <div>${b.confirmed ? '' : `<button class="b2" onclick="bkAct('confirm',${b.id})">Підтвердити</button>`}<button class="b2" onclick="bkMove(${b.id})">Перенести</button><button class="b2 r" onclick="bkCancel(${b.id})">Скасувати</button></div></div></div></div>`).join('')}</div>`; }).join('')
       : '<div class="card"><div class="empty">Немає майбутніх бронювань</div></div>');
