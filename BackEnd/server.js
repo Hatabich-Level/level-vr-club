@@ -2020,6 +2020,22 @@ async function pushToAdmins(text, url) {
 // Стан залу з програми PS Клуб (лише для адмінів) і команда «немає світла» назад у програму
 let clubHall = { at: 0, data: null };
 let clubCmd = null; // { id, action: 'off' | 'on', at, by }
+// Сповіщення адмінам на телефон: «залишилось N хв» і «час вийшов» — по одному разу на сеанс
+const hallAlerted = new Map(); // ключ → коли надіслали
+function hallAlerts(places) {
+  const now = Date.now();
+  for (const [k, t] of hallAlerted) if (now - t > 12 * 3600000) hallAlerted.delete(k);
+  for (const p of places) {
+    if (!p.busy || !p.end || p.paused || p.free) continue;
+    const key = `${p.name}|${p.start}`;
+    if (p.end <= now) {
+      // після перезапуску сервера не шлемо про сеанси, що закінчились давно
+      if (!hallAlerted.has(key + '|x') && now - p.end < 5 * 60000) { hallAlerted.set(key + '|x', now); pushToAdmins(`⏰ ${p.name}: час вийшов`); }
+    } else if (p.warn && !hallAlerted.has(key + '|w') && !hallAlerted.has(key + '|x')) {
+      hallAlerted.set(key + '|w', now); pushToAdmins(`⏳ ${p.name}: залишилось ${Math.max(1, Math.ceil((p.end - now) / 60000))} хв`);
+    }
+  }
+}
 app.post('/api/club/hall', async (req, res) => {
   try {
     if (!clubKeyOk(req, res)) return;
@@ -2034,6 +2050,7 @@ app.post('/api/club/hall', async (req, res) => {
       power: b.power && typeof b.power === 'object' ? { text: clip(b.power.text, 80), state: clip(b.power.state, 10) } : null,
       paused: !!b.paused, admin: clip(b.admin, 40) } };
     if (clubCmd && b.ack && b.ack === clubCmd.id) clubCmd = null;
+    hallAlerts(places);
     res.json({ success: true, cmd: clubCmd && Date.now() - clubCmd.at < 10 * 60000 ? clubCmd : null });
   } catch (e) {
     console.error('club/hall:', e.message);

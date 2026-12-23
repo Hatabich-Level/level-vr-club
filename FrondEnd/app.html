@@ -432,7 +432,7 @@ function admSeg(s) {
 async function admLoad() {
   if (!(ME && ME.isAdmin)) return;
   try {
-    if (ADM.seg === 'hall') { const j = await api('/api/admin/hall'); if (j.success) { ADM.hall = j; ADM.hallAt = Date.now(); } renderHall(); }
+    if (ADM.seg === 'hall') { const j = await api('/api/admin/hall'); if (j.success) { ADM.hall = j; ADM.hallAt = Date.now(); hallSound(j); } renderHall(); }
     else if (ADM.seg === 'bk') { if (!ADM.ov) renderAdmBk(); const j = await api('/api/admin/overview'); if (j.success) ADM.ov = j; renderAdmBk(); }
     else if (ADM.seg === 'ev') { if (!ADM.ev) $('admEv').innerHTML = '<div class="card"><div class="sk"></div></div>'; const j = await api('/api/admin/events'); if (j.success) ADM.ev = j.events; renderAdmEv(); }
     else { if (!ADM.cl) { $('clList').innerHTML = '<div class="sk"></div><div class="sk" style="width:60%"></div>'; const j = await api('/api/admin/clients'); if (j.success) ADM.cl = j.clients; } renderClients(); }
@@ -440,6 +440,29 @@ async function admLoad() {
 }
 const hms = (ms) => { ms = Math.max(0, ms); const m = Math.floor(ms / 6e4); return Math.floor(m / 60) + ':' + pad(m % 60); };
 const clock = (t) => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+// Звук у вкладці «Адмін», коли на якомусь місці залишилось мало часу або час вийшов
+let AUD = null; const HALL_SEEN = {};
+function audUnlock() { try { if (!AUD) AUD = new (window.AudioContext || window.webkitAudioContext)(); if (AUD.state === 'suspended') AUD.resume(); } catch (e) {} }
+['touchend', 'click'].forEach((ev) => document.addEventListener(ev, audUnlock, { passive: true }));
+function ding(times) {
+  try { audUnlock(); if (!AUD) return; let t = AUD.currentTime + .02;
+    for (let k = 0; k < times; k++) { for (const f of [988, 1319, 988, 1319]) { const o = AUD.createOscillator(), g = AUD.createGain(); o.type = 'square'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.35, t + .01); g.gain.linearRampToValueAtTime(0, t + .16); o.connect(g); g.connect(AUD.destination); o.start(t); o.stop(t + .18); t += .2; } t += .35; }
+  } catch (e) {}
+  if (navigator.vibrate) navigator.vibrate(times > 1 ? [300, 150, 300, 150, 300] : [250]);
+}
+function hallSound(j) {
+  const P = (j.hall && j.hall.places) || [], now = j.now || Date.now(); let lvl = 0; const msgs = [];
+  for (const p of P) {
+    if (!p.busy || !p.end || p.paused || p.free) continue;
+    const key = p.name + '|' + p.start, st = p.end <= now ? 'x' : p.warn ? 'w' : '';
+    const was = HALL_SEEN[key];
+    if (st && was !== st && !(was === 'x')) { if (was !== undefined || ADM.hallPrimed) { lvl = Math.max(lvl, st === 'x' ? 3 : 1); msgs.push(p.name + (st === 'x' ? ': час вийшов' : ': закінчується')); } }
+    HALL_SEEN[key] = st || was || '';
+  }
+  ADM.hallPrimed = true;
+  if (lvl) { ding(lvl); toast('🔔 ' + msgs.join(' · ')); }
+}
 function renderHall() {
   const box = $('admHall'), j = ADM.hall;
   if (!j) { box.innerHTML = '<div class="card"><div class="sk"></div><div class="sk" style="width:60%"></div></div>'; return; }
