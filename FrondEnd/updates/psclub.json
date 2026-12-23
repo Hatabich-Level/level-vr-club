@@ -1,8 +1,8 @@
 {
- "version": "1.21.25",
- "file": "/updates/PSClub-Update-1.21.25.exe",
- "sha256": "8fde72a708bfa7cc3465e9aed4b3a9f179a7b72d990689dc4f4d8da751f3a906",
- "size": 525560,
- "sig": "kO1uQF0YZ1OjVWTrxvVBfJvxcIjMAEimL3dinc/AzoFxaB5gN0ze4aEDy10wGI3KrE6IKt+BSBTpdbtYx7g4BA==",
- "notes": "• Після відключення світла сеанси з передоплатою більше не показують зайву 1 ₴"
+ "version": "1.21.26",
+ "file": "/updates/PSClub-Update-1.21.26.exe",
+ "sha256": "acc6565cf6f0a9e74e73a2d570555515308286bd21d7cb6cbb8bc870de016ffa",
+ "size": 525961,
+ "sig": "MrHIEdJqwHhgi5t4ChPEVQhgYYJ/D8B8/oLDfW2egFBPiAr7ucQZnQ/QsfwMBJezofaOl/c6zLbpVtMQfDAbDg==",
+ "notes": "• Бали: замість оплати частини гри — списання годин, обміняних за бали (вікно «Завершити» → «Знайти» за телефоном)"
 }
