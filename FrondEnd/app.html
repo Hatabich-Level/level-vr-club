@@ -178,6 +178,7 @@ h1{font-family:var(--font);font-weight:800;text-transform:none;letter-spacing:0;
   <!-- АДМІН (лише для адміністраторів сайту) -->
   <section class="pg" id="pg-adm">
     <div class="row" style="padding-right:16px"><h1>Адмін</h1><button class="b2 pk" style="margin:14px 0 0" onclick="testBooking()">🧪 Тестова бронь</button></div>
+    <div class="card" id="offCard" style="margin-top:4px"></div>
     <div class="seg"><button data-s="hall" class="on" onclick="admSeg('hall')">Зал</button><button data-s="bk" onclick="admSeg('bk')">Бронювання</button><button data-s="cl" onclick="admSeg('cl')">Клієнти</button><button data-s="ev" onclick="admSeg('ev')">Події</button></div>
     <div id="admHall"></div>
     <div id="admBk" style="display:none"></div>
@@ -430,6 +431,7 @@ function admSeg(s) {
   admLoad();
 }
 async function admLoad() {
+  renderOff();
   if (!(ME && ME.isAdmin)) return;
   try {
     if (ADM.seg === 'hall') { const j = await api('/api/admin/hall'); if (j.success) { ADM.hall = j; ADM.hallAt = Date.now(); hallSound(j); } renderHall(); }
@@ -462,6 +464,20 @@ function hallSound(j) {
   }
   ADM.hallPrimed = true;
   if (lvl) { ding(lvl); toast('🔔 ' + msgs.join(' · ')); }
+}
+// «Я вихідний»: до завтра 06:00 сповіщення на телефон (нові брони, час вийшов тощо) не приходять
+function renderOff() {
+  const c = $('offCard'); if (!c || !ME) return;
+  const on = !!(ME.offUntil && new Date(ME.offUntil) > new Date());
+  c.innerHTML = `<div class="row"><div><b>${on ? '🌙 Я вихідний' : '🔔 Я на зміні'}</b><div class="muted">${on ? 'Сповіщення не приходять до ' + new Date(ME.offUntil).toLocaleString('uk-UA', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : 'Сповіщення про брони й зал приходять на цей телефон'}</div></div>
+    <label class="sw"><input type="checkbox" ${on ? 'checked' : ''} onchange="setOff(this.checked, this)"><i></i></label></div>`;
+}
+async function setOff(on, el) {
+  el.disabled = true;
+  try { const j = await api('/api/admin/offduty', { method: 'POST', body: { on } });
+    if (j.success) { ME.offUntil = j.offUntil; toast(on ? 'Гарного вихідного! Сповіщень не буде до завтра 06:00' : 'Сповіщення знову увімкнено'); } else toast(j.message || 'Не вдалося');
+  } catch (e) { toast('Немає зв’язку'); }
+  renderOff();
 }
 function renderHall() {
   const box = $('admHall'), j = ADM.hall;

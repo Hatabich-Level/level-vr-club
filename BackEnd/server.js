@@ -177,6 +177,7 @@ const pool = new Pool({
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus_warned_at TIMESTAMP`);
   await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS bonus_used INTEGER DEFAULT 0`);
   await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS deposit INTEGER DEFAULT 0`);
+  await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS off_until TIMESTAMPTZ`);
   // Старі бронювання лишаються з NULL: бали за візити до запуску бонусів не нараховуються
   await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS bonus_state TEXT`);
   await client.query(`ALTER TABLE bookings ALTER COLUMN bonus_state SET DEFAULT 'new'`);
@@ -950,7 +951,8 @@ const publicUser = (u) => ({
   username: u.username || '',
   hasTelegram: !!u.telegram_id,
   hasGoogle: !!u.google_sub,
-  isAdmin: isSiteAdmin(u)
+  isAdmin: isSiteAdmin(u),
+  offUntil: isSiteAdmin(u) && u.off_until && new Date(u.off_until) > new Date() ? u.off_until : null
 });
 
 // Хто бачить адмін-панель на сайті: власник (OWNER_CHAT_ID — особистий Telegram) і,
@@ -2013,7 +2015,8 @@ async function pushToAdmins(text, url) {
     const tg = [...SITE_ADMIN_TG], em = [...SITE_ADMIN_EMAILS];
     const r = await pool.query(
       `SELECT DISTINCT u.id FROM users u JOIN push_subs p ON p.user_id = u.id
-        WHERE u.telegram_id = ANY($1::text[]) OR (u.google_sub IS NOT NULL AND LOWER(u.email) = ANY($2::text[]))`, [tg, em]);
+        WHERE (u.telegram_id = ANY($1::text[]) OR (u.google_sub IS NOT NULL AND LOWER(u.email) = ANY($2::text[])))
+          AND (u.off_until IS NULL OR u.off_until < NOW())`, [tg, em]); // «вихідний» — сповіщень не шлемо
     for (const row of r.rows) pushToUser(row.id, 'Level VR Club · адмін', text, url || '/app.html#adm');
   } catch (e) { console.error('pushToAdmins:', e.message); }
 }
@@ -2664,6 +2667,24 @@ app.post('/api/games/delete-site', async (req, res) => {
 // Завжди JSON і без технічних подробиць для відвідувача
 
 /* ================= АДМІН-ПАНЕЛЬ НА САЙТІ ================= */
+// Адмін позначає «я вихідний»: до завтра 06:00 за Києвом сповіщення на телефон йому не приходять
+app.post('/api/admin/offduty', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    const account = await requireSiteAdmin(req, res);
+    if (!account) return;
+    let until = null;
+    if (req.body && req.body.on) {
+      const k = kyivNow(), t = new Date(k.getFullYear(), k.getMonth(), k.getDate() + (k.getHours() < 6 ? 0 : 1), 6, 0, 0);
+      until = new Date(Date.now() + (t - k)); // перерахунок київського «завтра о 06:00» у справжній час
+    }
+    await pool.query('UPDATE users SET off_until = $1 WHERE id = $2', [until, account.user.id]);
+    res.json({ success: true, offUntil: until });
+  } catch (e) {
+    console.error('admin/offduty:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
 async function requireSiteAdmin(req, res) {
   const account = await requireAccount(req, res);
   if (!account) return null;
