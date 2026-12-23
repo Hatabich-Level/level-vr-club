@@ -1,8 +1,8 @@
 {
- "version": "1.21.27",
- "file": "/updates/PSClub-Update-1.21.27.exe",
- "sha256": "5fbaff562b907c36e96afddd144bd2b621ddbcc3b1facc364bd4ba3b7e4cdd97",
- "size": 526464,
- "sig": "JpeEmsgmEUyOaXg2sXqKn1+l1Fx7Wy4kbB1MYqpMW4aNFiW8hbgCmIp9EKNCX1nkBlgmf2aGkKqKGIsdI1cJCw==",
- "notes": "• Нові місця Oculus 1 і Oculus 2 з таймером і оплатою (200 ₴/год)\n• Гучніше звукове оповіщення, коли час закінчується або вийшов"
+ "version": "1.21.28",
+ "file": "/updates/PSClub-Update-1.21.28.exe",
+ "sha256": "dcb855ce47dea25e7f69859bc76a79eb62ca7bb2d1f79fc68660ec9d7981c52f",
+ "size": 527780,
+ "sig": "oDlVaNSviAE99811ZVFIQ7T+9JlDMguEID4LZ471eLV6dnKiuEzWFM5st/vzzub9YMxl+izesW4yX0v9aTzeCw==",
+ "notes": "• Кнопка «🎂 День народження» у залі: бронювання для гостей прямо з програми (до 10 людей, розрахунок як на сайті)"
 }
