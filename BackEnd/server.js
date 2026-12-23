@@ -3009,6 +3009,52 @@ app.post('/api/club/booking/move', async (req, res) => {
   }
 });
 
+// Клієнт не прийшов: програма клубу скасовує бронь (сама через N хв або кнопкою адміна), клієнту йде повідомлення.
+// auto — без людини: лише сьогоднішня бронь, без завдатку і не раніше ніж через 10 хв після початку.
+app.post('/api/club/booking/noshow', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const id = Number(body.id), admin = String(body.admin || '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 40);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ success: false, message: 'Некоректне бронювання.' });
+    const now = kyivToday();
+    const db = await pool.connect();
+    let b;
+    try {
+      await db.query('BEGIN');
+      b = (await db.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      const no = async (code, message, extra) => { await db.query('ROLLBACK'); res.status(code).json({ success: false, message, ...extra }); };
+      if (!b) return await no(404, 'Бронювання вже немає.', { gone: true });
+      const start = toMin(b.booking_time);
+      if (b.booking_date !== now.date || (body.time && toMin(body.time) !== start)) return await no(409, 'Бронювання перенесли на інший час.', { stale: true });
+      if (now.min < start + (body.auto ? 10 : 0)) return await no(409, 'Час бронювання ще не настав.', { stale: true });
+      if (Number(b.deposit) > 0 && !body.force) return await no(409, 'За цю бронь внесено завдаток — скасуйте її вручну.', { deposit: Number(b.deposit) });
+      await db.query('DELETE FROM bookings WHERE id = $1', [id]);
+      await db.query('COMMIT');
+    } catch (e) {
+      try { await db.query('ROLLBACK'); } catch (_) { /* вже відкочено */ }
+      throw e;
+    } finally {
+      db.release();
+    }
+    await refundBookingBonus(b);
+    const when = `${fmtDate(b.booking_date).slice(0, 5)} о ${String(b.booking_time).slice(0, 5)}`;
+    const text = `Ви не прийшли на гру ${when}, тому ваше бронювання #${id} скасовано.`;
+    const [told, pushed] = await Promise.all([
+      tellClient(b.client_chat_id, `😔 LEVEL VR CLUB: ${text}\nХочете зіграти іншим разом? Забронюйте новий час: https://level-vr-club.vn.ua`),
+      Promise.resolve(pushBooking(b, `😔 ${text}`)).catch(() => 0)
+    ]);
+    const clientNotified = !!told || Number(pushed) > 0;
+    tellGroup(`🚫 #${id} (${b.name}, ${b.phone}, ${when}) — не прийшов, бронь скасовано ${body.auto ? 'автоматично' : `— ${admin || 'адмін'}`}` +
+      (Number(b.deposit) > 0 ? `\n💵 Завдаток ${b.deposit} грн лишився в касі` : '') +
+      (clientNotified ? '' : '\nℹ️ Клієнт не підключений до бота, повідомлення не дійшло.'));
+    res.json({ success: true, clientNotified });
+  } catch (e) {
+    console.error('club/booking/noshow:', e.message);
+    if (!res.headersSent) res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
 // Завдаток до будь-якого бронювання (додається до вже внесеного)
 app.post('/api/club/booking/deposit', async (req, res) => {
   try {
@@ -3076,10 +3122,16 @@ app.post('/api/club/bonus', async (req, res) => {
               WHERE id = $1 AND COALESCE(bonus_state, '') IN ('new', 'guest', 'skipped') AND (user_id IS NULL OR user_id = $2)
               RETURNING bonus_state`, [siteId, u.id]);
           earnHere = !!bk.rows[0] && bk.rows[0].bonus_state === 'done';
+          if (!bk.rows[0]) {
+            // друге місце тієї самої броні: перше вже нарахували тут, у клубі, — за це платять окремо, тож і бали окремо
+            const again = await db.query(`SELECT 1 FROM bookings k JOIN bonus_tx t ON t.booking_id = k.id AND t.user_id = $2 AND t.kind = 'earn' AND t.note LIKE '%[club:%' AND t.created_at >= k.created_at
+              WHERE k.id = $1 AND k.bonus_state = 'done' LIMIT 1`, [siteId, u.id]);
+            earnHere = again.rows.length > 0;
+          }
         }
         if (earnHere) {
           const earn = Math.floor(paid * BONUS.percent / 100);
-          if (earn > 0) { await addBonusTx(db, u.id, earn, 'earn', null, `Гра в клубі${note ? ' · ' + note : ''} (${paid} грн) ${tag}`); got += earn; }
+          if (earn > 0) { await addBonusTx(db, u.id, earn, 'earn', siteId || null, `Гра в клубі${note ? ' · ' + note : ''} (${paid} грн) ${tag}`); got += earn; }
           const welcomed = await db.query(`SELECT 1 FROM bonus_tx WHERE user_id = $1 AND kind = 'welcome' LIMIT 1`, [u.id]);
           if (!welcomed.rows.length && BONUS.welcome > 0 && paid > 0) {
             await addBonusTx(db, u.id, BONUS.welcome, 'welcome', null, `Вітальні — за першу гру в клубі ${tag}`);
@@ -3462,7 +3514,7 @@ async function creditVisits() {
       await db.query('COMMIT');
       if (got > 0) {
         const bal = await bonusBalance(pool, u.id);
-        notes.push([u, `🎁 +${got} балів за гру ${day} у LEVEL VR CLUB. На рахунку: ${bal} балів (1 бал = 1 грн).`]);
+        notes.push([u, `🎁 +${got} балів за гру ${day} у LEVEL VR CLUB. На рахунку: ${bal} балів.`]);
       }
     } catch (e) {
       try { await db.query('ROLLBACK'); } catch (_) { /* вже відкочено */ }
