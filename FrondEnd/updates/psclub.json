@@ -1,8 +1,8 @@
 {
- "version": "1.21.29",
- "file": "/updates/PSClub-Update-1.21.29.exe",
- "sha256": "c0edbe2fabfbed0519c3e1be24d23c345901c6c84e6dd738b8b82e4676a45217",
- "size": 529249,
- "sig": "cPyrtXGmJMQBAKf3S/vyVsnxM48FMDImwJs1Kmx2UREddrPPRVCdbugkbUg8L3tDhP8CjlJpMCfTh2Saxc0bBA==",
- "notes": "• День народження: адмін сам вибирає, що беруть (PS5, VR, VIP)\n• Завдаток: при бронюванні дня народження або кнопкою «💵 Завдаток» у бронюваннях — іде в касу і віднімається від оплати, коли гості прийдуть"
+ "version": "1.21.30",
+ "file": "/updates/PSClub-Update-1.21.30.exe",
+ "sha256": "86cbd6e0c4c92cbbaded86e186b510b47e7dfeb0a2e034e27730480e16702185",
+ "size": 530681,
+ "sig": "9bTYisuFaO+MO64wKEWkhBqkHl6m0/6Bq2ODOtib9LnBDsUMcG2hGmYLPBDQq+fgkyRJZd08QSrqrCLUxDOMAg==",
+ "notes": "• Автооновлення: коли в залі немає сеансів і з програмою ніхто не працює — оновлення встановлюється само (з попередженням за хвилину)\n• Після цього оновлення Windows більше не питатиме дозволу на нові версії"
 }
