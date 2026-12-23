@@ -178,6 +178,23 @@ const pool = new Pool({
   await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS bonus_used INTEGER DEFAULT 0`);
   await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS deposit INTEGER DEFAULT 0`);
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS off_until TIMESTAMPTZ`);
+  // Запит відгуку після гри в клубі (Telegram): оцінка 1–5, коментар
+  await client.query(`
+    CREATE TABLE IF NOT EXISTS reviews (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL,
+      chat_id TEXT NOT NULL,
+      note TEXT,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      send_at TIMESTAMPTZ NOT NULL,
+      sent_at TIMESTAMPTZ,
+      rating INTEGER,
+      rated_at TIMESTAMPTZ,
+      comment TEXT,
+      awaiting BOOLEAN DEFAULT FALSE
+    );
+  `);
+  await client.query(`CREATE INDEX IF NOT EXISTS idx_reviews_user ON reviews (user_id)`);
   // Старі бронювання лишаються з NULL: бали за візити до запуску бонусів не нараховуються
   await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS bonus_state TEXT`);
   await client.query(`ALTER TABLE bookings ALTER COLUMN bonus_state SET DEFAULT 'new'`);
@@ -876,8 +893,8 @@ function powerNote(date, start, end) {
   const w = powerConflict(date, start, end);
   return w ? { from: hhmm(w[0]), to: hhmm(Math.min(w[1], 1439)).replace('23:59', '24:00'), block: clubPower.mode === 'block' } : null;
 }
-const loadDayRows = async (db, date) => {
-  const r = await db.query('SELECT booking_time, cart_details FROM bookings WHERE booking_date = $1 AND NOT COALESCE(is_test, FALSE)', [date]);
+const loadDayRows = async (db, date, excludeId = 0) => {
+  const r = await db.query('SELECT booking_time, cart_details FROM bookings WHERE booking_date = $1 AND NOT COALESCE(is_test, FALSE) AND id <> $2', [date, excludeId || 0]);
   return { rows: r.rows.concat(clubLiveRows(date), powerRows(date)) };
 };
 
@@ -1549,6 +1566,10 @@ bot.on('callback_query', async (query) => {
     return bot.answerCallbackQuery(query.id).catch(() => {});
   }
 
+  if (typeof query.data === 'string' && query.data.startsWith('rv:')) {
+    try { await handleReviewCallback(query); } catch (e) { console.error('review cb:', e.message); }
+    return bot.answerCallbackQuery(query.id).catch(() => {});
+  }
   const action = String(query.data || '');
   const ack = (text) => bot.answerCallbackQuery(query.id, text ? { text } : undefined).catch(() => {});
 
@@ -2801,11 +2822,12 @@ app.get('/api/club/bookings', async (req, res) => {
   try {
     if (!clubKeyOk(req, res)) return;
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? String(req.query.date) : kyivToday().date;
+    const days = Math.max(1, Math.min(14, Number(req.query.days) || 1)); // для тижневої шахівниці в програмі
     const r = await pool.query(
       `SELECT b.*, u.username, u.telegram_id, u.google_sub
          FROM bookings b LEFT JOIN users u ON u.id = b.user_id
-        WHERE b.booking_date = $1
-        ORDER BY b.booking_time, b.id LIMIT 200`, [date]);
+        WHERE b.booking_date >= $1 AND b.booking_date < $2
+        ORDER BY b.booking_date, b.booking_time, b.id LIMIT 600`, [date, (() => { const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); })()]);
     res.json({
       success: true, date,
       bookings: r.rows.map((b) => {
@@ -2949,6 +2971,44 @@ app.post('/api/club/booking', async (req, res) => {
   }
 });
 
+// Перенести бронювання на інший день/час (перетягування в програмі) — з перевіркою вільних місць
+app.post('/api/club/booking/move', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const id = Number(b.id), date = String(b.date || ''), time = String(b.time || '');
+    if (!Number.isInteger(id) || id <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return res.status(400).json({ success: false, message: 'Некоректні дані.' });
+    const today = kyivToday();
+    if (date < today.date || (date === today.date && Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) < today.min - 15)) return res.status(400).json({ success: false, message: 'Цей час уже минув.' });
+    const db = await pool.connect();
+    let old;
+    try {
+      await db.query('BEGIN');
+      const cur = await db.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [id]);
+      old = cur.rows[0];
+      if (!old) { await db.query('ROLLBACK'); return res.status(404).json({ success: false, message: 'Бронювання не знайдено.' }); }
+      await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`bookings:${date}`]);
+      const cart = parseCart(old.cart_details);
+      const verdict = evaluateRequest(dayIntervals((await loadDayRows(db, date, id)).rows), date, time, cart);
+      if (!verdict.ok) { await db.query('ROLLBACK'); return res.status(409).json({ success: false, message: verdict.message, suggestions: verdict.suggestions }); }
+      await db.query('UPDATE bookings SET booking_date = $2, booking_time = $3 WHERE id = $1', [id, date, time]);
+      await db.query('COMMIT');
+    } catch (e) {
+      try { await db.query('ROLLBACK'); } catch (_) { /* вже відкочено */ }
+      throw e;
+    } finally {
+      db.release();
+    }
+    const admin = String(b.admin || '').slice(0, 40), was = `${fmtDate(old.booking_date)} ${String(old.booking_time).slice(0, 5)}`, now = `${fmtDate(date)} ${time}`;
+    bot.sendMessage(ADMIN_CHAT_ID, `↔️ Бронь #${id} (${old.name}) перенесено: ${was} → <b>${now}</b>${admin ? ' — ' + escapeHtml(admin) : ''}`, { parse_mode: 'HTML' }).catch(() => {});
+    if (old.client_chat_id) bot.sendMessage(old.client_chat_id, `🎮 LEVEL VR CLUB: ваше бронювання #${id} перенесено на ${now}. Якщо цей час не підходить — напишіть нам.`).catch(() => {});
+    res.json({ success: true, date, time });
+  } catch (e) {
+    console.error('club/booking/move:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
 // Завдаток до будь-якого бронювання (додається до вже внесеного)
 app.post('/api/club/booking/deposit', async (req, res) => {
   try {
@@ -3035,6 +3095,7 @@ app.post('/api/club/bonus', async (req, res) => {
     } finally {
       db.release();
     }
+    if (!repeated && b.paid > 0) scheduleReview(u, note).catch((e) => console.error('review schedule:', e.message));
     if (!repeated && (got > 0 || voucherUsed)) {
       tellUser(u, `🎮 LEVEL VR CLUB: ${voucherUsed ? `використано «${voucherUsed.label}»` : ''}${voucherUsed && got ? ', ' : ''}${got ? `нараховано +${got} балів` : ''}. На рахунку: ${balance} балів.`);
     }
@@ -3461,6 +3522,68 @@ async function bonusJob() {
   }
 }
 cron.schedule('41 * * * *', bonusJob);
+
+/* ===== Відгуки після гри: через ~1 год після оплати в клубі, не частіше разу на 14 днів ===== */
+const REVIEW_URL = /^https:\/\//.test(process.env.GOOGLE_REVIEW_URL || '') ? process.env.GOOGLE_REVIEW_URL
+  : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Level VR Club Калинівка');
+async function scheduleReview(u, note) {
+  if (!u || !u.telegram_id) return;
+  const recent = await pool.query(`SELECT 1 FROM reviews WHERE user_id = $1 AND created_at > NOW() - INTERVAL '14 days' LIMIT 1`, [u.id]);
+  if (recent.rows.length) return;
+  await pool.query(`INSERT INTO reviews (user_id, chat_id, note, send_at) VALUES ($1, $2, $3, NOW() + INTERVAL '60 minutes')`, [u.id, String(u.telegram_id), note || null]);
+}
+async function sendDueReviews() {
+  const h = kyivNow().getHours();
+  if (h < 10 || h >= 22) return; // уночі не турбуємо — надішлемо зранку
+  const r = await pool.query(`UPDATE reviews SET sent_at = NOW() WHERE id IN (SELECT id FROM reviews WHERE sent_at IS NULL AND send_at <= NOW() ORDER BY id LIMIT 20) RETURNING *`);
+  for (const v of r.rows) {
+    await bot.sendMessage(v.chat_id, '🎮 Дякуємо, що були в LEVEL VR CLUB!\nЯк вам сьогоднішня гра?', {
+      reply_markup: { inline_keyboard: [[1, 2, 3, 4, 5].map((n) => ({ text: n === 5 ? '5 ⭐' : String(n), callback_data: `rv:${v.id}:${n}` }))] }
+    }).catch((e) => console.error('review send:', e.message));
+  }
+}
+cron.schedule('*/5 * * * *', () => { sendDueReviews().catch((e) => console.error('reviews:', e.message)); });
+async function handleReviewCallback(q) {
+  const [, idS, nS] = String(q.data).split(':');
+  const id = Number(idS), n = Number(nS), chat = String(q.message && q.message.chat && q.message.chat.id || '');
+  if (!(id > 0) || !(n >= 1 && n <= 5) || !chat) return;
+  const r = await pool.query(`UPDATE reviews SET rating = $2, rated_at = NOW(), awaiting = $4 WHERE id = $1 AND chat_id = $3 AND rating IS NULL RETURNING *`, [id, n, chat, n <= 3]);
+  if (!r.rows[0]) return;
+  const stars = '⭐'.repeat(n);
+  try { await bot.editMessageText(`🎮 Як вам гра в LEVEL VR CLUB? Ваша оцінка: ${stars}`, { chat_id: chat, message_id: q.message.message_id }); } catch (_) { /* не критично */ }
+  const gBtn = (t) => ({ reply_markup: { inline_keyboard: [[{ text: t, url: REVIEW_URL }]] } });
+  if (n >= 4) await bot.sendMessage(chat, `${stars} Дуже раді! Якщо не складно — залиште, будь ласка, відгук на Google Maps, це нам дуже допомагає 🙏`, gBtn('📍 Відгук на Google'));
+  else {
+    await bot.sendMessage(chat, `${stars} Шкода 😔 Напишіть одним повідомленням, що було не так, — передамо власнику і виправимо.`, gBtn('📍 Або залиште відгук на Google'));
+    const u = await pool.query('SELECT name, phone FROM users WHERE id = $1', [r.rows[0].user_id]);
+    if (OWNER_CHAT_ID) bot.sendMessage(OWNER_CHAT_ID, `😔 Низька оцінка ${stars} від ${u.rows[0] ? (u.rows[0].name || '') + ' ' + (u.rows[0].phone || '') : 'клієнта'}${r.rows[0].note ? ' · ' + r.rows[0].note : ''}. Чекаю на коментар.`).catch(() => {});
+  }
+}
+// Коментар до низької оцінки: перше текстове повідомлення клієнта після неї (протягом доби)
+bot.on('message', async (msg) => {
+  try {
+    if (!msg || !msg.text || msg.text.startsWith('/') || !msg.chat || msg.chat.type !== 'private') return;
+    const r = await pool.query(`UPDATE reviews SET comment = $2, awaiting = FALSE WHERE id = (SELECT id FROM reviews WHERE chat_id = $1 AND awaiting AND rated_at > NOW() - INTERVAL '1 day' ORDER BY id DESC LIMIT 1) RETURNING *`,
+      [String(msg.chat.id), msg.text.slice(0, 1000)]);
+    if (!r.rows[0]) return;
+    await bot.sendMessage(msg.chat.id, 'Дякуємо, що написали! Передали власнику 🙏').catch(() => {});
+    if (OWNER_CHAT_ID) bot.sendMessage(OWNER_CHAT_ID, `💬 Коментар до оцінки ${'⭐'.repeat(r.rows[0].rating)}: ${msg.text.slice(0, 1000)}`).catch(() => {});
+  } catch (e) { console.error('review comment:', e.message); }
+});
+// Для програми клубу: середня оцінка і останні відгуки
+app.get('/api/club/reviews', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const st = await pool.query(`SELECT COUNT(*) FILTER (WHERE sent_at IS NOT NULL)::int AS sent, COUNT(rating)::int AS rated, ROUND(AVG(rating)::numeric, 2) AS avg,
+        COUNT(*) FILTER (WHERE rating >= 4)::int AS good, COUNT(*) FILTER (WHERE rating <= 3)::int AS bad FROM reviews WHERE created_at > NOW() - INTERVAL '90 days'`);
+    const list = await pool.query(`SELECT r.rating, r.comment, r.rated_at, r.note, u.name, u.phone FROM reviews r LEFT JOIN users u ON u.id = r.user_id
+        WHERE r.rating IS NOT NULL ORDER BY r.rated_at DESC LIMIT 50`);
+    res.json({ success: true, stats: { ...st.rows[0], avg: st.rows[0].avg == null ? null : Number(st.rows[0].avg) }, reviews: list.rows.map((x) => ({ rating: x.rating, comment: x.comment || '', at: x.rated_at, note: x.note || '', name: x.name || '', tail: phoneTail(x.phone) })) });
+  } catch (e) {
+    console.error('club/reviews:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
 
 async function ensureRefCode(user) {
   if (user.ref_code) return user.ref_code;
