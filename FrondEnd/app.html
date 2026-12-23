@@ -242,7 +242,7 @@ function renderHome() {
   }
   $('homeAuth').innerHTML = h;
   $('homeBonus').innerHTML = BON ? `<div class="card pk" onclick="go('bonus')" style="cursor:pointer"><div class="row"><span class="lbl">Бали</span><span class="big" style="margin:0">${BON.balance}</span></div>
-      <div class="muted">= ${money(BON.balance)} знижки · +${BON.rules.percent}% з кожної гри</div><span class="b2 pk">Запроси друга: +${BON.rules.referral}</span></div>` : '';
+      <div class="muted">${(() => { const RW = (BON.rewards || []).slice().sort((x, y) => x.points - y.points), n = RW.find((r) => r.points > BON.balance), c = RW.filter((r) => r.points <= BON.balance).pop(); return (BON.vouchers || []).length ? '🎟 Є обміняна година — назвіть телефон адміну' : c ? 'Вистачає на «' + esc(c.label) + '» — обміняйте у «Бали»' : n ? 'До «' + esc(n.label) + '» ще ' + (n.points - BON.balance) : '+' + BON.rules.percent + '% з кожної гри'; })()}</div><span class="b2 pk">Запроси друга: +${BON.rules.referral}</span></div>` : '';
 }
 function renderBook() {
   if (!ME) { $('bookList').innerHTML = loginCard('Увійдіть, щоб бачити свої бронювання.'); return; }
