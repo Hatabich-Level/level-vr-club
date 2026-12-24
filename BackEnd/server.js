@@ -2932,6 +2932,23 @@ app.get('/api/club/client', async (req, res) => {
   }
 });
 
+// Турніри з сайту і хто записався — програма сама підтягує учасників і робить жеребкування
+app.get('/api/club/events', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const r = await pool.query(`SELECT id, title, ev_date, ev_time, slots, prize FROM events WHERE kind = 'tournament' AND ev_date >= $1 ORDER BY ev_date, ev_time LIMIT 20`,
+      [new Date(Date.now() - 2 * 864e5).toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' })]);
+    const regs = r.rows.length ? (await pool.query('SELECT event_id, user_id, name, phone FROM event_regs WHERE event_id = ANY($1::int[]) ORDER BY created_at, user_id', [r.rows.map((x) => x.id)])).rows : [];
+    res.json({ success: true, events: r.rows.map((e) => ({
+      id: e.id, title: e.title, date: e.ev_date, time: e.ev_time, slots: e.slots, prize: e.prize || '',
+      players: regs.filter((g) => g.event_id === e.id).map((g) => ({ uid: g.user_id, name: g.name || '', phone: g.phone || '' }))
+    })) });
+  } catch (e) {
+    console.error('club/events:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
 // Нотатка про клієнта з програми клубу (та сама, що в адмінці)
 app.post('/api/club/client/note', async (req, res) => {
   try {
