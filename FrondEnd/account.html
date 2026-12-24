@@ -51,6 +51,15 @@
             .acc-cols{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
             .acc-main{flex:1 1 560px;min-width:0;display:flex;flex-direction:column;gap:16px}
             .acc-side{flex:0 1 340px;min-width:280px;display:flex;flex-direction:column;gap:16px}
+            .acc-ev{padding:22px;background:#0B1216;border:1px solid #FF2F92;display:flex;flex-direction:column;gap:8px}
+            .acc-ev h2{margin:0;font:800 21px 'Noto Sans',sans-serif;letter-spacing:.5px;color:#fff;text-transform:none}
+            .acc-ev .ev-when{color:#00F0FF;font-weight:700}
+            .acc-ev .ev-txt{color:#A9B4BC;font-size:14px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+            .acc-ev .ev-row{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center;margin-top:6px}
+            .acc-ev .ev-ok{color:#00FF88;font-weight:700}
+            .acc-ev .acc-save{width:auto;flex:0 0 auto;padding:0 24px;margin:0}
+            .acc-ev .bn-tg{display:inline-flex;align-items:center;justify-content:center}
+            .acc-ev .acc-msg{margin:0;text-align:left;min-height:0}
             .acc-tabs{display:flex;gap:8px;border-bottom:1px solid #1B2A30}
             .acc-tab{min-height:44px;padding:0 20px;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;color:#A9B4BC;font:600 14px 'Noto Sans',sans-serif;cursor:pointer}
             .acc-tab[aria-selected="true"]{color:#fff;border-bottom-color:#00F0FF}
@@ -283,6 +292,7 @@
                 <a href="index.html#vrgame-updated">Ігри</a>
                 <a href="index.html#pricing">Тарифи</a>
                 <a href="birthday.html">День народження</a>
+                <a href="index.html#events" class="events-link" style="display:none">Турніри</a>
                 <a href="index.html#contact">Контакти</a> 
                 <a href="account.html" id="account-link">Реєстрація/Вхід</a>
             </div>
@@ -359,6 +369,7 @@
 
             <div class="acc-cols">
                 <div class="acc-main">
+                    <div class="acc-list" id="acc-events" hidden></div>
                     <div class="acc-tabs" role="tablist" aria-label="Бронювання">
                         <button type="button" class="acc-tab" role="tab" id="acc-tab-up" aria-controls="acc-upcoming" aria-selected="true">Бронювання</button>
                         <button type="button" class="acc-tab" role="tab" id="acc-tab-past" aria-controls="acc-past" aria-selected="false">Історія</button>
@@ -832,6 +843,7 @@
                 setMsg('acc-profile-msg', user.phone ? '' : 'Додайте телефон, і він сам підставлятиметься у бронювання.');
                 loadBookings();
                 loadBonus();
+                loadEvents();
             }
 
             $('acc-save').addEventListener('click', async () => {
@@ -885,6 +897,47 @@
                     box.appendChild(d);
                 });
             }
+            // Турніри й події: запис прямо в кабінеті
+            async function loadEvents(note) {
+                const box = $('acc-events');
+                let list = [];
+                try { const r = await api('/api/events'); if (r.data.success) list = r.data.events; else return; } catch (e) { return; }
+                box.textContent = '';
+                list.forEach((e) => {
+                    const [y, m, d] = e.date.split('-').map(Number), day = new Date(y, m - 1, d);
+                    const left = e.slots ? Math.max(0, e.slots - e.count) : null;
+                    const c = el('div', 'acc-ev');
+                    c.appendChild(el('span', 'acc-label', e.kindName));
+                    c.appendChild(el('h2', '', e.title));
+                    c.appendChild(el('span', 'ev-when', `${DAYS[day.getDay()]}, ${d} ${MONTHS[m - 1]} · ${e.time}${e.end ? '–' + e.end : ''}`));
+                    if (e.info) c.appendChild(el('span', 'ev-txt', e.info));
+                    if (e.fee) c.appendChild(el('span', 'ev-txt', `Внесок: ${e.fee} ₴, оплата в клубі`));
+                    if (e.prize) c.appendChild(el('span', 'ev-txt', 'Призи: ' + e.prize));
+                    const msg = el('p', 'acc-msg', note && note.id === e.id ? note.text : '');
+                    if (note && note.id === e.id && note.ok) msg.classList.add('ok');
+                    const row = el('div', 'ev-row');
+                    const act2 = async (path, text) => {
+                        row.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+                        try {
+                            const r = await api(path, { method: 'POST', body: { id: e.id } });
+                            loadEvents({ id: e.id, ok: !!r.data.success, text: r.data.success ? text : (r.data.message || 'Не вдалося.') });
+                        } catch (err) { msg.textContent = NO_NET; row.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
+                    };
+                    const button = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); row.appendChild(b); };
+                    if (e.tour) { const a = el('a', 'bn-tg', 'Дивитись сітку'); a.href = '/app.html#tour=' + e.id; row.appendChild(a); }
+                    else if (e.mine) {
+                        row.appendChild(el('span', 'ev-ok', 'Ви записані'));
+                        button('acc-logout', 'Скасувати участь', () => { if (confirm('Скасувати участь?')) act2('/api/events/leave', 'Участь скасовано.'); });
+                        row.lastChild.style.margin = '0';
+                    } else if (left === 0) row.appendChild(el('span', 'ev-txt', 'Усі місця зайняті.'));
+                    else button('acc-save', 'Записатись', () => act2('/api/events/join', 'Готово! Чекаємо на вас.'));
+                    if (left !== null && !e.tour) row.appendChild(el('span', 'ev-txt', left ? `Вільних місць: ${left} із ${e.slots}` : ''));
+                    c.appendChild(row); c.appendChild(msg); box.appendChild(c);
+                });
+                box.hidden = !list.length;
+                if (list.length && location.hash === '#events' && !note) box.scrollIntoView({ block: 'center' });
+            }
+
             async function loadBonus() {
                 try {
                     const r = await api('/api/bonus');

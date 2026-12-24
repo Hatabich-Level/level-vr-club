@@ -420,13 +420,13 @@ function trCard(e) {
   const v = trHtml(t.state, { me: t.me });
   return `<div class="row" style="margin-top:12px"><b>${v.done ? 'Турнір завершено' : 'Зараз грають'}</b><span class="tag">${v.played} із ${v.total}</span></div>${v.top}<button class="btn c" style="width:100%;margin:12px 0 0" onclick="trOpen(${e.id})">Відкрити сітку</button>`;
 }
-let TRO = 0;
+let TRO = 0, TRW = +((/^#tour=(\d+)$/.exec(location.hash) || [])[1] || 0); // TRW: відкрити сітку одразу за посиланням із сайту
 function trSheet() { const e = (EVS || []).find((x) => x.id === TRO), t = TRS[TRO]; if (!e || !t || !t.state || !$('trS')) return; const v = trHtml(t.state, { me: t.me });
   trPut($('trS'), `<div class="t2" style="font-size:19px;font-weight:800">${esc(e.title)}</div>${v.top}${v.grid}<div class="muted">${t.state.de ? 'Вибуває той, хто програв двічі. ' : ''}Оновлюється само.</div>`); }
 function trOpen(id) { TRO = id; openSheet('<div id="trS"></div><button class="btn c" style="width:100%;margin:12px 0 0" onclick="closeSheet()">Закрити</button>'); trSheet(); }
 async function trLoad() {
   for (const e of (EVS || []).filter((x) => x.tour)) {
-    try { const j = await api('/api/events/tour?id=' + e.id); if (!j.success) continue; if (!j.state) { TRS[e.id] = null; loadEvents.h || (loadEvents.h = setTimeout(() => { loadEvents.h = 0; loadEvents(); }, 5000)); continue; } TRS[e.id] = j; trPut($('trE' + e.id), trCard(e)); if (TRO === e.id) trSheet(); } catch (err) {}
+    try { const j = await api('/api/events/tour?id=' + e.id); if (!j.success) continue; if (!j.state) { TRS[e.id] = null; loadEvents.h || (loadEvents.h = setTimeout(() => { loadEvents.h = 0; loadEvents(); }, 5000)); continue; } TRS[e.id] = j; trPut($('trE' + e.id), trCard(e)); if (TRO === e.id) trSheet(); if (TRW === e.id) { TRW = 0; trOpen(e.id); } } catch (err) {}
   }
 }
 setInterval(() => { if (!document.hidden && (EVS || []).some((x) => x.tour) && ($('evBox').offsetHeight || $('sheet').classList.contains('on'))) trLoad(); }, 8000);

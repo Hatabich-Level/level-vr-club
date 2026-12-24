@@ -45,6 +45,7 @@
                 <a href="#vrgame-updated">Ігри</a>
                 <a href="#pricing">Тарифи</a>
                 <a href="birthday.html">День народження</a>
+                <a href="#events" class="events-link" style="display:none">Турніри</a>
                 <a href="#contact">Контакти</a>
                 <a href="account.html" id="account-link">Реєстрація/Вхід</a>
                 <div class="menu-footer-tag">// LEVEL VR CLUB //</div>
@@ -507,8 +508,8 @@
               document.getElementById('ev-grid').innerHTML=j.events.map(e=>{const [y,m,d]=e.date.split('-').map(Number),dd=new Date(y,m-1,d),left=e.slots?Math.max(0,e.slots-e.count):null;
                return '<div class="ev-c"><div><span class="ev-k">'+esc(e.kindName)+'</span><span class="ev-t">'+esc(e.title)+'</span><span class="ev-w">'+D[dd.getDay()]+', '+d+' '+M[m-1]+' · '+esc(e.time)+(e.end?'–'+esc(e.end):'')+'</span>'
                 +(e.info?'<span class="ev-i">'+esc(e.info)+'</span>':'')+((e.fee||e.prize)?'<div class="ev-kv">'+(e.fee?'<div><span>Внесок</span>'+e.fee+' ₴</div>':'')+(e.prize?'<div><span>Призи</span>'+esc(e.prize)+'</div>':'')+'</div>':'')
-                +(left!==null?'<span class="ev-s">'+(left?'Залишилось місць: '+left:'Місць немає')+'</span>':'')+(left===0?'':'<a class="ev-b" href="/app.html#home">Записатись</a>')+'</div></div>'}).join('');
-              document.getElementById('events').hidden=false}).catch(()=>{})})();
+                +(left!==null?'<span class="ev-s">'+(left?'Залишилось місць: '+left:'Місць немає')+'</span>':'')+(left===0&&!e.tour?'':'<a class="ev-b" href="/account.html?view=client#events">'+(e.tour?'Дивитись сітку':'Записатись')+'</a>')+'</div></div>'}).join('');
+              document.getElementById('events').hidden=false;if(location.hash==='#events')setTimeout(()=>document.getElementById('events').scrollIntoView(),300)}).catch(()=>{})})();
         </script>
         <footer>
             <div class="footer-coment">

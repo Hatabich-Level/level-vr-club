@@ -62,6 +62,15 @@ function updateAccountLink() {
     link.textContent = token ? 'Кабінет' : 'Реєстрація/Вхід';
 }
 
+// Пункт меню «Турніри» видно лише тоді, коли є що показати
+document.addEventListener('DOMContentLoaded', () => {
+    const links = document.querySelectorAll('.events-link');
+    if (!links.length) return;
+    fetch(`${BOOKING_API}/api/events`).then((r) => r.json()).then((j) => {
+        if (j && j.success && j.events.length) links.forEach((a) => { a.style.display = ''; });
+    }).catch(() => {});
+});
+
 const LevelAuth = (() => {
     const KEY = 'levelAuthToken';
     let mem = '';
