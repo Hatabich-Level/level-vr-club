@@ -720,6 +720,9 @@ function itemIntervals(startMin, cart) {
   return out;
 }
 
+// Скільки хвилин перед святом тримати місця вільними, щоб усе підготувати (0 — вимкнути)
+const BDAY_PREP_MIN = (() => { const n = Number(process.env.BDAY_PREP_MIN); return process.env.BDAY_PREP_MIN !== undefined && n >= 0 && n <= 120 ? n : 30; })();
+
 // Рядки бронювань одного дня -> інтервали зайнятості обладнання
 function dayIntervals(rows) {
   const out = [];
@@ -728,7 +731,9 @@ function dayIntervals(rows) {
     if (start === null) continue;
     let cart = r.cart_details;
     if (typeof cart === 'string') { try { cart = JSON.parse(cart); } catch { cart = []; } }
-    out.push(...itemIntervals(start, Array.isArray(cart) ? cart : []));
+    cart = Array.isArray(cart) ? cart : [];
+    const prep = cart.some((it) => /день народження/i.test(String((it && it.device) || ''))) ? BDAY_PREP_MIN : 0;
+    out.push(...itemIntervals(start, cart).map((i) => (prep ? { ...i, start: Math.max(0, i.start - prep) } : i)));
   }
   return out;
 }
@@ -2913,14 +2918,101 @@ app.get('/api/club/client', async (req, res) => {
   try {
     if (!clubKeyOk(req, res)) return;
     const u = await clubFindUser(pool, req.query.phone);
-    if (!u) return res.json({ success: true, found: false, rules: { percent: BONUS.percent, maxShare: 0 } });
+    const nt = phoneTail(req.query.phone);
+    const note = nt.length === 9 ? (((await pool.query('SELECT note FROM client_notes WHERE phone_tail = $1', [nt])).rows[0] || {}).note || '') : '';
+    if (!u) return res.json({ success: true, found: false, note, rules: { percent: BONUS.percent, maxShare: 0 } });
     res.json({
-      success: true, found: true, userId: u.id, name: u.name || '', balance: await bonusBalance(pool, u.id),
+      success: true, found: true, userId: u.id, name: u.name || '', balance: await bonusBalance(pool, u.id), since: u.created_at, note,
       vouchers: await activeVouchers(pool, u.id),
       rules: { percent: BONUS.percent, maxShare: 0, welcome: BONUS.welcome }
     });
   } catch (e) {
     console.error('club/client:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+// Нотатка про клієнта з програми клубу (та сама, що в адмінці)
+app.post('/api/club/client/note', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const tail = phoneTail(b.phone);
+    if (tail.length !== 9) return res.status(400).json({ success: false, message: 'Некоректний телефон.' });
+    const note = String(b.note ?? '').replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '').trim().slice(0, 1000);
+    await pool.query(
+      `INSERT INTO client_notes (phone_tail, note, updated_at) VALUES ($1, $2, NOW())
+       ON CONFLICT (phone_tail) DO UPDATE SET note = EXCLUDED.note, updated_at = NOW()`, [tail, note]);
+    res.json({ success: true, note });
+  } catch (e) {
+    console.error('club/client/note:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+// Вільний час на день для «Швидкої броні» в програмі: кожні 30 хв — можна чи ні
+app.post('/api/club/slots', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const date = String(b.date || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ success: false, message: 'Вкажіть дату.' });
+    const cart = (Array.isArray(b.cart) ? b.cart : []).slice(0, 10).map((it) => ({
+      device: String((it && it.device) || '').slice(0, 120),
+      duration: Number(it && it.duration) > 0 && Number(it.duration) <= 12 ? Number(it.duration) : 1,
+      persons: Number(it && it.persons) || undefined
+    }));
+    if (!cart.length) return res.status(400).json({ success: false, message: 'Вкажіть, що бронюють.' });
+    const existing = dayIntervals((await loadDayRows(pool, date)).rows);
+    const today = kyivToday(), longest = Math.max(...cart.map((c) => c.duration)), slots = [];
+    for (let m = OPEN_MIN; m <= LAST_START_MIN; m += 30) {
+      const time = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      const past = date < today.date || (date === today.date && m <= today.min);
+      slots.push({ time, ok: !past && m + longest * 60 <= 22 * 60 && !lateStartFail(m, cart) && evaluateRequest(existing, date, time, cart).ok });
+    }
+    res.json({ success: true, slots });
+  } catch (e) {
+    console.error('club/slots:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+// Адмін скасував помилкову оплату або повернув гроші: знімаємо нараховані за цей сеанс бали (один раз) і повертаємо використану годину
+app.post('/api/club/bonus/undo', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const ref = String(b.ref || '').replace(/[^\w-]/g, '').slice(0, 40);
+    const part = Math.max(0, Math.min(1, Number(b.part) || 0));
+    if (ref.length < 4 || !part) return res.status(400).json({ success: false, message: 'Некоректні дані.' });
+    const db = await pool.connect();
+    let took = 0, voucher = false, balance = null, found = false;
+    try {
+      await db.query('BEGIN');
+      const u = await clubFindUser(db, b.phone);
+      if (u) {
+        found = true;
+        await db.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [u.id]);
+        const like = (t) => '%' + t.replace(/[\\%_]/g, '\\$&');
+        const done = await db.query('SELECT 1 FROM bonus_tx WHERE user_id = $1 AND note LIKE $2 LIMIT 1', [u.id, like(`[undo:${ref}]`)]);
+        if (!done.rows.length) {
+          const sum = Number((await db.query(`SELECT COALESCE(SUM(amount), 0) AS s FROM bonus_tx WHERE user_id = $1 AND kind = 'earn' AND amount > 0 AND note LIKE $2`, [u.id, like(`[club:${ref}]`)])).rows[0].s);
+          took = Math.min(Math.round(sum * part), Math.max(0, await bonusBalance(db, u.id)));
+          if (part === 1) voucher = (await db.query('UPDATE bonus_vouchers SET used_at = NULL, used_ref = NULL, used_note = NULL WHERE user_id = $1 AND used_ref = $2 AND NOT refunded RETURNING id', [u.id, ref])).rows.length > 0;
+          if (took > 0 || voucher) await addBonusTx(db, u.id, -took, 'admin', null, `${part === 1 ? 'Оплату скасовано' : 'Повернення грошей'} [undo:${ref}]`);
+        }
+      }
+      await db.query('COMMIT');
+      if (u) balance = await bonusBalance(pool, u.id);
+    } catch (e) {
+      try { await db.query('ROLLBACK'); } catch (_) { /* вже відкочено */ }
+      throw e;
+    } finally {
+      db.release();
+    }
+    res.json({ success: true, found, took, voucher, balance });
+  } catch (e) {
+    console.error('club/bonus/undo:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
   }
 });
@@ -2959,11 +3051,12 @@ app.post('/api/club/booking', async (req, res) => {
     } finally {
       db.release();
     }
-    let msg = `<b>🎂 БРОНЮВАННЯ З КЛУБУ #${newId}</b>${admin ? ` (${escapeHtml(admin)})` : ''}\n\n👤 ${escapeHtml(name)}\n📞 <code>${escapeHtml(phone)}</code>\n📅 ${escapeHtml(fmtDate(date))} о ${escapeHtml(time)}\n\n`;
+    const bday = cart.some((it) => /день народження/i.test(it.device)), em = bday ? '🎂' : '📞';
+    let msg = `<b>${em} БРОНЮВАННЯ З КЛУБУ #${newId}</b>${admin ? ` (${escapeHtml(admin)})` : ''}\n\n👤 ${escapeHtml(name)}\n📞 <code>${escapeHtml(phone)}</code>\n📅 ${escapeHtml(fmtDate(date))} о ${escapeHtml(time)}\n\n`;
     cart.forEach((it, i) => { msg += `${i + 1}. ${escapeHtml(it.device)} — ${escapeHtml(it.duration)} год — ${escapeHtml(it.price)} грн\n`; });
     msg += `\n💰 <b>${escapeHtml(total)} грн</b>${deposit ? `\n💵 Завдаток: <b>${deposit} грн</b> · залишок ${total - deposit} грн` : ''}${comment ? `\n💬 <i>${escapeHtml(comment)}</i>` : ''}\n\n✅ <b>ПІДТВЕРДЖЕНО</b>`;
     bot.sendMessage(ADMIN_CHAT_ID, msg, { parse_mode: 'HTML', reply_markup: bookingKeyboard(newId, true) }).catch((e) => console.error('club booking tg:', e.message));
-    pushToAdmins(`🎂 Бронь з клубу #${newId}: ${name}, ${fmtDate(date).slice(0, 5)} о ${time}`);
+    pushToAdmins(`${em} Бронь з клубу #${newId}: ${name}, ${fmtDate(date).slice(0, 5)} о ${time}`);
     if (u && u.telegram_id) bot.sendMessage(u.telegram_id, `🎮 LEVEL VR CLUB: ваше бронювання #${newId} на ${fmtDate(date)} о ${time} підтверджено. Чекаємо на вас!`).catch(() => {});
     res.json({ success: true, orderId: newId, total, linked: !!u });
   } catch (e) {
@@ -3413,7 +3506,7 @@ function addBonusTx(q, userId, amount, kind, bookingId, note) {
   return q.query('INSERT INTO bonus_tx (user_id, amount, kind, booking_id, note) VALUES ($1, $2, $3, $4, $5)',
     [userId, Math.trunc(amount), kind, bookingId || null, String(note || '').slice(0, 200)]);
 }
-const txOut = (t) => ({ amount: t.amount, kind: t.kind, note: String(t.note || '').replace(/\s*\[club:[\w-]+\]/g, ''), at: t.created_at });
+const txOut = (t) => ({ amount: t.amount, kind: t.kind, note: String(t.note || '').replace(/\s*\[(?:club|undo):[\w-]+\]/g, ''), at: t.created_at });
 const tellUser = (user, text) => {
   if (user && user.id) pushToUser(user.id, 'Level VR Club', String(text).replace(/^🎮 LEVEL VR CLUB:\s*/, ''), '/app.html#bonus');
   return user && user.telegram_id ? bot.sendMessage(user.telegram_id, text).catch(() => {}) : Promise.resolve();
