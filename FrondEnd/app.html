@@ -126,6 +126,10 @@ h1{font-family:var(--font);font-weight:800;text-transform:none;letter-spacing:0;
 .sheet .box,#sheetBox{background:rgba(22,24,36,.92);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
 .rc,.vch,.hsel button{backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}.rc{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.1);border-radius:20px}
 .h2s{font:800 18px var(--font);letter-spacing:0;text-transform:none;color:#fff}
+.trg{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 10px;-webkit-overflow-scrolling:touch}.trc{display:flex;flex-direction:column;flex:0 0 148px}.trc>i{font:600 11px var(--font);color:var(--mut);text-align:center;font-style:normal}.trc>div{flex:1;display:flex;flex-direction:column;justify-content:space-around}
+.trm{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:rgba(255,255,255,.05);margin:5px 0}.trm.on{border-color:#ffc857}.trm.f{border-color:var(--c)}.trm.hid{visibility:hidden}.trm b,.trm span{display:block;padding:8px 10px;font:600 13px var(--font);min-height:35px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trm>:last-child{border-top:1px solid var(--line)}.trm span{color:var(--mut);font-weight:400;font-size:11.5px}.trm .w{background:rgba(46,240,143,.15);color:#7ff0b5}.trm .l{opacity:.45;text-decoration:line-through}.trm .me{color:var(--c)}
+.trn{border:1px solid #ffc857;border-radius:18px;padding:12px;margin-top:10px;background:rgba(255,200,87,.07)}.trn.me{border-color:var(--c);background:rgba(122,232,255,.1)}.trn .vs{display:flex;gap:8px;align-items:center;margin-top:8px}.trn .vs>*{min-width:0}.trn .vs button,.trn .vs b{flex:1;text-align:center;font:700 17px var(--font);overflow-wrap:anywhere}.trn .vs button{padding:15px 6px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.1);color:inherit;cursor:pointer}.trn .vs button:active{background:rgba(46,240,143,.3)}.trn .vs small{color:var(--mut)}
+.trp{display:flex;gap:8px;text-align:center;margin-top:10px}.trp>div{flex:1;border:1px solid var(--line);border-radius:16px;padding:10px 4px;min-width:0}.trp b{display:block;font-size:16px;overflow-wrap:anywhere;margin-top:3px}.trk{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.trk input{width:22px;height:22px;flex:none}.trk b{flex:1;min-width:0;overflow-wrap:anywhere}.trk.off{opacity:.45}
 </style>
 </head>
 <body>
@@ -198,6 +202,7 @@ h1{font-family:var(--font);font-weight:800;text-transform:none;letter-spacing:0;
 </nav>
 <div class="toast" id="toast"></div>
 
+<script src="/tour.js?v=1"></script>
 <script>
 const API = 'https://level-vr-club.onrender.com';
 const $ = (id) => document.getElementById(id);
@@ -388,9 +393,45 @@ function renderEvents() {
     return `<div class="card ev ${k % 2 ? '' : 'pk'}"><div class="row"><span class="lbl">${esc(e.kindName)}</span>${left !== null ? `<span class="tag ${left <= 3 ? 'w' : ''}">${left ? 'ще ' + left + ' місць' : 'місць немає'}</span>` : `<span class="muted">${e.count ? 'записались: ' + e.count : ''}</span>`}</div>
       <div class="t2">${esc(e.title)}</div><div class="when">${esc(evWhen(e))}</div>
       ${e.info ? `<div class="muted" style="margin-top:6px;white-space:pre-line">${esc(e.info)}</div>` : ''}
-      ${e.fee || e.prize ? `<div class="kv">${e.fee ? `<div><span>Внесок</span><b>${money(e.fee)}</b></div>` : ''}${e.prize ? `<div><span>Призи</span><b>${esc(e.prize)}</b></div>` : ''}</div>` : ''}${btn}</div>`;
+      ${e.fee || e.prize ? `<div class="kv">${e.fee ? `<div><span>Внесок</span><b>${money(e.fee)}</b></div>` : ''}${e.prize ? `<div><span>Призи</span><b>${esc(e.prize)}</b></div>` : ''}</div>` : ''}${e.tour ? `<div id="trE${e.id}">${trCard(e)}</div>` : btn}</div>`;
   }).join('');
+  trLoad();
 }
+/* ---- турнірна сітка: загальне малювання (для гравців і для адміна) ---- */
+const TRS = {}; // подія -> {state, me}
+function trHtml(st, o) {
+  const C = TOUR.calc(st), { M, X, k } = C, on = TOUR.now(st, C), nxt = TOUR.next(st, C, on), adm = o.adm, me = o.me || '-1', nm = (id) => esc((st.players.find((p) => p.id === id) || { name: '?' }).name), de = M.some((m) => m.t === 'L');
+  const side = (m, q) => { const p = q ? m.pb : m.pa; if (!p || p === '-') return `<span>${esc(TOUR.src(q ? m.b : m.a, X))}</span>`;
+    return `<b class="${m.set ? (p === m.win ? 'w' : 'l') : ''}${p === me ? ' me' : ''}" ${adm && m.pa && m.pb && !m.bye ? `onclick="tvWin('${m.id}','${p}',1)"` : ''}>${nm(p)}</b>`; };
+  const col = (L, t) => (L.some((m) => !m.bye) ? `<div class="trc"><i>${t}</i><div>${L.map((m) => `<div class="trm${on.includes(m) ? ' on' : ''}${m.t === 'F' ? ' f' : ''}${m.bye ? ' hid' : ''}">${side(m, 0)}${side(m, 1)}</div>`).join('')}</div></div>` : '');
+  const rounds = (t, n) => [...Array(n)].map((_, i) => M.filter((m) => m.t === t && m.r === i + 1));
+  const up = rounds('W', k).map((L, i) => (L.length ? col(L, L.length === 1 ? 'фінал верхньої' : L.length === 2 && !de ? 'півфінал' : 'коло ' + (i + 1)) : '')).join('') + col([X.F], 'фінал') + (X.T ? col([X.T], 'за 3 місце') : '');
+  const kind = (m) => (m.t === 'F' ? ' · фінал' : m.t === 'T' ? ' · за 3 місце' : ''), pod = (n, p, c) => (p ? `<div style="border-color:${c}"><span class="muted">${n} місце</span><b style="color:${c}">${nm(p)}</b></div>` : '');
+  const mine = nxt.find((m) => m.pa === me || m.pb === me);
+  const top = C.done ? `<div class="trp">${pod(1, C.first, '#ffc857')}${pod(2, C.second, '#c9d6e4')}${pod(3, C.third, '#ff9d5c')}</div>`
+    : on.map((m, i) => (!m ? '' : `<div class="trn${m.pa === me || m.pb === me ? ' me' : ''}"><span class="muted">${m.pa === me || m.pb === me ? '<b style="color:var(--c)">Ваш матч!</b> ' : ''}Приставка ${i + 1}${kind(m)}</span><div class="vs">${adm ? `<button onclick="tvWin('${m.id}','${m.pa}')">${nm(m.pa)}</button><small>проти</small><button onclick="tvWin('${m.id}','${m.pb}')">${nm(m.pb)}</button>` : `<b>${nm(m.pa)}</b><small>проти</small><b>${nm(m.pb)}</b>`}</div></div>`)).join('')
+      + (nxt.length ? `<div class="muted" style="margin-top:10px">${mine ? '<b style="color:var(--c)">Готуйтесь, ви наступні!</b> ' : 'Готуються: '}${nxt.map((m) => `${nm(m.pa)} — ${nm(m.pb)}`).join('; ')}</div>` : '');
+  const grid = `${de ? '<div class="lbl" style="margin-top:14px">Ще не програвали</div>' : '<div class="lbl" style="margin-top:14px">Сітка</div>'}<div class="trg">${up}</div>${de ? `<div class="lbl">Програли один раз</div><div class="trg">${rounds('L', 2 * k - 2).map((L, i) => (L.length ? col(L, 'коло ' + (i + 1)) : '')).join('')}</div>` : ''}`;
+  return { top, grid, done: C.done, C, played: M.filter((m) => m.set).length, total: M.filter((m) => !m.bye).length };
+}
+function trPut(el, h) { if (!el || el.dataset.h === h) return; const sc = [...el.querySelectorAll('.trg')].map((x) => x.scrollLeft); el.innerHTML = h; el.dataset.h = h; el.querySelectorAll('.trg').forEach((x, i) => { x.scrollLeft = sc[i] || 0; }); }
+function trCard(e) {
+  const t = TRS[e.id]; if (!t || !t.state) return '<div class="sk" style="margin-top:12px"></div>';
+  const v = trHtml(t.state, { me: t.me });
+  return `<div class="row" style="margin-top:12px"><b>${v.done ? 'Турнір завершено' : 'Зараз грають'}</b><span class="tag">${v.played} із ${v.total}</span></div>${v.top}<button class="btn c" style="width:100%;margin:12px 0 0" onclick="trOpen(${e.id})">Відкрити сітку</button>`;
+}
+let TRO = 0;
+function trSheet() { const e = (EVS || []).find((x) => x.id === TRO), t = TRS[TRO]; if (!e || !t || !t.state || !$('trS')) return; const v = trHtml(t.state, { me: t.me });
+  trPut($('trS'), `<div class="t2" style="font-size:19px;font-weight:800">${esc(e.title)}</div>${v.top}${v.grid}<div class="muted">${t.state.de ? 'Вибуває той, хто програв двічі. ' : ''}Оновлюється само.</div>`); }
+function trOpen(id) { TRO = id; openSheet('<div id="trS"></div><button class="btn c" style="width:100%;margin:12px 0 0" onclick="closeSheet()">Закрити</button>'); trSheet(); }
+async function trLoad() {
+  for (const e of (EVS || []).filter((x) => x.tour)) {
+    try { const j = await api('/api/events/tour?id=' + e.id); if (!j.success) continue; if (!j.state) { TRS[e.id] = null; loadEvents.h || (loadEvents.h = setTimeout(() => { loadEvents.h = 0; loadEvents(); }, 5000)); continue; } TRS[e.id] = j; trPut($('trE' + e.id), trCard(e)); if (TRO === e.id) trSheet(); } catch (err) {}
+  }
+}
+setInterval(() => { if (!document.hidden && (EVS || []).some((x) => x.tour) && ($('evBox').offsetHeight || $('sheet').classList.contains('on'))) trLoad(); }, 8000);
+// подія сьогодні, а жеребу ще не було — перевіряємо, чи не почали
+setInterval(() => { if (!document.hidden && $('evBox').offsetHeight && (EVS || []).some((x) => !x.tour && x.kind === 'tournament' && x.date === new Date().toLocaleDateString('sv-SE'))) loadEvents(); }, 30000);
 async function evJoin(id) {
   const e = (EVS || []).find((x) => x.id === id); if (!e) return;
   if (!confirm(`Записатись на «${e.title}» (${evWhen(e)})?${e.fee ? '\nВнесок ' + money(e.fee) + ' — оплата в клубі.' : ''}`)) return;
@@ -436,6 +477,7 @@ async function admLoad() {
   try {
     if (ADM.seg === 'hall') { const j = await api('/api/admin/hall'); if (j.success) { ADM.hall = j; ADM.hallAt = Date.now(); hallSound(j); } renderHall(); }
     else if (ADM.seg === 'bk') { if (!ADM.ov) renderAdmBk(); const j = await api('/api/admin/overview'); if (j.success) ADM.ov = j; renderAdmBk(); }
+    else if (ADM.seg === 'ev' && TV) { tvDraw(); tvPost(); }
     else if (ADM.seg === 'ev') { if (!ADM.ev) $('admEv').innerHTML = '<div class="card"><div class="sk"></div></div>'; const j = await api('/api/admin/events'); if (j.success) ADM.ev = j.events; renderAdmEv(); }
     else { if (!ADM.cl) { $('clList').innerHTML = '<div class="sk"></div><div class="sk" style="width:60%"></div>'; const j = await api('/api/admin/clients'); if (j.success) ADM.cl = j.clients; } renderClients(); }
   } catch (e) { if (!e.auth) toast('Немає зв\'язку з сервером'); else { renderAll(); } }
@@ -609,13 +651,61 @@ async function noteSave(tail) {
     if (j.success) { const c = findCl(tail); if (c) c.note = note; toast('Нотатку збережено'); renderClients(); } else toast(j.message || 'Не вдалося');
   } catch (e) { toast('Немає зв\'язку'); }
 }
+/* ---- адмін веде турнір: спільний стан із програмою в клубі ---- */
+let TV = null; // {id, st, title, tails, late, msg}
+function tvOpen(id) { const e = (ADM.ev || []).find((x) => x.id === id); TV = { id, st: null, title: e ? e.title : 'Турнір', tails: {}, late: [], msg: '' };
+  try { const c = JSON.parse(localStorage.getItem('tv' + id) || 'null'); if (c) TV.st = TOUR.clean(c); } catch (err) {}
+  tvDraw(); tvPost(); window.scrollTo(0, 0); }
+function tvClose() { TV = null; ADM.ev = null; admLoad(); }
+let tvBusy = 0;
+async function tvPost() {
+  const V = TV; if (!V) return; if (tvBusy) { tvBusy = 2; return; } tvBusy = 1; let j = null;
+  try { j = await api('/api/admin/tour', { method: 'POST', body: { id: V.id, state: V.st } }); } catch (e) { if (e.auth) V.msg = 'Увійдіть знову'; }
+  const again = tvBusy === 2; tvBusy = 0; if (TV !== V) return;
+  if (!j || !j.success) V.msg = (j && j.message) || V.msg || 'Немає зв\'язку — відмітки збережено на телефоні й підуть на сайт, коли він з\'явиться';
+  else { V.msg = ''; V.title = j.title; V.tails = j.tails || {}; V.late = j.late || []; const st = V.st ? TOUR.merge(j.state, V.st) : j.state;
+    if (!st.slots) st.players = st.players.filter((p) => !/^u\d+$/.test(p.id) || j.state.players.some((x) => x.id === p.id)); if (st.at === j.state.at) st.on = j.state.on; V.st = st; tvKeep(); }
+  tvDraw(); if (again) tvPost();
+}
+function tvKeep() { try { localStorage.setItem('tv' + TV.id, JSON.stringify(TV.st)); } catch (e) {} }
+function tvDo(f) { if (!TV || !TV.st) return; const r = f(TV.st); tvKeep(); tvDraw(); tvPost(); return r; }
+function tvWin(mid, pid, ask) { const m = TOUR.calc(TV.st).X[mid]; if (!m) return; if (ask && m.set && !confirm(m.win === pid ? 'Прибрати результат цього матчу?' : 'Змінити переможця? Наступні матчі перерахуються.')) return; tvDo((T) => TOUR.op.win(T, mid, pid)); }
+function tvAdd() { const v = $('tvN').value.trim(); if (!v) return; $('tvN').value = ''; tvDo((T) => TOUR.op.add(T, v)); }
+function tvRedo() { if (confirm('Розкинути пари заново? Усі результати зникнуть.')) tvDo((T) => TOUR.op.redo(T)); }
+function tvEnd() { if (!confirm('Завершити турнір? Результати лишаться видимими гравцям.')) return; tvDo((T) => { T.end = Date.now(); }); toast('Турнір завершено'); }
+async function tvShare() { const T = TV.st, C = TOUR.calc(T), n = (id) => (T.players.find((p) => p.id === id) || { name: '—' }).name, text = `${TV.title} — підсумки!\n\n1 місце: ${n(C.first)}\n2 місце: ${n(C.second)}\n3 місце: ${n(C.third)}\n\nДякуємо всім, хто грав!`;
+  try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Скопійовано'); } } catch (e) {} }
+function tvDraw() {
+  const el = $('admEv'); if (!TV || !el) return; const T = TV.st, back = `<div class="row" style="padding:0 16px;margin-top:12px"><button class="b2" style="margin:0" onclick="tvClose()">‹ Назад</button>`, msg = TV.msg ? `<div class="card" style="border-color:#ffc857">${esc(TV.msg)}</div>` : '';
+  let h;
+  if (!T) h = back + '</div>' + msg + (TV.msg ? '' : '<div class="card"><div class="sk"></div></div>');
+  else if (!T.slots) {
+    const P = TOUR.live(T), n = TOUR.alive(T).length, can = n >= 3 && n <= 16, m = TOUR.games(n, T.de), t = TOUR.mins(n, T);
+    h = `${back}<span class="tag">грає ${n}</span></div>${msg}<div class="card"><div class="t2" style="font-size:19px;font-weight:800">${esc(TV.title)}</div><p class="muted" style="margin:6px 0 10px">Хто записався, з'являється тут сам. Не прийшов — зніміть галочку.</p>
+      ${P.map((p) => { const u = /^u\d+$/.test(p.id); return `<label class="trk${p.off ? ' off' : ''}"><input type="checkbox" ${p.off ? '' : 'checked'} onchange="tvDo((T)=>TOUR.op.off(T,'${p.id}'))"><b>${esc(p.name)}</b><span class="muted">${u ? '…' + esc(TV.tails[p.id] || '') : 'вручну'}</span>${u ? '' : `<button class="b2 r" style="margin:0" onclick="event.preventDefault();tvDo((T)=>TOUR.op.del(T,'${p.id}'))">✕</button>`}</label>`; }).join('') || '<div class="empty">Поки ніхто не записався</div>'}
+      <div class="row" style="gap:8px;margin-top:8px"><input class="inp" id="tvN" style="margin:0" maxlength="30" placeholder="Прийшов без запису? Ім'я" onkeydown="if(event.key==='Enter')tvAdd()"><button class="b2" style="margin:0" onclick="tvAdd()">Додати</button></div></div>
+      <div class="seg"><button class="${T.de ? 'on' : ''}" onclick="tvDo((T)=>TOUR.op.cfg(T,{de:true}))">До двох поразок</button><button class="${T.de ? '' : 'on'}" onclick="tvDo((T)=>TOUR.op.cfg(T,{de:false}))">Програв — вибув</button></div>
+      <div class="seg">${[1, 2, 3, 4].map((k) => `<button class="${k === T.cons ? 'on' : ''}" onclick="tvDo((T)=>TOUR.op.cfg(T,{cons:${k}}))">${k} ${k === 1 ? 'приставка' : 'пр.'}</button>`).join('')}</div>
+      <p class="muted" style="margin:10px 18px">${can ? `Буде ${m} ${TOUR.word(m)}, приблизно ${t >= 60 ? Math.floor(t / 60) + ' год ' : ''}${t % 60} хв.` : n > 16 ? 'Найбільше 16 гравців.' : 'Потрібно щонайменше 3 гравці.'}</p>
+      <button class="btn" ${can ? '' : 'disabled style="opacity:.4"'} onclick="tvDo((T)=>TOUR.op.go(T))">Розкинути пари</button>`;
+  } else {
+    const v = trHtml(T, { adm: true });
+    h = `${back}<span class="tag">${v.played} із ${v.total}</span></div>${msg}${TV.late.length ? `<div class="card" style="border-color:#ffc857">Після жеребу записались: <b>${TV.late.map(esc).join(', ')}</b>. Щоб узяти їх — «Пари заново».</div>` : ''}
+      <div class="card"><div class="t2" style="font-size:19px;font-weight:800">${esc(TV.title)}</div>${v.done ? '' : '<div class="muted" style="margin-top:4px">Натисніть на переможця</div>'}${v.top}
+      ${v.done ? `<button class="btn c" style="width:100%;margin:12px 0 0" onclick="tvShare()">Поділитись підсумком</button>${T.end ? '<div class="muted" style="text-align:center;margin-top:10px">Турнір завершено</div>' : '<button class="btn" style="width:100%;margin:10px 0 0" onclick="tvEnd()">Завершити турнір</button>'}` : ''}</div>
+      <div class="card">${v.grid}<div class="muted">Помилились? Натисніть у сітці на іншого гравця.</div></div>${T.end ? '' : '<div style="padding:0 16px"><button class="b2 r" onclick="tvRedo()">Пари заново</button></div>'}`;
+  }
+  const f = document.activeElement && document.activeElement.id === 'tvN', val = $('tvN') ? $('tvN').value : ''; if (el.dataset.h === h && el.firstChild) return; trPut(el, h); if ($('tvN')) { $('tvN').value = val; if (f) $('tvN').focus(); }
+}
+setInterval(() => { if (TV && admOn() && ADM.seg === 'ev' && !document.hidden) tvPost(); }, 5000);
 function renderAdmEv() {
+  if (TV) return tvDraw(); $('admEv').dataset.h = '';
   const L = ADM.ev || [], today = new Date().toLocaleDateString('sv-SE');
   $('admEv').innerHTML = `<button class="btn" onclick="evEdit(0)">+ Новий турнір або подія</button>` + (L.length ? L.map((e) => `<div class="card ev" style="${e.date < today ? 'opacity:.55' : ''}">
     <div class="row"><span class="lbl">${esc(e.kindName)}${e.active ? '' : ' · приховано'}</span><span class="tag">${e.count}${e.slots ? '/' + e.slots : ''} записались</span></div>
     <div class="t2">${esc(e.title)}</div><div class="when">${esc(e.date.split('-').reverse().join('.'))} · ${esc(e.time)}${e.end ? '–' + esc(e.end) : ''}</div>
     ${e.regs.length ? `<div style="margin-top:8px">${e.regs.map((g, i) => `<div class="tx"><span>${i + 1}. ${esc(g.name || '—')}</span><a href="tel:${esc(g.phone)}" style="color:var(--c)">${esc(g.phone)}</a></div>`).join('')}</div>` : '<div class="muted" style="margin-top:6px">Ще ніхто не записався</div>'}
-    <div><button class="b2" onclick="evEdit(${e.id})">Змінити</button><button class="b2 r" onclick="evDel(${e.id})">Видалити</button></div></div>`).join('') : '<div class="card"><div class="empty">Подій ще немає. Створіть першу — вона одразу зʼявиться в застосунку і на сайті.</div></div>');
+    ${e.kind === 'tournament' && e.date >= new Date(Date.now() - 2 * 864e5).toLocaleDateString('sv-SE') ? `<button class="btn" style="width:100%;margin:12px 0 4px" onclick="tvOpen(${e.id})">Провести турнір</button>` : ''}<div><button class="b2" onclick="evEdit(${e.id})">Змінити</button><button class="b2 r" onclick="evDel(${e.id})">Видалити</button></div></div>`).join('') : '<div class="card"><div class="empty">Подій ще немає. Створіть першу — вона одразу зʼявиться в застосунку і на сайті.</div></div>');
 }
 function evEdit(id) {
   const e = (ADM.ev || []).find((x) => x.id === id) || { kind: 'tournament', title: '', date: '', time: '15:00', end: '', fee: 0, prize: '', slots: 16, info: '', active: true };

@@ -1,6 +1,6 @@
 /* Level VR Club — сервіс-воркер застосунку: швидкий старт без інтернету і сповіщення */
 const CACHE = 'level-app-v1';
-const SHELL = ['/app.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/badge-96.png', '/fonts/KogniGear/KogniGear.woff2', '/images/favicon.svg'];
+const SHELL = ['/app.html', '/tour.js?v=1', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/badge-96.png', '/fonts/KogniGear/KogniGear.woff2', '/images/favicon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

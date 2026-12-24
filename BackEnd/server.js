@@ -170,6 +170,8 @@ const pool = new Pool({
     fee INTEGER NOT NULL DEFAULT 0, prize TEXT, slots INTEGER NOT NULL DEFAULT 0, info TEXT, active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMP DEFAULT NOW())`);
   await client.query(`CREATE TABLE IF NOT EXISTS event_regs (event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name TEXT, phone TEXT, created_at TIMESTAMP DEFAULT NOW(), PRIMARY KEY (event_id, user_id))`);
+  // Сітка турніру: один стан на всіх (програма в клубі, телефон адміна, застосунок гравців)
+  await client.query(`CREATE TABLE IF NOT EXISTS event_tours (event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE, state TEXT NOT NULL, updated_at TIMESTAMP DEFAULT NOW())`);
   // Бонуси і запрошення друзів
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS ref_code TEXT UNIQUE`);
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by INTEGER`);
@@ -2196,7 +2198,7 @@ app.get('/api/events', async (req, res) => {
   try {
     res.set('Cache-Control', 'no-store');
     const today = kyivToday().date;
-    const r = await pool.query(`SELECT e.*, (SELECT COUNT(*) FROM event_regs g WHERE g.event_id = e.id) AS cnt FROM events e
+    const r = await pool.query(`SELECT e.*, (SELECT COUNT(*) FROM event_regs g WHERE g.event_id = e.id) AS cnt, EXISTS (SELECT 1 FROM event_tours t WHERE t.event_id = e.id AND t.state NOT LIKE '%"slots":null%') AS tour FROM events e
       WHERE e.active AND e.ev_date >= $1 ORDER BY e.ev_date, e.ev_time LIMIT 30`, [today]);
     let mine = new Set();
     const account = await accountFromRequest(req).catch(() => null);
@@ -2204,7 +2206,7 @@ app.get('/api/events', async (req, res) => {
       const m = await pool.query('SELECT event_id FROM event_regs WHERE user_id = $1 AND event_id = ANY($2::int[])', [account.user.id, r.rows.map((x) => x.id)]);
       mine = new Set(m.rows.map((x) => x.event_id));
     }
-    res.json({ success: true, events: r.rows.map((x) => evOut(x, mine.has(x.id))) });
+    res.json({ success: true, events: r.rows.map((x) => ({ ...evOut(x, mine.has(x.id)), tour: !!x.tour })) });
   } catch (e) {
     console.error('events:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
@@ -2254,6 +2256,87 @@ app.post('/api/events/leave', async (req, res) => {
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
   }
 });
+/* ---- сітка турніру ---- */
+const TOUR = require('../FrondEnd/tour.js');
+const TOUR_CACHE = new Map(); // подія -> {t, st}: гравці оновлюють сітку часто, базу не чіпаємо
+async function tourState(eid) {
+  const c = TOUR_CACHE.get(eid); if (c && Date.now() - c.t < 3000) return c.st;
+  const r = (await pool.query('SELECT state FROM event_tours WHERE event_id = $1', [eid])).rows[0];
+  const st = r ? JSON.parse(r.state) : null; TOUR_CACHE.set(eid, { t: Date.now(), st }); if (TOUR_CACHE.size > 50) TOUR_CACHE.delete(TOUR_CACHE.keys().next().value);
+  return st;
+}
+// Зливає стан із пристрою адміна зі збереженим; до жеребу список учасників завжди береться із записів на сайті
+async function tourSync(eid, incoming) {
+  const db = await pool.connect(); let out = null, calls = [];
+  try {
+    await db.query('BEGIN');
+    const e = (await db.query('SELECT id, title, ev_date, ev_time, prize FROM events WHERE id = $1 FOR UPDATE', [eid])).rows[0];
+    if (!e) { await db.query('ROLLBACK'); return null; }
+    const row = (await db.query('SELECT state FROM event_tours WHERE event_id = $1', [eid])).rows[0];
+    const old = row ? JSON.parse(row.state) : TOUR.empty(), st = incoming ? TOUR.merge(old, TOUR.clean(incoming)) : TOUR.pick(old);
+    const regs = (await db.query('SELECT user_id, name, phone FROM event_regs WHERE event_id = $1 ORDER BY created_at, user_id', [eid])).rows, ids = new Set(regs.map((g) => 'u' + g.user_id));
+    if (!st.slots) {
+      st.players = st.players.filter((p) => !/^u\d+$/.test(p.id) || ids.has(p.id));
+      for (const g of regs) if (!st.players.some((p) => p.id === 'u' + g.user_id)) st.players.push({ id: 'u' + g.user_id, name: TOUR.uname(st, g.name || 'Гравець ' + phoneTail(g.phone).slice(-4)), off: false, del: false, t: 0 });
+      st.on = [];
+    } else {
+      if (old.at === st.at) st.on = old.on; else st.on = [];
+      const C = TOUR.calc(st), was = old.at === st.at ? old.on || [] : [], on = TOUR.now(st, C), nm = (id) => (st.players.find((p) => p.id === id) || {}).name || '';
+      if (e.ev_date === kyivToday().date && !st.end) on.forEach((m, i) => { if (m && !was.includes(m.id)) for (const p of [m.pa, m.pb]) if (/^u\d+$/.test(p)) calls.push([Number(p.slice(1)), `🎮 Ваш матч! Приставка ${i + 1}: ${nm(m.pa)} — ${nm(m.pb)}`]); });
+    }
+    const json = JSON.stringify(st);
+    if (!row || json !== row.state) await db.query('INSERT INTO event_tours (event_id, state, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (event_id) DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()', [eid, json]);
+    await db.query('COMMIT'); TOUR_CACHE.set(eid, { t: Date.now(), st });
+    const tails = {}; regs.forEach((g) => { tails['u' + g.user_id] = phoneTail(g.phone).slice(-4); });
+    out = { success: true, id: e.id, title: e.title, date: e.ev_date, time: e.ev_time, prize: e.prize || '', state: st, tails, late: st.slots ? regs.filter((g) => !st.players.some((p) => p.id === 'u' + g.user_id)).map((g) => g.name || 'Гравець') : [] };
+  } catch (err) { await db.query('ROLLBACK').catch(() => {}); throw err; } finally { db.release(); }
+  if (calls.length) pool.query('SELECT id, telegram_id FROM users WHERE id = ANY($1::int[])', [calls.map((c) => c[0])]).then((r) => calls.forEach(([id, text]) => { const u = r.rows.find((x) => x.id === id); if (u) tellUser(u, text); })).catch(() => {});
+  return out;
+}
+async function tourSend(res, id, state) {
+  const j = Number.isInteger(id) && id > 0 ? await tourSync(id, state) : null;
+  if (!j) return res.status(404).json({ success: false, gone: true, message: 'Турнір не знайдено на сайті.' });
+  res.json(j);
+}
+app.post('/api/admin/tour', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    if (!(await requireSiteAdmin(req, res))) return;
+    await tourSend(res, Number(req.body && req.body.id), req.body && req.body.state);
+  } catch (e) {
+    console.error('admin/tour:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+app.post('/api/club/tour', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    await tourSend(res, Number(req.body && req.body.id), req.body && req.body.state);
+  } catch (e) {
+    console.error('club/tour:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+// Сітка для гравців: лише після жеребу, імена без прізвищ, без телефонів
+const tourName = (n) => { const w = String(n || '').trim().split(/\s+/); return w.length < 2 ? w[0] : /^\d+$/.test(w[1]) ? `${w[0]} ${w[1]}` : `${w[0]} ${[...w[1]][0]}.${/^\d+$/.test(w[w.length - 1]) ? ' ' + w[w.length - 1] : ''}`; };
+app.get('/api/events/tour', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const id = Number(req.query.id), st = Number.isInteger(id) && id > 0 ? await tourState(id) : null;
+    if (!st || !st.slots) return res.json({ success: true, state: null });
+    if (!(await pool.query('SELECT 1 FROM events WHERE id = $1 AND active', [id])).rows[0]) return res.json({ success: true, state: null });
+    const account = await accountFromRequest(req).catch(() => null), me = account ? 'u' + account.user.id : '';
+    // справжні номери акаунтів назовні не віддаємо: гравці — p1, p2…
+    const map = {}; st.slots.filter((x) => x !== '-').forEach((x, i) => { map[x] = 'p' + (i + 1); });
+    const f = (x) => (x === '-' || !x ? x : map[x] || null), out = { ...TOUR.empty(), at: st.at, de: st.de, cons: st.cons, on: st.on, end: st.end, slots: st.slots.map(f), players: st.players.filter((p) => map[p.id]).map((p) => ({ id: map[p.id], name: tourName(p.name) })) };
+    for (const k in st.res) { const r = st.res[k]; if (map[r.a] && map[r.b]) out.res[k] = { a: f(r.a), b: f(r.b), w: f(r.w), t: 0 }; }
+    res.json({ success: true, state: out, me: map[me] || '' });
+  } catch (e) {
+    console.error('events/tour:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
 app.get('/api/admin/events', async (req, res) => {
   try {
     if (!(await requireSiteAdmin(req, res))) return;

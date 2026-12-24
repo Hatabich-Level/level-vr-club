@@ -1,8 +1,8 @@
 {
- "version": "1.21.36",
- "file": "/updates/PSClub-Update-1.21.36.exe",
- "sha256": "51103449404bd297836b90761a13871d7340f1081c0ad60194d43df918847190",
- "size": 556263,
- "sig": "krviATATBdDQ/ekBy5FVrC+TO2+4hiESLS+1HXkOJTEpWtmbwincoyvCRmK7edgH76bSkmfwj5lso5ZK+gcLCg==",
- "notes": "Нове: кнопка «Турнір» у розділі «Зал»\n• учасники самі підтягуються із запису на сайті\n• програма навмання розкидає пари\n• натискаєте на переможця — сітка заповнюється сама\n• видно, хто грає зараз, хто готується і хто призери"
+ "version": "1.21.37",
+ "file": "/updates/PSClub-Update-1.21.37.exe",
+ "sha256": "e672c96730cc6ef65cf36dfa5632f20c5b5d084783a2c8a7278e940aa68e9d53",
+ "size": 558221,
+ "sig": "YXG6U+OKSQPeWVPOYo6UgUCrdtTUx8OtZQmuHJuDDZ+WrlWFMlP0lyUzooUma4lMWMEiKotwx1SXYzncFftYBA==",
+ "notes": "Нове: кнопка «Турнір» у розділі «Зал»\n• учасники самі підтягуються із запису на сайті\n• програма навмання розкидає пари\n• натискаєте на переможця — сітка заповнюється сама\n• той самий турнір можна вести з телефона, гравці бачать сітку в застосунку"
 }
