@@ -230,6 +230,10 @@ const pool = new Pool({
   `);
   await client.query(`CREATE INDEX IF NOT EXISTS idx_bonus_vouchers_user ON bonus_vouchers (user_id)`);
   await client.query(`ALTER TABLE bonus_vouchers ADD COLUMN IF NOT EXISTS hours INTEGER DEFAULT 1`);
+  // Нагороди за турніри: кожна призова година — окремий рядок у bonus_vouchers (kind = 'prize'), щоб грати по одній
+  await client.query(`ALTER TABLE bonus_vouchers ADD COLUMN IF NOT EXISTS award_id INTEGER`);
+  await client.query(`CREATE TABLE IF NOT EXISTS event_awards (id SERIAL PRIMARY KEY, event_id INTEGER NOT NULL, place SMALLINT NOT NULL, user_id INTEGER NOT NULL, title TEXT NOT NULL,
+    hours INTEGER NOT NULL DEFAULT 0, points INTEGER NOT NULL DEFAULT 0, given_by TEXT, created_at TIMESTAMP DEFAULT NOW(), expires_at TIMESTAMP NOT NULL, UNIQUE (event_id, place), UNIQUE (event_id, user_id))`);
   await client.query(`CREATE INDEX IF NOT EXISTS idx_users_referred_by ON users (referred_by)`);
   // Нотатки адміна про клієнта (клієнт = останні 9 цифр телефону)
   await client.query(`
@@ -1381,6 +1385,8 @@ app.post('/api/me/delete', async (req, res) => {
     await client.query(`UPDATE bookings SET name = 'Видалений акаунт', phone = '—' WHERE user_id = $1 AND booking_date < $2`, [uid, kyivToday().date]);
     await client.query('UPDATE bookings SET user_id = NULL, client_chat_id = NULL WHERE user_id = $1', [uid]);
     await client.query('DELETE FROM bonus_tx WHERE user_id = $1', [uid]);
+    await client.query('DELETE FROM bonus_vouchers WHERE user_id = $1', [uid]);
+    await client.query('DELETE FROM event_awards WHERE user_id = $1', [uid]);
     await client.query('UPDATE users SET referred_by = NULL WHERE referred_by = $1', [uid]);
     await client.query('DELETE FROM push_subs WHERE user_id = $1', [uid]);
     await client.query('DELETE FROM sessions WHERE user_id = $1', [uid]);
@@ -2288,7 +2294,8 @@ async function tourSync(eid, incoming) {
     if (!row || json !== row.state) await db.query('INSERT INTO event_tours (event_id, state, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (event_id) DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()', [eid, json]);
     await db.query('COMMIT'); TOUR_CACHE.set(eid, { t: Date.now(), st });
     const tails = {}; regs.forEach((g) => { tails['u' + g.user_id] = phoneTail(g.phone).slice(-4); });
-    out = { success: true, id: e.id, title: e.title, date: e.ev_date, time: e.ev_time, prize: e.prize || '', state: st, tails, late: st.slots ? regs.filter((g) => !st.players.some((p) => p.id === 'u' + g.user_id)).map((g) => g.name || 'Гравець') : [] };
+    const awards = (await db.query('SELECT a.place, a.hours, a.points, u.name FROM event_awards a LEFT JOIN users u ON u.id = a.user_id WHERE a.event_id = $1 ORDER BY a.place', [eid])).rows.map((a) => ({ place: Number(a.place), hours: a.hours, points: a.points, name: a.name || 'Гравець' }));
+    out = { success: true, id: e.id, title: e.title, date: e.ev_date, time: e.ev_time, prize: e.prize || '', prizes: awardPrizes(e.prize), awards, state: st, tails, late: st.slots ? regs.filter((g) => !st.players.some((p) => p.id === 'u' + g.user_id)).map((g) => g.name || 'Гравець') : [] };
   } catch (err) { await db.query('ROLLBACK').catch(() => {}); throw err; } finally { db.release(); }
   if (calls.length) pool.query('SELECT id, telegram_id FROM users WHERE id = ANY($1::int[])', [calls.map((c) => c[0])]).then((r) => calls.forEach(([id, text]) => { const u = r.rows.find((x) => x.id === id); if (u) tellUser(u, text); })).catch(() => {});
   return out;
@@ -2298,6 +2305,98 @@ async function tourSend(res, id, state) {
   if (!j) return res.status(404).json({ success: false, gone: true, message: 'Турнір не знайдено на сайті.' });
   res.json(j);
 }
+/* ---- нагороди за турнір ---- */
+// «1 місце: 3 год PS5 + 300 балів, 2 місце: …» → години й бали для кожного місця (адмін може змінити перед видачею)
+function awardPrizes(text) {
+  const s = String(text || ''), out = [1, 2, 3].map(() => ({ hours: 0, points: 0 })), M = [...s.matchAll(/(?<!\d)([123])\s*(?:-?\s?(?:ше|ге|тє|е|є))?\s*місце/gi)];
+  M.forEach((m, i) => {
+    const part = s.slice(m.index + m[0].length, i + 1 < M.length ? M[i + 1].index : s.length), n = (re, max) => Math.min(max, Number((part.match(re) || [])[1]) || 0);
+    out[m[1] - 1] = { hours: n(/(\d{1,3})\s*год/i, AWARD_MAX_H), points: n(/(\d{1,6})\s*бал/i, AWARD_MAX_P) };
+  });
+  return out;
+}
+const AWARD_MAX_H = 10, AWARD_MAX_P = 5000;
+const uaDate = (d) => new Date(d).toLocaleDateString('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit', year: 'numeric' });
+async function awardGive(eid, state, places, who) {
+  const T = await tourSync(eid, state);
+  if (!T) return { code: 404, success: false, message: 'Турнір не знайдено на сайті.' };
+  const C = TOUR.calc(T.state), win = [C.first, C.second, C.third], errors = {}, given = [];
+  if (!C.done) return { code: 409, success: false, message: 'Турнір ще не дограли — переможців поки немає.' };
+  for (const x of (Array.isArray(places) ? places : []).slice(0, 3)) {
+    const place = Number(x && x.place), hours = Number(x && x.hours), points = Number(x && x.points), pid = win[place - 1];
+    if (![1, 2, 3].includes(place) || !pid) continue;
+    if (x.pid !== pid) { errors[place] = 'Результат змінився, відкрийте вікно ще раз'; continue; }
+    if (!Number.isInteger(hours) || hours < 0 || hours > AWARD_MAX_H) { errors[place] = `Годин може бути від 0 до ${AWARD_MAX_H}`; continue; }
+    if (!Number.isInteger(points) || points < 0 || points > AWARD_MAX_P) { errors[place] = `Балів може бути від 0 до ${AWARD_MAX_P}`; continue; }
+    if (!hours && !points) { errors[place] = 'Вкажіть години або бали'; continue; }
+    const db = await pool.connect(); let u = null, exp = null;
+    try {
+      await db.query('BEGIN');
+      u = /^u\d+$/.test(pid) ? (await db.query('SELECT * FROM users WHERE id = $1', [Number(pid.slice(1))])).rows[0] : await clubFindUser(db, x.phone);
+      if (!u) { errors[place] = /^u\d+$/.test(pid) ? 'Гравець видалив свій акаунт' : phoneTail(x.phone).length < 9 ? 'Вкажіть телефон гравця' : 'Акаунта з таким телефоном на сайті немає'; await db.query('ROLLBACK'); continue; }
+      await db.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [u.id]);
+      const a = (await db.query(`INSERT INTO event_awards (event_id, place, user_id, title, hours, points, given_by, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7, NOW() + ($8 || ' days')::interval) ON CONFLICT DO NOTHING RETURNING *`,
+        [eid, place, u.id, T.title, hours, points, who, String(VOUCHER_DAYS)])).rows[0];
+      if (!a) { if (!T.awards.some((w) => w.place === place)) errors[place] = 'За цей турнір гравець уже має нагороду'; await db.query('ROLLBACK'); continue; }
+      if (hours) {
+        const code = await freeVoucherCode(db);
+        await db.query(`INSERT INTO bonus_vouchers (user_id, kind, points, code, expires_at, hours, award_id) SELECT $1, 'prize', 0, $2, $3, 1, $4 FROM generate_series(1, $5::int)`, [u.id, code, a.expires_at, a.id, hours]);
+      }
+      // запис із 0 балів теж потрібен: гравець бачить нагороду в історії
+      await addBonusTx(db, u.id, points, 'award', null, `Нагорода: ${place} місце, ${T.title}${hours ? ` (${hoursWord(hours)} PS5)` : ''}`);
+      await db.query('COMMIT'); exp = a.expires_at;
+    } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; } finally { db.release(); }
+    given.push(`${place} місце — ${u.name || 'Гравець'}: ${[hours ? hoursWord(hours) + ' PS5' : '', points ? points + ' балів' : ''].filter(Boolean).join(' + ')}`);
+    tellUser(u, `${firstName(u.name)}, вітаємо! Ви посіли ${place} місце\n${T.title}\n\nВаша нагорода:${hours ? `\n• ${hoursWord(hours)} PS5` : ''}${points ? `\n• ${points} балів` : ''}${hours ? `\n\nГрати можна самому або вдвох, усе одразу чи по годині в різні дні. Діє до ${uaDate(exp)}. Коли прийдете, назвіть адміністратору свій телефон.` : ''}`);
+  }
+  if (given.length) tellGroup(`🏆 Нагороди видано: ${T.title}\n${given.join('\n')}\nВидав: ${who}`);
+  return { ...(await tourSync(eid, null)), errors, given: given.length };
+}
+async function awardCancel(eid, place, who) {
+  const db = await pool.connect(); let a, u, took = 0;
+  try {
+    await db.query('BEGIN');
+    a = (await db.query('SELECT * FROM event_awards WHERE event_id = $1 AND place = $2', [eid, place])).rows[0];
+    if (!a) { await db.query('ROLLBACK'); return { code: 404, success: false, message: 'Цю нагороду вже скасовано.' }; }
+    u = (await db.query('SELECT * FROM users WHERE id = $1 FOR UPDATE', [a.user_id])).rows[0];
+    const used = (await db.query('SELECT COUNT(*)::int AS n FROM bonus_vouchers WHERE award_id = $1 AND used_at IS NOT NULL', [a.id])).rows[0].n;
+    if (used) { await db.query('ROLLBACK'); return { code: 409, success: false, message: `Скасувати не можна: гравець уже зіграв ${hoursWord(used)} з нагороди.` }; }
+    if (!(await db.query('DELETE FROM event_awards WHERE id = $1 RETURNING id', [a.id])).rows[0]) { await db.query('ROLLBACK'); return { code: 404, success: false, message: 'Цю нагороду вже скасовано.' }; }
+    await db.query('DELETE FROM bonus_vouchers WHERE award_id = $1', [a.id]);
+    took = Math.min(a.points, Math.max(0, await bonusBalance(db, a.user_id)));
+    await addBonusTx(db, a.user_id, -took, 'admin', null, `Нагороду скасовано: ${a.place} місце, ${a.title}`);
+    await db.query('COMMIT');
+  } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; } finally { db.release(); }
+  if (u) tellUser(u, `Нагороду «${a.place} місце, ${a.title}» скасовано адміністратором клубу.`);
+  tellGroup(`↩️ Нагороду скасовано: ${a.title}, ${a.place} місце — ${(u && u.name) || 'Гравець'}. Скасував: ${who}`);
+  return { ...(await tourSync(eid, null)), took };
+}
+async function awardRoute(res, b, who) {
+  const id = Number(b && b.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ success: false, message: 'Некоректний турнір.' });
+  const { code, ...j } = [1, 2, 3].includes(Number(b.cancel)) ? await awardCancel(id, Number(b.cancel), who) : await awardGive(id, b.state, b.places, who);
+  res.status(code || 200).json(j);
+}
+app.post('/api/admin/award', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    const account = await requireSiteAdmin(req, res);
+    if (!account) return;
+    await awardRoute(res, req.body, adminWho(account));
+  } catch (e) {
+    console.error('admin/award:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+app.post('/api/club/award', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    await awardRoute(res, req.body, String((req.body && req.body.by) || 'програма в клубі').replace(/[\u0000-\u001F\u007F]/g, ' ').slice(0, 60));
+  } catch (e) {
+    console.error('club/award:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
 app.post('/api/admin/tour', async (req, res) => {
   try {
     if (!authOrigin(req, res)) return;
@@ -3278,7 +3377,7 @@ app.post('/api/club/bonus', async (req, res) => {
     const paid = Math.max(0, Math.floor(Number(b.paid) || 0));
     const game = Math.max(0, Math.floor(Number(b.game) || 0));
     // Оплата балами вимкнена (старі версії програми ще можуть надіслати spend — ігноруємо)
-    const voucherId = Number.isInteger(Number(b.voucher)) && Number(b.voucher) > 0 ? Number(b.voucher) : 0;
+    const vIds = [...new Set((Array.isArray(b.vouchers) && b.vouchers.length ? b.vouchers : [b.voucher]).map(Number).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 10);
     const note = String(b.note ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 120);
     const siteId = Number.isInteger(Number(b.siteId)) && Number(b.siteId) > 0 ? Number(b.siteId) : 0;
     if (ref.length < 4) return res.status(400).json({ success: false, message: 'Немає номера сеансу.' });
@@ -3297,14 +3396,18 @@ app.post('/api/club/bonus', async (req, res) => {
       } else {
         const bal = await bonusBalance(db, u.id);
         void bal;
-        if (voucherId) {
+        if (vIds.length) {
           const v = await db.query(`UPDATE bonus_vouchers SET used_at = NOW(), used_ref = $3, used_note = $4
-              WHERE id = $1 AND user_id = $2 AND used_at IS NULL AND NOT refunded AND expires_at > NOW() RETURNING *`, [voucherId, u.id, ref, note || null]);
-          if (v.rows[0]) {
-            voucherUsed = voucherOut(v.rows[0]);
-            // нульовий запис в історії, щоб клієнт бачив, коли використав годину (і щоб повтор запиту не списав удруге)
-            await addBonusTx(db, u.id, 0, 'voucher', null, `Використано: ${voucherUsed.label}${note ? ' · ' + note : ''} ${tag}`);
+              WHERE id = ANY($1::int[]) AND user_id = $2 AND used_at IS NULL AND NOT refunded AND expires_at > NOW() RETURNING *`, [vIds, u.id, ref, note || null]);
+          // годину вже списали деінде: нічого не записуємо, програма попросить оновити дані клієнта
+          if (v.rows.length !== vIds.length || (vIds.length > 1 && v.rows.some((x) => x.kind !== 'prize'))) {
+            await db.query('ROLLBACK');
+            return res.json({ success: true, found: true, name: u.name || '', spent: 0, got: 0, balance: await bonusBalance(pool, u.id), repeated: false, voucherUsed: null });
           }
+          voucherUsed = voucherOut(v.rows[0]);
+          if (v.rows[0].kind === 'prize') voucherUsed = { ...voucherUsed, hours: v.rows.length, minutes: 60 * v.rows.length, label: `${hoursWord(v.rows.length)} PS5 · нагорода` };
+          // нульовий запис в історії, щоб клієнт бачив, коли використав годину (і щоб повтор запиту не списав удруге)
+          await addBonusTx(db, u.id, 0, 'voucher', null, `Використано: ${voucherUsed.label}${note ? ' · ' + note : ''} ${tag}`);
         }
         // Гра з бронювання на сайті: клієнт прийшов і заплатив — нараховуємо одразу тут (за фактично сплачене),
         // а бронювання позначаємо підтвердженим і вже нарахованим, щоб сайт не нарахував удруге.
@@ -3580,14 +3683,28 @@ const hoursWord = (h) => (h === 1 ? '1 година' : h >= 2 && h <= 4 ? h + ' 
 const rewardLabel = (r, h) => String(r.label || '').replace(/^1 година/, hoursWord(h));
 const rewardOf = (kind) => REWARDS.find((r) => r.kind === kind) || null;
 const voucherOut = (v) => {
+  if (v.kind === 'prize') return { id: v.id, kind: 'prize', label: `1 година PS5 · нагорода${v.place ? ` за ${v.place} місце` : ''}`, short: 'PS5', device: 'PS5', joy: 2, hours: 1, minutes: 60,
+    points: 0, code: v.code, createdAt: v.created_at, expiresAt: v.expires_at, usedAt: v.used_at || null, refunded: !!v.refunded, prize: v.place ? { id: v.award_id, place: Number(v.place), title: v.title, total: v.total } : null };
   const r = rewardOf(v.kind) || {};
   const h = Math.max(1, Number(v.hours) || 1);
   return { id: v.id, kind: v.kind, label: r.label ? rewardLabel(r, h) : v.kind, short: r.short || '', device: r.device || '', joy: r.joy || 1, hours: h, minutes: (r.minutes || 60) * h,
     points: v.points, code: v.code, createdAt: v.created_at, expiresAt: v.expires_at, usedAt: v.used_at || null, refunded: !!v.refunded };
 };
 async function activeVouchers(q, userId) {
-  const r = await q.query('SELECT * FROM bonus_vouchers WHERE user_id = $1 AND used_at IS NULL AND NOT refunded AND expires_at > NOW() ORDER BY id', [userId]);
+  const r = await q.query('SELECT v.*, a.place, a.title, a.hours AS total FROM bonus_vouchers v LEFT JOIN event_awards a ON a.id = v.award_id WHERE v.user_id = $1 AND v.used_at IS NULL AND NOT v.refunded AND v.expires_at > NOW() ORDER BY v.id', [userId]);
   return r.rows.map(voucherOut);
+}
+async function userAwards(userId) {
+  const r = await pool.query(`SELECT a.*, (SELECT COUNT(*)::int FROM bonus_vouchers v WHERE v.award_id = a.id AND v.used_at IS NOT NULL) AS used FROM event_awards a WHERE a.user_id = $1 ORDER BY a.id DESC LIMIT 10`, [userId]);
+  return r.rows.map((a) => { const dead = new Date(a.expires_at) <= new Date(); return { id: a.id, place: Number(a.place), title: a.title, hours: a.hours, points: a.points, used: a.used, left: dead ? 0 : Math.max(0, a.hours - a.used), expired: dead, at: a.created_at, expiresAt: a.expires_at }; });
+}
+async function freeVoucherCode(db) {
+  for (let k = 0; k < 20; k++) {
+    const c = Array.from(crypto.randomBytes(4), (x) => REF_ALPHABET[x % REF_ALPHABET.length]).join('');
+    const busy = await db.query('SELECT 1 FROM bonus_vouchers WHERE code = $1 AND used_at IS NULL AND NOT refunded AND expires_at > NOW()', [c]);
+    if (!busy.rows.length) return c;
+  }
+  throw new Error('no free code');
 }
 
 function isBirthdayCart(cart) {
@@ -3726,6 +3843,7 @@ async function creditVisits() {
 async function refundExpiredVouchers() {
   const r = await pool.query(`UPDATE bonus_vouchers SET refunded = TRUE WHERE used_at IS NULL AND NOT refunded AND expires_at <= NOW() RETURNING *`);
   for (const v of r.rows) {
+    if (v.kind === 'prize') continue; // призова година згоріла: балів за неї не списували, тож і повертати нічого
     const rr = rewardOf(v.kind);
     const lbl = rr ? rewardLabel(rr, Math.max(1, Number(v.hours) || 1)) : v.kind;
     await addBonusTx(pool, v.user_id, v.points, 'refund', null, `Повернення: «${lbl}» не використали за ${VOUCHER_DAYS} днів`);
@@ -3866,7 +3984,8 @@ app.get('/api/bonus', async (req, res) => {
       balance: bal,
       rules: { percent: BONUS.percent, maxShare: 0, referral: BONUS.referral, welcome: BONUS.welcome, expireDays: BONUS.expireDays, voucherDays: VOUCHER_DAYS, maxHours: VOUCHER_MAX_HOURS },
       rewards: REWARDS.map(({ kind, label, short, points }) => ({ kind, label, short, points })),
-      vouchers: await activeVouchers(pool, u.id),
+      vouchers: (await activeVouchers(pool, u.id)).filter((v) => v.kind !== 'prize'),
+      awards: await userAwards(u.id),
       expiresAt: bal > 0 && lastAct ? new Date(new Date(lastAct).getTime() + BONUS.expireDays * 86400000) : null,
       history: tx.rows.map(txOut),
       refCode: code,
@@ -3898,15 +4017,9 @@ app.post('/api/bonus/redeem', async (req, res) => {
       await db.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [account.user.id]);
       const bal = await bonusBalance(db, account.user.id);
       if (bal < cost) { await db.query('ROLLBACK'); return res.status(409).json({ success: false, message: `Не вистачає ${cost - bal} балів.`, balance: bal }); }
-      const active = await db.query('SELECT COUNT(*)::int AS n FROM bonus_vouchers WHERE user_id = $1 AND used_at IS NULL AND NOT refunded AND expires_at > NOW()', [account.user.id]);
+      const active = await db.query('SELECT COUNT(*)::int AS n FROM bonus_vouchers WHERE user_id = $1 AND kind <> \'prize\' AND used_at IS NULL AND NOT refunded AND expires_at > NOW()', [account.user.id]);
       if (active.rows[0].n >= 10) { await db.query('ROLLBACK'); return res.status(409).json({ success: false, message: 'У вас уже 10 невикористаних годин — спершу зіграйте їх.' }); }
-      let code = '';
-      for (let k = 0; k < 20 && !code; k++) {
-        const c = Array.from(crypto.randomBytes(4), (x) => REF_ALPHABET[x % REF_ALPHABET.length]).join('');
-        const busy = await db.query('SELECT 1 FROM bonus_vouchers WHERE code = $1 AND used_at IS NULL AND NOT refunded AND expires_at > NOW()', [c]);
-        if (!busy.rows.length) code = c;
-      }
-      if (!code) throw new Error('no free code');
+      const code = await freeVoucherCode(db);
       const ins = await db.query(`INSERT INTO bonus_vouchers (user_id, kind, points, code, expires_at, hours) VALUES ($1, $2, $3, $4, NOW() + ($5 || ' days')::interval, $6) RETURNING *`,
         [account.user.id, r.kind, cost, code, String(VOUCHER_DAYS), hours]);
       v = voucherOut(ins.rows[0]);

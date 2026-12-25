@@ -129,6 +129,9 @@ h1{font-family:var(--font);font-weight:800;text-transform:none;letter-spacing:0;
 .trg{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 10px;-webkit-overflow-scrolling:touch}.trc{display:flex;flex-direction:column;flex:0 0 148px}.trc>i{font:600 11px var(--font);color:var(--mut);text-align:center;font-style:normal}.trc>div{flex:1;display:flex;flex-direction:column;justify-content:space-around}
 .trm{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:rgba(255,255,255,.05);margin:5px 0}.trm.on{border-color:#ffc857}.trm.f{border-color:var(--c)}.trm.hid{visibility:hidden}.trm b,.trm span{display:block;padding:8px 10px;font:600 13px var(--font);min-height:35px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trm>:last-child{border-top:1px solid var(--line)}.trm span{color:var(--mut);font-weight:400;font-size:11.5px}.trm .w{background:rgba(46,240,143,.15);color:#7ff0b5}.trm .l{opacity:.45;text-decoration:line-through}.trm .me{color:var(--c)}
 .trn{border:1px solid #ffc857;border-radius:18px;padding:12px;margin-top:10px;background:rgba(255,200,87,.07)}.trn.me{border-color:var(--c);background:rgba(122,232,255,.1)}.trn .vs{display:flex;gap:8px;align-items:center;margin-top:8px}.trn .vs>*{min-width:0}.trn .vs button,.trn .vs b{flex:1;text-align:center;font:700 17px var(--font);overflow-wrap:anywhere}.trn .vs button{padding:15px 6px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.1);color:inherit;cursor:pointer}.trn .vs button:active{background:rgba(46,240,143,.3)}.trn .vs small{color:var(--mut)}
+.cup{width:20px;height:20px;fill:none;stroke:#ffc857;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px;margin-right:3px}.card.win{border-color:rgba(255,200,87,.55);background:linear-gradient(150deg,rgba(255,200,87,.18),rgba(255,80,160,.09))}.win .lbl{color:#ffc857}.win.off{opacity:.6}.get{display:flex;gap:10px;margin-top:12px}.get>div{flex:1;border-radius:16px;background:rgba(0,0,0,.28);border:1px solid rgba(255,200,87,.3);padding:11px 13px;font-size:13px;color:#cfd8df}.get b{display:block;font-size:21px;color:#fff;line-height:1.2}
+.hr{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}.hr i{flex:1 0 56px;text-align:center;font:700 13px var(--font);padding:9px 0;border-radius:12px;background:linear-gradient(135deg,#ffc857,#ff7ab8);color:#17121c}.hr i.u{background:rgba(255,255,255,.07);color:#8d99a4}
+.awh{font-size:20px;font-weight:800;margin-bottom:4px}.awr{border:1px solid var(--line);border-radius:18px;background:rgba(255,255,255,.05);padding:11px 13px;margin-top:9px}.awn{display:flex;align-items:center;gap:10px}.awn>div{flex:1;min-width:0;overflow-wrap:anywhere}.awn i{flex:none;width:28px;height:28px;line-height:28px;text-align:center;border-radius:10px;font:800 15px/28px var(--font);color:#10131d;background:#ffc857}.awn i.p2{background:#cfd8df}.awn i.p3{background:#ff9d5c}.awf{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px;font-size:12px;color:var(--mut)}.awf .inp{margin-top:4px}
 .trp{display:flex;gap:8px;text-align:center;margin-top:10px}.trp>div{flex:1;border:1px solid var(--line);border-radius:16px;padding:10px 4px;min-width:0}.trp b{display:block;font-size:16px;overflow-wrap:anywhere;margin-top:3px}.trk{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.trk input{width:22px;height:22px;flex:none}.trk b{flex:1;min-width:0;overflow-wrap:anywhere}.trk.off{opacity:.45}
 </style>
 </head>
@@ -263,7 +266,7 @@ function renderHome() {
     h += `<div class="card"><p class="muted" style="font-size:14px;margin:0">Поки немає бронювань. Забронюйте гру — і ми нагадаємо за годину до початку.</p></div>`;
   }
   $('homeAuth').innerHTML = h;
-  $('homeBonus').innerHTML = BON ? `<div class="card pk" onclick="go('bonus')" style="cursor:pointer"><div class="row"><span class="lbl">Бали</span><span class="big" style="margin:0">${BON.balance}</span></div>
+  $('homeBonus').innerHTML = BON ? awardHome() + `<div class="card pk" onclick="go('bonus')" style="cursor:pointer"><div class="row"><span class="lbl">Бали</span><span class="big" style="margin:0">${BON.balance}</span></div>
       <div class="muted">${(() => { const RW = (BON.rewards || []).slice().sort((x, y) => x.points - y.points), n = RW.find((r) => r.points > BON.balance), c = RW.filter((r) => r.points <= BON.balance).pop(); return (BON.vouchers || []).length ? '🎟 Є обміняна година — назвіть телефон адміну' : c ? 'Вистачає на «' + esc(c.label) + '» — обміняйте у «Бали»' : n ? 'До «' + esc(n.label) + '» ще ' + (n.points - BON.balance) : '+' + BON.rules.percent + '% з кожної гри'; })()}</div><span class="b2 pk">Запроси друга: +${BON.rules.referral}</span></div>` : '';
 }
 function renderBook() {
@@ -295,6 +298,7 @@ function renderBonus() {
   $('bonusBox').innerHTML = `<div class="card pk"><div class="lbl">На рахунку</div><div class="row"><div class="big" style="font-size:40px">${bal}</div><span class="muted">${can.length ? 'вистачає на ' + esc(can[can.length - 1].label.replace(/^1 година /, '1 год ')) : 'балів'}</span></div>
      ${RW.length ? `<div class="rbar"><i style="width:${pct}%"></i></div><div class="muted" style="margin-top:6px">${nextR ? `До «${esc(nextR.label)}»: ще ${nextR.points - bal} балів` : 'Вистачає на будь-яку годину'}</div>` : ''}
      <div class="muted" style="margin-top:6px">+${R.percent}% від кожної гри повертається балами.${BON.expiresAt ? ' Згорять, якщо не грати до ' + new Date(BON.expiresAt).toLocaleDateString('uk-UA') + '.' : ''}</div></div>
+   ${awardList()}
    ${RW.length ? `<h2 class="h2s">Обміняти на гру</h2><div class="rw">${RW.map((r) => `<div class="rc"><div class="ic">${esc(r.short)}</div><div class="t"><b>${esc(r.label)}</b><div class="pts">${r.points} балів</div></div>${r.points <= bal ? `<button onclick="redeemAsk('${esc(r.kind)}')">Обміняти</button>` : `<button disabled>Ще ${r.points - bal}</button>`}</div>`).join('')}</div>` : ''}
    ${(BON.vouchers || []).length ? `<h2 class="h2s">Мої години</h2>${BON.vouchers.map((v) => `<div class="vch"><div class="lbl">${esc(v.label)} · до ${new Date(v.expiresAt).toLocaleDateString('uk-UA')}</div><div class="code">${esc(v.code)}</div><div class="muted">Назвіть адміністратору свій телефон або покажіть код — годину спишуть при оплаті гри. Якщо не використаєте вчасно, бали повернуться.</div></div>`).join('')}` : ''}
    <div class="card"><div class="lbl">Запроси друга — отримай +${R.referral}</div><p class="muted" style="margin:8px 0">Друг реєструється за вашим посиланням і приходить грати — вам обом нараховуються бали.</p>
@@ -396,6 +400,18 @@ function renderEvents() {
       ${e.fee || e.prize ? `<div class="kv">${e.fee ? `<div><span>Внесок</span><b>${money(e.fee)}</b></div>` : ''}${e.prize ? `<div><span>Призи</span><b>${esc(e.prize)}</b></div>` : ''}</div>` : ''}${e.tour ? `<div id="trE${e.id}">${trCard(e)}</div>` : btn}</div>`;
   }).join('');
   trLoad();
+}
+/* ---- нагороди гравця за турніри ---- */
+const CUP = '<svg class="cup" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5H4c0 3 1 4.5 3 5M17 5h3c0 3-1 4.5-3 5M12 14v4M8.5 20h7"/></svg>', uaD = (t) => new Date(t).toLocaleDateString('uk-UA', { day: '2-digit', month: '2-digit', year: 'numeric' });
+function awardHome() {
+  return ((BON && BON.awards) || []).filter((a) => a.left > 0 || Date.now() - new Date(a.at) < 7 * 864e5).slice(0, 2).map((a) => `<div class="card win" onclick="go('bonus')"><div class="row"><span class="lbl">${CUP} Нагорода</span><span class="muted">${uaD(a.at)}</span></div>
+    <div class="big" style="font-size:25px;margin-top:8px">${a.place} місце</div><div class="muted" style="font-size:14px">${esc(a.title)}</div><div class="get">${a.hours ? `<div><b>${hoursW(a.hours)}</b>гри на PS5</div>` : ''}${a.points ? `<div><b>+${a.points}</b>балів на рахунок</div>` : ''}</div>
+    ${a.hours ? `<div class="muted" style="margin-top:11px">${a.left ? `${a.used ? `Лишилось ${hoursW(a.left)}. ` : ''}Діє до ${uaD(a.expiresAt)}. Назвіть адміну свій телефон, коли прийдете грати.` : a.expired ? 'Термін нагороди минув.' : 'Усі години зіграно.'}</div>` : ''}</div>`).join('');
+}
+function awardList() {
+  const L = (BON && BON.awards) || []; if (!L.length) return '';
+  return `<h2 class="h2s">Мої нагороди</h2>${L.map((a) => `<div class="card win${a.hours && !a.left ? ' off' : ''}"><div class="row"><b style="font-size:18px">${CUP} ${a.place} місце</b>${a.hours ? `<span class="tag${a.left ? '' : ' w'}">${a.left ? 'лишилось ' + a.left + ' год' : a.expired ? 'минув термін' : 'зіграно'}</span>` : ''}</div>
+    <div class="muted">${esc(a.title)} · ${uaD(a.at)}</div><div style="margin-top:8px;font-weight:700">${prizeTxt(a)}</div>${a.hours ? `<div class="hr">${Array.from({ length: a.hours }, (_, i) => `<i class="${i < a.used || !a.left ? 'u' : ''}">${i < a.used ? 'зіграно' : '1 год'}</i>`).join('')}</div>${a.left ? `<div class="muted" style="margin-top:9px">Грати можна самому або вдвох, усе одразу чи по годині в різні дні. Діє до ${uaD(a.expiresAt)}. Назвіть адміну свій телефон.</div>` : ''}` : ''}</div>`).join('')}`;
 }
 /* ---- турнірна сітка: загальне малювання (для гравців і для адміна) ---- */
 const TRS = {}; // подія -> {state, me}
@@ -663,7 +679,7 @@ async function tvPost() {
   try { j = await api('/api/admin/tour', { method: 'POST', body: { id: V.id, state: V.st } }); } catch (e) { if (e.auth) V.msg = 'Увійдіть знову'; }
   const again = tvBusy === 2; tvBusy = 0; if (TV !== V) return;
   if (!j || !j.success) V.msg = (j && j.message) || V.msg || 'Немає зв\'язку — відмітки збережено на телефоні й підуть на сайт, коли він з\'явиться';
-  else { V.msg = ''; V.title = j.title; V.tails = j.tails || {}; V.late = j.late || []; const st = V.st ? TOUR.merge(j.state, V.st) : j.state;
+  else { V.msg = ''; V.title = j.title; V.tails = j.tails || {}; V.late = j.late || []; V.prizes = j.prizes || []; V.awards = j.awards || []; const st = V.st ? TOUR.merge(j.state, V.st) : j.state;
     if (!st.slots) st.players = st.players.filter((p) => !/^u\d+$/.test(p.id) || j.state.players.some((x) => x.id === p.id)); if (st.at === j.state.at) st.on = j.state.on; V.st = st; tvKeep(); }
   tvDraw(); if (again) tvPost();
 }
@@ -672,7 +688,28 @@ function tvDo(f) { if (!TV || !TV.st) return; const r = f(TV.st); tvKeep(); tvDr
 function tvWin(mid, pid, ask) { const m = TOUR.calc(TV.st).X[mid]; if (!m) return; if (ask && m.set && !confirm(m.win === pid ? 'Прибрати результат цього матчу?' : 'Змінити переможця? Наступні матчі перерахуються.')) return; tvDo((T) => TOUR.op.win(T, mid, pid)); }
 function tvAdd() { const v = $('tvN').value.trim(); if (!v) return; $('tvN').value = ''; tvDo((T) => TOUR.op.add(T, v)); }
 function tvRedo() { if (confirm('Розкинути пари заново? Усі результати зникнуть.')) tvDo((T) => TOUR.op.redo(T)); }
-function tvEnd() { if (!confirm('Завершити турнір? Результати лишаться видимими гравцям.')) return; tvDo((T) => { T.end = Date.now(); }); toast('Турнір завершено'); }
+function tvEnd() { if (!confirm('Завершити турнір? Результати лишаться видимими гравцям.')) return; tvDo((T) => { T.end = Date.now(); }); toast('Турнір завершено'); awOpen(); }
+/* ---- нагороди переможцям ---- */
+let AW = null; // {rows:[{place,pid,name,hours,points,phone}], err, busy}
+const hoursW = (h) => h + (h % 10 === 1 && h % 100 !== 11 ? ' година' : h % 10 > 1 && h % 10 < 5 && (h % 100 < 12 || h % 100 > 14) ? ' години' : ' годин');
+const prizeTxt = (a) => [a.hours ? hoursW(a.hours) + ' PS5' : '', a.points ? a.points + ' балів' : ''].filter(Boolean).join(' + ');
+function awOpen() { if (!TV || !TV.st) return; if (!TV.awards) return toast('Немає зв\'язку із сайтом — спробуйте за хвилину'); const C = TOUR.calc(TV.st); if (!C.done) return;
+  AW = { id: TV.id, err: {}, busy: false, rows: [C.first, C.second, C.third].map((pid, i) => pid && { place: i + 1, pid, name: (TV.st.players.find((p) => p.id === pid) || { name: '?' }).name, phone: '', ...(TV.prizes[i] || { hours: 0, points: 0 }) }).filter(Boolean) }; awDraw(); }
+function awDraw() {
+  const A = AW; if (!A || !TV) return; const G = TV.awards || [], left = A.rows.filter((x) => !G.some((g) => g.place === x.place));
+  openSheet(`<div class="awh">${CUP} Нагороди</div><div class="muted">${esc(TV.title)}${left.length ? '. Можна змінити перед видачею.' : ''}</div>
+    ${A.rows.map((x) => { const g = G.find((y) => y.place === x.place), u = /^u\d+$/.test(x.pid); return `<div class="awr"><div class="awn"><i class="p${x.place}">${x.place}</i><div><b>${esc(g ? g.name : x.name)}</b><div class="muted">${g ? 'Видано: ' + prizeTxt(g) : u ? '…' + esc(TV.tails[x.pid] || '') + ' · акаунт є' : 'вписаний вручну'}</div></div>${g ? `<button class="b2 r" style="margin:0" ${A.busy ? 'disabled' : ''} onclick="awCancel(${x.place})">Скасувати</button>` : ''}</div>
+      ${g ? '' : `${u ? '' : `<input class="inp" type="tel" placeholder="Телефон гравця, щоб знайти акаунт" value="${esc(x.phone)}" oninput="awSet(${x.place},'phone',this.value)">`}<div class="awf"><label>Години PS5<input class="inp" type="number" inputmode="numeric" min="0" max="10" value="${x.hours}" oninput="awSet(${x.place},'hours',this.value)"></label><label>Бали<input class="inp" type="number" inputmode="numeric" min="0" max="5000" value="${x.points}" oninput="awSet(${x.place},'points',this.value)"></label></div>${A.err[x.place] ? `<div style="color:#ff6b9d;font-size:13px;margin-top:6px">${esc(A.err[x.place])}</div>` : ''}`}</div>`; }).join('')}
+    ${left.length ? `<button class="btn" style="width:100%;margin:14px 0 0" ${A.busy ? 'disabled' : ''} onclick="awGo()">${A.busy ? 'Видаю…' : 'Видати нагороди'}</button>` : ''}<button class="btn c" style="width:100%;margin:8px 0 0" onclick="closeSheet()">${left.length ? 'Пізніше' : 'Закрити'}</button>`);
+}
+function awSet(p, k, v) { const x = AW && AW.rows.find((y) => y.place === p); if (x) x[k] = k === 'phone' ? v : v.trim() === '' ? 0 : Number(v); }
+async function awSend(body, text) {
+  const A = AW, V = TV; if (!A || A.busy) return; A.busy = true; awDraw(); let j = null; try { j = await api('/api/admin/award', { method: 'POST', body: { id: A.id, ...body } }); } catch (e) {}
+  A.busy = false; if (j && j.success) { V.awards = j.awards || []; A.err = j.errors || {}; toast(body.cancel ? text : j.given ? text : 'Перевірте позначене червоним'); } else toast((j && j.message) || 'Немає зв\'язку. Спробуйте ще раз — двічі нагорода не видасться.');
+  if (TV === V) tvDraw(); if (AW === A && TV === V && $('sheet').classList.contains('on')) awDraw();
+}
+function awGo() { const G = TV.awards || []; awSend({ state: TV.st, places: AW.rows.filter((x) => !G.some((g) => g.place === x.place)).map(({ place, pid, hours, points, phone }) => ({ place, pid, hours, points, phone })) }, 'Нагороди видано — гравцям прийшло повідомлення'); }
+function awCancel(p) { const g = TV.awards.find((x) => x.place === p); if (g && confirm(`Скасувати нагороду за ${p} місце (${g.name})? Години й бали заберуться з акаунта.`)) awSend({ cancel: p }, 'Нагороду скасовано'); }
 async function tvShare() { const T = TV.st, C = TOUR.calc(T), n = (id) => (T.players.find((p) => p.id === id) || { name: '—' }).name, text = `${TV.title} — підсумки!\n\n1 місце: ${n(C.first)}\n2 місце: ${n(C.second)}\n3 місце: ${n(C.third)}\n\nДякуємо всім, хто грав!`;
   try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Скопійовано'); } } catch (e) {} }
 function tvDraw() {
@@ -692,7 +729,7 @@ function tvDraw() {
     const v = trHtml(T, { adm: true });
     h = `${back}<span class="tag">${v.played} із ${v.total}</span></div>${msg}${TV.late.length ? `<div class="card" style="border-color:#ffc857">Після жеребу записались: <b>${TV.late.map(esc).join(', ')}</b>. Щоб узяти їх — «Пари заново».</div>` : ''}
       <div class="card"><div class="t2" style="font-size:19px;font-weight:800">${esc(TV.title)}</div>${v.done ? '' : '<div class="muted" style="margin-top:4px">Натисніть на переможця</div>'}${v.top}
-      ${v.done ? `<button class="btn c" style="width:100%;margin:12px 0 0" onclick="tvShare()">Поділитись підсумком</button>${T.end ? '<div class="muted" style="text-align:center;margin-top:10px">Турнір завершено</div>' : '<button class="btn" style="width:100%;margin:10px 0 0" onclick="tvEnd()">Завершити турнір</button>'}` : ''}</div>
+      ${v.done ? `<button class="btn c" style="width:100%;margin:12px 0 0" onclick="tvShare()">Поділитись підсумком</button>${T.end ? '' : '<button class="btn c" style="width:100%;margin:10px 0 0" onclick="tvEnd()">Завершити турнір</button>'}<button class="btn" style="width:100%;margin:10px 0 0" onclick="awOpen()">${(TV.awards || []).length >= [v.C.first, v.C.second, v.C.third].filter(Boolean).length ? 'Нагороди видано' : 'Видати нагороди'}</button>${T.end ? '<div class="muted" style="text-align:center;margin-top:10px">Турнір завершено</div>' : ''}` : ''}</div>
       <div class="card">${v.grid}<div class="muted">Помилились? Натисніть у сітці на іншого гравця.</div></div>${T.end ? '' : '<div style="padding:0 16px"><button class="b2 r" onclick="tvRedo()">Пари заново</button></div>'}`;
   }
   const f = document.activeElement && document.activeElement.id === 'tvN', val = $('tvN') ? $('tvN').value : ''; if (el.dataset.h === h && el.firstChild) return; trPut(el, h); if ($('tvN')) { $('tvN').value = val; if (f) $('tvN').focus(); }
@@ -705,7 +742,7 @@ function renderAdmEv() {
     <div class="row"><span class="lbl">${esc(e.kindName)}${e.active ? '' : ' · приховано'}</span><span class="tag">${e.count}${e.slots ? '/' + e.slots : ''} записались</span></div>
     <div class="t2">${esc(e.title)}</div><div class="when">${esc(e.date.split('-').reverse().join('.'))} · ${esc(e.time)}${e.end ? '–' + esc(e.end) : ''}</div>
     ${e.regs.length ? `<div style="margin-top:8px">${e.regs.map((g, i) => `<div class="tx"><span>${i + 1}. ${esc(g.name || '—')}</span><a href="tel:${esc(g.phone)}" style="color:var(--c)">${esc(g.phone)}</a></div>`).join('')}</div>` : '<div class="muted" style="margin-top:6px">Ще ніхто не записався</div>'}
-    ${e.kind === 'tournament' && e.date >= new Date(Date.now() - 2 * 864e5).toLocaleDateString('sv-SE') ? `<button class="btn" style="width:100%;margin:12px 0 4px" onclick="tvOpen(${e.id})">Провести турнір</button>` : ''}<div><button class="b2" onclick="evEdit(${e.id})">Змінити</button><button class="b2 r" onclick="evDel(${e.id})">Видалити</button></div></div>`).join('') : '<div class="card"><div class="empty">Подій ще немає. Створіть першу — вона одразу зʼявиться в застосунку і на сайті.</div></div>');
+    ${e.kind === 'tournament' && e.date >= new Date(Date.now() - 14 * 864e5).toLocaleDateString('sv-SE') ? `<button class="btn" style="width:100%;margin:12px 0 4px" onclick="tvOpen(${e.id})">${e.date < today ? 'Підсумки й нагороди' : 'Провести турнір'}</button>` : ''}<div><button class="b2" onclick="evEdit(${e.id})">Змінити</button><button class="b2 r" onclick="evDel(${e.id})">Видалити</button></div></div>`).join('') : '<div class="card"><div class="empty">Подій ще немає. Створіть першу — вона одразу зʼявиться в застосунку і на сайті.</div></div>');
 }
 function evEdit(id) {
   const e = (ADM.ev || []).find((x) => x.id === id) || { kind: 'tournament', title: '', date: '', time: '15:00', end: '', fee: 0, prize: '', slots: 16, info: '', active: true };

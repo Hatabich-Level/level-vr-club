@@ -56,6 +56,7 @@
             .acc-ev .ev-when{color:#00F0FF;font-weight:700}
             .acc-ev .ev-txt{color:#A9B4BC;font-size:14px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
             .acc-ev .ev-row{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center;margin-top:6px}
+            .acc-ev.win{border-color:#FFC857}.acc-ev.win .acc-label,.acc-ev.win .ev-when{color:#FFC857}
             .acc-ev .ev-ok{color:#00FF88;font-weight:700}
             .acc-ev .acc-save{width:auto;flex:0 0 auto;padding:0 24px;margin:0}
             .acc-ev .bn-tg{display:inline-flex;align-items:center;justify-content:center}
@@ -369,6 +370,7 @@
 
             <div class="acc-cols">
                 <div class="acc-main">
+                    <div class="acc-list" id="acc-awards" hidden></div>
                     <div class="acc-list" id="acc-events" hidden></div>
                     <div class="acc-tabs" role="tablist" aria-label="Бронювання">
                         <button type="button" class="acc-tab" role="tab" id="acc-tab-up" aria-controls="acc-upcoming" aria-selected="true">Бронювання</button>
@@ -951,6 +953,17 @@
                     $('bn-rules-more').textContent = `За першу гру — ще ${rl.welcome} вітальних балів. На день народження бонуси не діють. ` +
                         `Бали нараховуються наступного дня після гри і згорають, якщо ${Math.round(rl.expireDays / 30)} міс. не було візитів` +
                         (d.expiresAt ? ` (твої — ${longDate(d.expiresAt)}).` : '.');
+                    const aw = $('acc-awards'), hw = (h) => h + (h === 1 ? ' година' : h < 5 ? ' години' : ' годин');
+                    aw.textContent = '';
+                    (d.awards || []).filter((a) => a.left > 0 || Date.now() - new Date(a.at) < 7 * 864e5).forEach((a) => {
+                        const c = el('div', 'acc-ev win');
+                        c.appendChild(el('span', 'acc-label', 'Нагорода'));
+                        c.appendChild(el('h2', '', `${a.place} місце · ${a.title}`));
+                        c.appendChild(el('span', 'ev-when', [a.hours ? hw(a.hours) + ' PS5' : '', a.points ? a.points + ' балів' : ''].filter(Boolean).join(' + ')));
+                        if (a.hours) c.appendChild(el('span', 'ev-txt', a.left ? `${a.used ? 'Лишилось ' + hw(a.left) + '. ' : ''}Грати можна самому або вдвох, усе одразу чи по годині в різні дні. Діє до ${longDate(a.expiresAt)}. Назвіть адміністратору свій телефон, коли прийдете.` : a.expired ? 'Термін нагороди минув.' : 'Усі години зіграно.'));
+                        aw.appendChild(c);
+                    });
+                    aw.hidden = !aw.children.length;
                     renderTxList($('bn-history'), d.history, 'Поки що руху балів немає. Перші бали прийдуть після гри.');
 
                     $('bn-ref-text').textContent = '';

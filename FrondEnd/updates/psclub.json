@@ -1,8 +1,8 @@
 {
- "version": "1.21.37",
- "file": "/updates/PSClub-Update-1.21.37.exe",
- "sha256": "e672c96730cc6ef65cf36dfa5632f20c5b5d084783a2c8a7278e940aa68e9d53",
- "size": 558221,
- "sig": "YXG6U+OKSQPeWVPOYo6UgUCrdtTUx8OtZQmuHJuDDZ+WrlWFMlP0lyUzooUma4lMWMEiKotwx1SXYzncFftYBA==",
- "notes": "Нове: кнопка «Турнір» у розділі «Зал»\n• учасники самі підтягуються із запису на сайті\n• програма навмання розкидає пари\n• натискаєте на переможця — сітка заповнюється сама\n• той самий турнір можна вести з телефона, гравці бачать сітку в застосунку"
+ "version": "1.21.38",
+ "file": "/updates/PSClub-Update-1.21.38.exe",
+ "sha256": "6491f32fc781f52e156aa600548aabe466b1725c46ebcff34b1853c06c2c1702",
+ "size": 560809,
+ "sig": "A4dffp4QY+hfLKngfzFKTpp4omaqAcmyc3//HRpW2rZa2wI8uEMe9JLsV/CFrs9FQk3YQN1Hew+mST6X6ZVCBw==",
+ "notes": "Нагороди за турнір: кнопка «Видати нагороди» після фіналу, призові години списуються при завершенні сеансу (по одній або кілька, на одного чи двох). При старті видно, якщо в клієнта є нагорода або обміняна година."
 }
