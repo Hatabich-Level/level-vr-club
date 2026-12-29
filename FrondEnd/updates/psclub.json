@@ -1,8 +1,8 @@
 {
- "version": "1.21.40",
- "file": "/updates/PSClub-Update-1.21.40.exe",
- "sha256": "39dffc2f6dc582595e486235bf6d51ac46417a6e6ba816f1895bc40a1226f35b",
- "size": 452503,
- "sig": "YnOayN+VsPQSM/NL7U6n6A/dy9BfVhcHUrSKWFTIzv1QiIyaBNhuP8vaVz6DKMYydV8vNWdhPJO2NKSRbsk4Bg==",
- "notes": "На безкоштовному тарифі «Адмін» більше не можна запустити сеанс «на суму»: раніше такі гроші записувались у готівку без запитання."
+ "version": "1.21.41",
+ "file": "/updates/PSClub-Update-1.21.41.exe",
+ "sha256": "fd09d2ae19296e54ef442fa6ef2300876d34b243b0fab57d9d964dcf60952062",
+ "size": 453245,
+ "sig": "brS/1pNY4pkPBBnq3792sQd2UXfPqvjxzKNly7Sp/7JTLTPERSH3CB7dJ9dq/KawaF/ZTL8hRZqp5jurN979AQ==",
+ "notes": "Виправлення оплати: «Не той спосіб» тепер дає вибрати — усе готівкою, усе карткою або частинами, і бачить передоплату. На безкоштовному тарифі «Адмін» немає сеансу «на суму»."
 }
