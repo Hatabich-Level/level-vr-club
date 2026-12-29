@@ -1,8 +1,8 @@
 {
- "version": "1.21.38",
- "file": "/updates/PSClub-Update-1.21.38.exe",
- "sha256": "6491f32fc781f52e156aa600548aabe466b1725c46ebcff34b1853c06c2c1702",
- "size": 560809,
- "sig": "A4dffp4QY+hfLKngfzFKTpp4omaqAcmyc3//HRpW2rZa2wI8uEMe9JLsV/CFrs9FQk3YQN1Hew+mST6X6ZVCBw==",
- "notes": "Нагороди за турнір: кнопка «Видати нагороди» після фіналу, призові години списуються при завершенні сеансу (по одній або кілька, на одного чи двох). При старті видно, якщо в клієнта є нагорода або обміняна година."
+ "version": "1.21.40",
+ "file": "/updates/PSClub-Update-1.21.40.exe",
+ "sha256": "39dffc2f6dc582595e486235bf6d51ac46417a6e6ba816f1895bc40a1226f35b",
+ "size": 452503,
+ "sig": "YnOayN+VsPQSM/NL7U6n6A/dy9BfVhcHUrSKWFTIzv1QiIyaBNhuP8vaVz6DKMYydV8vNWdhPJO2NKSRbsk4Bg==",
+ "notes": "На безкоштовному тарифі «Адмін» більше не можна запустити сеанс «на суму»: раніше такі гроші записувались у готівку без запитання."
 }
