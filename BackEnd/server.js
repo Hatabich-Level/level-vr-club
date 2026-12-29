@@ -168,6 +168,9 @@ const pool = new Pool({
   // Турніри й події
   await client.query(`CREATE TABLE IF NOT EXISTS events (id SERIAL PRIMARY KEY, kind TEXT NOT NULL DEFAULT 'tournament', title TEXT NOT NULL, ev_date TEXT NOT NULL, ev_time TEXT NOT NULL, end_time TEXT,
     fee INTEGER NOT NULL DEFAULT 0, prize TEXT, slots INTEGER NOT NULL DEFAULT 0, info TEXT, active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMP DEFAULT NOW())`);
+  // Скільки приставок подія займає на свій час (бронь існує лише разом із подією)
+  await client.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS hold_ps5 INTEGER NOT NULL DEFAULT 0`);
+  await client.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS hold_vip INTEGER NOT NULL DEFAULT 0`);
   await client.query(`CREATE TABLE IF NOT EXISTS event_regs (event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name TEXT, phone TEXT, created_at TIMESTAMP DEFAULT NOW(), PRIMARY KEY (event_id, user_id))`);
   // Сітка турніру: один стан на всіх (програма в клубі, телефон адміна, застосунок гравців)
@@ -506,10 +509,12 @@ bot.onText(/^\/today(?:@\w+)?\s*$/i, async (msg) => {
   const today = kyivToday().date;
   const res = await pool.query('SELECT * FROM bookings WHERE booking_date=$1 ORDER BY booking_time', [today]);
 
-  if (!res.rows.length) return bot.sendMessage(msg.chat.id, 'Немає замовлень');
+  const holds = await eventHolds(pool, today);
+  if (!res.rows.length && !holds.length) return bot.sendMessage(msg.chat.id, 'Немає замовлень');
 
   let text = '📅 СЬОГОДНІ:\n\n';
   res.rows.forEach(b => text += `${b.booking_time} - ${b.name} (#${b.id})\n`);
+  holds.forEach(e => text += `${e.ev_time}–${e.end_time} - ${e.title} (зайнято: ${[e.hold_ps5 ? e.hold_ps5 + ' PS5' : '', e.hold_vip ? 'VIP' : ''].filter(Boolean).join(', ')})\n`);
   bot.sendMessage(msg.chat.id, text);
 });
 
@@ -907,8 +912,41 @@ function powerNote(date, start, end) {
 }
 const loadDayRows = async (db, date, excludeId = 0) => {
   const r = await db.query('SELECT booking_time, cart_details FROM bookings WHERE booking_date = $1 AND NOT COALESCE(is_test, FALSE) AND id <> $2', [date, excludeId || 0]);
-  return { rows: r.rows.concat(clubLiveRows(date), powerRows(date)) };
+  return { rows: r.rows.concat(await eventHolds(db, date), clubLiveRows(date), powerRows(date)) };
 };
+/* ---- приставки, зайняті турнірами й подіями ---- */
+// Окремих рядків у bookings немає: бронь рахується з самої події, тож переїжджає і зникає разом із нею,
+// а в статистику, бали й нагадування клієнтам не потрапляє.
+async function eventHolds(db, from, to = null, excludeEvent = 0) {
+  const r = await db.query(`SELECT e.*, (SELECT COUNT(*)::int FROM event_regs g WHERE g.event_id = e.id) AS cnt FROM events e
+      WHERE e.ev_date >= $1 AND e.ev_date < $2 AND (e.hold_ps5 > 0 OR e.hold_vip > 0) AND e.id <> $3 ORDER BY e.ev_date, e.ev_time, e.id`, [from, to || shiftDate(from, 1), excludeEvent || 0]);
+  return r.rows.map((e) => ({ ...e, booking_date: e.ev_date, booking_time: e.ev_time, cart_details: holdCart(e) })).filter((e) => e.cart_details.length);
+}
+function holdCart(e) {
+  const a = toMin(e.ev_time), z = toMin(e.end_time);
+  if (a === null || z === null || z <= a) return [];
+  const duration = Number(((z - a) / 60).toFixed(2));
+  return [...Array(Number(e.hold_ps5) || 0).fill({ device: CLUB_DEVICE.ps5, duration, persons: 2, price: 0 }), ...Array(Number(e.hold_vip) || 0).fill({ device: CLUB_DEVICE.vip, duration, price: 0 })];
+}
+// Вигляд броні для списків адміна; id від'ємний, щоб не сплутати з бронюванням клієнта
+const holdOut = (e) => ({ id: -e.id, event: e.id, name: e.title, phone: '', tail: '', date: e.ev_date, time: e.ev_time, end: e.end_time || '', total: 0, confirmed: true, comment: 'Зайнято клубом',
+  items: parseCart(e.cart_details), botLinked: false, username: '', source: '', bonusUsed: 0, deposit: 0, bonusState: '', hasAccount: false, isTest: false, count: Number(e.cnt) || 0, slots: Number(e.slots) || 0 });
+const HOLD_EDIT = 'Це турнір або подія клубу. Змінити час чи звільнити приставки можна в застосунку: Адмін → «Події».';
+// Чи вільні приставки на час події і хто їх уже зайняв
+async function holdCheck(db, { date, start, end, ps5, vip, eventId }) {
+  const b = await db.query('SELECT name, booking_time, cart_details FROM bookings WHERE booking_date = $1 AND NOT COALESCE(is_test, FALSE) ORDER BY booking_time, id', [date]);
+  const rows = [...b.rows, ...(await eventHolds(db, date, null, eventId)).map((e) => ({ name: e.title, booking_time: e.booking_time, cart_details: e.cart_details })),
+    ...clubLiveRows(date).map((x) => ({ ...x, name: 'Зараз грають у клубі' }))];
+  const all = dayIntervals(rows), free = windowFree(all, start, end), busy = [];
+  for (const x of rows) {
+    const L = dayIntervals([x]).filter((i) => i.start < end && i.end > start);
+    if (!L.some((i) => i.ps5 || i.vr2 || i.vrAny || i.vip)) continue;
+    const n = (k) => L.reduce((a, i) => a + i[k], 0), P = [[n('ps5'), 'PS5'], [n('vr2'), 'PS VR2'], [n('oculus') + n('vrAny'), 'VR'], [n('vip'), 'VIP']];
+    busy.push({ time: String(x.booking_time).slice(0, 5), name: x.name || 'Клієнт', what: P.filter((p) => p[0]).map((p) => `${p[0]} ${p[1]}`).join(', ') });
+  }
+  const want = [...Array(ps5).fill({ ps5: 1, vip: 0 }), ...Array(vip).fill({ ps5: 0, vip: 1 })].map((u) => ({ start, end, oculus: 0, vr2: 0, vrAny: 0, ...u }));
+  return { ok: fits(all, want), free: { ps5: free.ps5, vip: free.vip }, busy };
+}
 
 // Для сайту: скільки вільно на обраний час і чи пройде обраний набір (без створення бронювання)
 app.post('/api/availability', async (req, res) => {
@@ -1823,7 +1861,7 @@ async function applyMove(adminChatId, id, rawInput, source) {
     );
     let cart = b.cart_details;
     if (typeof cart === 'string') { try { cart = JSON.parse(cart); } catch { cart = []; } }
-    const verdict = evaluateRequest(dayIntervals(day.rows), newDate, newTime, Array.isArray(cart) ? cart : []);
+    const verdict = evaluateRequest(dayIntervals(day.rows.concat(await eventHolds(pool, newDate))), newDate, newTime, Array.isArray(cart) ? cart : []);
     if (!verdict.ok) {
       await bot.sendMessage(adminChatId, `⚠️ ${verdict.message}\n\nЩоб перенести все одно, надішліть ту саму дату/час із «!» в кінці, наприклад: ${fmtDate(newDate)} ${newTime} !`);
       return false;
@@ -2442,7 +2480,7 @@ app.get('/api/admin/events', async (req, res) => {
     const since = shiftDate(kyivToday().date, -30);
     const r = await pool.query(`SELECT e.*, (SELECT COUNT(*) FROM event_regs g WHERE g.event_id = e.id) AS cnt FROM events e WHERE e.ev_date >= $1 ORDER BY e.ev_date DESC, e.ev_time DESC LIMIT 60`, [since]);
     const regs = r.rows.length ? (await pool.query('SELECT event_id, name, phone, created_at FROM event_regs WHERE event_id = ANY($1::int[]) ORDER BY created_at', [r.rows.map((x) => x.id)])).rows : [];
-    res.json({ success: true, events: r.rows.map((x) => Object.assign(evOut(x), { regs: regs.filter((g) => g.event_id === x.id).map((g) => ({ name: g.name, phone: g.phone })) })) });
+    res.json({ success: true, events: r.rows.map((x) => Object.assign(evOut(x), { ps5: Number(x.hold_ps5) || 0, vip: Number(x.hold_vip) || 0, regs: regs.filter((g) => g.event_id === x.id).map((g) => ({ name: g.name, phone: g.phone })) })) });
   } catch (e) {
     console.error('admin/events:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
@@ -2456,13 +2494,52 @@ app.post('/api/admin/events/save', async (req, res) => {
     const title = clip(b.title, 120), date = clip(b.date, 10), time = clip(b.time, 5), end = clip(b.end, 5);
     if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time) || (end && !/^\d{2}:\d{2}$/.test(end))) return res.status(400).json({ success: false, message: 'Вкажіть назву, дату й час.' });
     const v = [EV_KINDS[b.kind] ? b.kind : 'tournament', title, date, time, end || null, Math.max(0, Math.round(+b.fee || 0)), clip(b.prize, 200), Math.max(0, Math.round(+b.slots || 0)), clip(b.info, 1000), b.active !== false];
-    const id = Number(b.id);
-    const r = id ? await pool.query('UPDATE events SET kind=$1,title=$2,ev_date=$3,ev_time=$4,end_time=$5,fee=$6,prize=$7,slots=$8,info=$9,active=$10 WHERE id=$11 RETURNING id', [...v, id])
-      : await pool.query('INSERT INTO events (kind,title,ev_date,ev_time,end_time,fee,prize,slots,info,active) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id', v);
-    if (!r.rows[0]) return res.status(404).json({ success: false, message: 'Подію не знайдено.' });
+    const id = Number(b.id) || 0, start = toMin(time), fin = end ? toMin(end) : null;
+    const db = await pool.connect();
+    let r;
+    try {
+      await db.query('BEGIN');
+      await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`bookings:${date}`]);
+      const old = id ? (await db.query('SELECT * FROM events WHERE id = $1 FOR UPDATE', [id])).rows[0] : null;
+      if (id && !old) { await db.query('ROLLBACK'); return res.status(404).json({ success: false, message: 'Подію не знайдено.' }); }
+      // стара версія застосунку цих полів не надсилає — тоді лишаємо, як було
+      const n = (x, was, max) => (x === undefined ? Number(was) || 0 : Math.max(0, Math.min(max, Math.round(Number(x)) || 0)));
+      const ps5 = n(b.ps5, old && old.hold_ps5, CAPACITY.ps5), vip = n(b.vip, old && old.hold_vip, CAPACITY.vip);
+      if ((ps5 || vip) && (fin === null || fin <= start)) {
+        await db.query('ROLLBACK');
+        return res.status(400).json({ success: false, message: 'Щоб зайняти приставки, вкажіть час закінчення — пізніший за початок.' });
+      }
+      const same = old && old.ev_date === date && old.ev_time === time && (old.end_time || '') === end && Number(old.hold_ps5) === ps5 && Number(old.hold_vip) === vip;
+      const now = kyivToday(), over = date < now.date || (date === now.date && fin !== null && fin <= now.min);
+      if ((ps5 || vip) && !same && !over && b.force !== true) {
+        const c = await holdCheck(db, { date, start, end: fin, ps5, vip, eventId: id });
+        if (!c.ok) {
+          await db.query('ROLLBACK');
+          return res.status(409).json({ success: false, code: 'BUSY', free: c.free, busy: c.busy,
+            message: `На ${time}–${end} вільно: ${c.free.ps5} PS5${vip ? `, VIP ${c.free.vip ? 'вільна' : 'зайнята'}` : ''}.${c.busy.length ? ' Уже зайнято: ' + c.busy.map((x) => `${x.time} ${x.name} (${x.what})`).join('; ') + '.' : ''}` });
+        }
+      }
+      v.push(ps5, vip);
+      r = id ? await db.query('UPDATE events SET kind=$1,title=$2,ev_date=$3,ev_time=$4,end_time=$5,fee=$6,prize=$7,slots=$8,info=$9,active=$10,hold_ps5=$11,hold_vip=$12 WHERE id=$13 RETURNING id', [...v, id])
+        : await db.query('INSERT INTO events (kind,title,ev_date,ev_time,end_time,fee,prize,slots,info,active,hold_ps5,hold_vip) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id', v);
+      await db.query('COMMIT');
+    } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; } finally { db.release(); }
     res.json({ success: true, id: r.rows[0].id });
   } catch (e) {
     console.error('admin/events/save:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+// Підказка у формі: скільки приставок вільно на час події
+app.post('/api/admin/events/hold', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    if (!(await requireSiteAdmin(req, res))) return;
+    const b = req.body || {}, date = String(b.date || ''), start = toMin(b.time), end = toMin(b.end), n = (x, m) => Math.max(0, Math.min(m, Math.round(Number(x)) || 0));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || start === null || end === null || end <= start) return res.status(400).json({ success: false, message: 'Вкажіть дату, початок і кінець.' });
+    res.json({ success: true, ...(await holdCheck(pool, { date, start, end, ps5: n(b.ps5, CAPACITY.ps5), vip: n(b.vip, CAPACITY.vip), eventId: Number(b.id) || 0 })) });
+  } catch (e) {
+    console.error('admin/events/hold:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
   }
 });
@@ -2961,7 +3038,8 @@ app.get('/api/admin/overview', async (req, res) => {
     res.json({
       success: true, today,
       stats: { today: st.today, pending: st.pending, clients: st.clients, monthSum: Math.round(st.month_sum), month },
-      bookings: list.rows.map(adminBooking)
+      bookings: list.rows.map(adminBooking),
+      holds: (await eventHolds(pool, today, shiftDate(today, 60))).map(holdOut)
     });
   } catch (e) {
     console.error('admin/overview:', e.message);
@@ -3011,17 +3089,18 @@ app.get('/api/club/bookings', async (req, res) => {
     if (!clubKeyOk(req, res)) return;
     const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? String(req.query.date) : kyivToday().date;
     const days = Math.max(1, Math.min(14, Number(req.query.days) || 1)); // для тижневої шахівниці в програмі
+    const to = shiftDate(date, days);
     const r = await pool.query(
       `SELECT b.*, u.username, u.telegram_id, u.google_sub
          FROM bookings b LEFT JOIN users u ON u.id = b.user_id
         WHERE b.booking_date >= $1 AND b.booking_date < $2
-        ORDER BY b.booking_date, b.booking_time, b.id LIMIT 600`, [date, (() => { const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); })()]);
+        ORDER BY b.booking_date, b.booking_time, b.id LIMIT 600`, [date, to]);
+    // isTest: програма не чіпає такі броні автоскасуванням «не прийшов»
+    const holds = (await eventHolds(pool, date, to)).map((e) => ({ ...holdOut(e), isTest: true }));
     res.json({
       success: true, date,
-      bookings: r.rows.map((b) => {
-        const base = adminBooking(b);
-        return { ...base, items: base.items.map((i) => ({ ...i, kinds: clubItemKinds(i), units: classifyItem(i) })) };
-      })
+      bookings: [...r.rows.map(adminBooking), ...holds].sort((x, y) => (x.date + x.time < y.date + y.time ? -1 : x.date + x.time > y.date + y.time ? 1 : 0))
+        .map((b) => ({ ...b, items: b.items.map((i) => ({ ...i, kinds: clubItemKinds(i), units: classifyItem(i) })) }))
     });
   } catch (e) {
     console.error('club/bookings:', e.message);
@@ -3270,6 +3349,7 @@ app.post('/api/club/booking/move', async (req, res) => {
     if (!clubKeyOk(req, res)) return;
     const b = req.body && typeof req.body === 'object' ? req.body : {};
     const id = Number(b.id), date = String(b.date || ''), time = String(b.time || '');
+    if (id < 0) return res.status(409).json({ success: false, message: HOLD_EDIT });
     if (!Number.isInteger(id) || id <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return res.status(400).json({ success: false, message: 'Некоректні дані.' });
     const today = kyivToday();
     if (date < today.date || (date === today.date && Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) < today.min - 15)) return res.status(400).json({ success: false, message: 'Цей час уже минув.' });
@@ -3309,6 +3389,7 @@ app.post('/api/club/booking/noshow', async (req, res) => {
     if (!clubKeyOk(req, res)) return;
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const id = Number(body.id), admin = String(body.admin || '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 40);
+    if (id < 0) return res.status(409).json({ success: false, message: HOLD_EDIT });
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ success: false, message: 'Некоректне бронювання.' });
     const now = kyivToday();
     const db = await pool.connect();
@@ -3354,6 +3435,7 @@ app.post('/api/club/booking/deposit', async (req, res) => {
     if (!clubKeyOk(req, res)) return;
     const b = req.body && typeof req.body === 'object' ? req.body : {};
     const id = Number(b.id), add = Math.floor(Number(b.amount) || 0);
+    if (id < 0) return res.status(409).json({ success: false, message: 'Це турнір або подія клубу, завдатку тут немає.' });
     if (!Number.isInteger(id) || id <= 0 || !(add > 0 && add <= 50000)) return res.status(400).json({ success: false, message: 'Некоректні дані.' });
     const r = await pool.query('UPDATE bookings SET deposit = COALESCE(deposit, 0) + $2 WHERE id = $1 RETURNING id, name, deposit, total_price, booking_date, booking_time', [id, add]);
     if (!r.rows[0]) return res.status(404).json({ success: false, message: 'Бронювання не знайдено.' });
@@ -3624,7 +3706,7 @@ app.post('/api/admin/booking/move', async (req, res) => {
       await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`bookings:${date}`]);
       if (!body.force) {
         const day = await db.query('SELECT booking_time, cart_details FROM bookings WHERE booking_date = $1 AND id <> $2', [date, id]);
-        const verdict = evaluateRequest(dayIntervals(day.rows), date, time, cart);
+        const verdict = evaluateRequest(dayIntervals(day.rows.concat(await eventHolds(db, date))), date, time, cart);
         if (!verdict.ok) {
           await db.query('ROLLBACK');
           return res.status(409).json({ success: false, code: 'UNAVAILABLE', message: verdict.message, suggestions: verdict.suggestions || [] });

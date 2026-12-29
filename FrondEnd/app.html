@@ -132,6 +132,9 @@ h1{font-family:var(--font);font-weight:800;text-transform:none;letter-spacing:0;
 .cup{width:20px;height:20px;fill:none;stroke:#ffc857;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:-4px;margin-right:3px}.card.win{border-color:rgba(255,200,87,.55);background:linear-gradient(150deg,rgba(255,200,87,.18),rgba(255,80,160,.09))}.win .lbl{color:#ffc857}.win.off{opacity:.6}.get{display:flex;gap:10px;margin-top:12px}.get>div{flex:1;border-radius:16px;background:rgba(0,0,0,.28);border:1px solid rgba(255,200,87,.3);padding:11px 13px;font-size:13px;color:#cfd8df}.get b{display:block;font-size:21px;color:#fff;line-height:1.2}
 .hr{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}.hr i{flex:1 0 56px;text-align:center;font:700 13px var(--font);padding:9px 0;border-radius:12px;background:linear-gradient(135deg,#ffc857,#ff7ab8);color:#17121c}.hr i.u{background:rgba(255,255,255,.07);color:#8d99a4}
 .awh{font-size:20px;font-weight:800;margin-bottom:4px}.awr{border:1px solid var(--line);border-radius:18px;background:rgba(255,255,255,.05);padding:11px 13px;margin-top:9px}.awn{display:flex;align-items:center;gap:10px}.awn>div{flex:1;min-width:0;overflow-wrap:anywhere}.awn i{flex:none;width:28px;height:28px;line-height:28px;text-align:center;border-radius:10px;font:800 15px/28px var(--font);color:#10131d;background:#ffc857}.awn i.p2{background:#cfd8df}.awn i.p3{background:#ff9d5c}.awf{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px;font-size:12px;color:var(--mut)}.awf .inp{margin-top:4px}
+.evh{border:1px solid rgba(80,225,255,.45);border-radius:18px;background:rgba(80,225,255,.07);padding:13px 14px;margin-top:12px}.evh .ln{display:flex;align-items:center;justify-content:space-between;margin-top:11px;font-weight:600;min-height:38px}.evh .q{display:flex;align-items:center;gap:12px}.evh .q button{width:40px;height:38px;border:0;border-radius:12px;background:rgba(255,255,255,.1);color:#fff;font:700 20px var(--font)}.evh .q b{min-width:16px;text-align:center;font-size:18px}.evh .fr{margin-top:8px;font-size:14px;font-weight:600;color:#5dffb0;white-space:pre-line}.evh .fr:empty{display:none}.evh .fr.bad{color:#ffc857}
+.tg{appearance:none;-webkit-appearance:none;width:48px;height:28px;border-radius:14px;background:rgba(255,255,255,.16);position:relative;margin:0}.tg:after{content:'';position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#c3ccd6;transition:.15s}.tg:checked{background:linear-gradient(90deg,#19d3f3,#ff3d9a)}.tg:checked:after{left:23px;background:#fff}
+.bk.evb{border:1px solid rgba(255,200,87,.5);border-radius:16px;background:rgba(255,200,87,.09);padding:12px;margin:8px 0}
 .trp{display:flex;gap:8px;text-align:center;margin-top:10px}.trp>div{flex:1;border:1px solid var(--line);border-radius:16px;padding:10px 4px;min-width:0}.trp b{display:block;font-size:16px;overflow-wrap:anywhere;margin-top:3px}.trk{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.trk input{width:22px;height:22px;flex:none}.trk b{flex:1;min-width:0;overflow-wrap:anywhere}.trk.off{opacity:.45}
 </style>
 </head>
@@ -594,15 +597,16 @@ async function hallPower(action) {
   try { const j = await api('/api/admin/hall/power', { method: 'POST', body: { action } }); toast(j.success ? 'Надіслано в програму — застосується за кілька секунд' : (j.message || 'Не вдалося')); admLoad(); }
   catch (e) { toast('Немає зв\'язку'); }
 }
+const holdTxt = (b) => { const n = (r) => b.items.filter((i) => r.test(i.device)).length, p = n(/playstation/i), v = n(/vip/i); return [p ? p + ' PS5' : '', v ? 'VIP' : ''].filter(Boolean).join(' і '); };
 function renderAdmBk() {
   const box = $('admBk'), j = ADM.ov;
   if (!j) { box.innerHTML = '<div class="card"><div class="sk"></div><div class="sk" style="width:60%"></div></div>'; return; }
-  const list = (j.bookings || []).filter((b) => b.date >= j.today), groups = {};
+  const list = (j.bookings || []).filter((b) => b.date >= j.today).concat(j.holds || []).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : a.date + a.time > b.date + b.time ? 1 : 0)), groups = {};
   list.forEach((b) => { (groups[b.date] = groups[b.date] || []).push(b); });
   const ds = Object.keys(groups).sort().slice(0, 10);
   box.innerHTML = `<div class="card" style="padding:4px 12px 12px"><div class="tiles"><div><b>${j.stats.today}</b><span>сьогодні</span></div><div><b class="${j.stats.pending ? 'y' : ''}">${j.stats.pending}</b><span>не підтв.</span></div><div><b class="g">${j.stats.clients ?? '–'}</b><span>клієнтів</span></div></div></div>` +
     (ds.length ? ds.map((d) => { const t = bkTime({ date: d, time: '12:00' });
-      return `<div class="card"><div class="lbl">${dayLabel(t)}${d === j.today ? '' : ' · ' + d.split('-').reverse().slice(0, 2).join('.')}</div>${groups[d].map((b) => `<div class="bk"><div class="bkt"><div class="tm"><b>${esc(b.time)}</b><small>${(b.items || []).reduce((a, i) => a + (+i.duration || 0), 0) || ''} год</small></div><div>
+      return `<div class="card"><div class="lbl">${dayLabel(t)}${d === j.today ? '' : ' · ' + d.split('-').reverse().slice(0, 2).join('.')}</div>${groups[d].map((b) => b.event ? `<div class="bk evb"><div class="bkt"><div class="tm"><b>${esc(b.time)}</b><small>до ${esc(b.end)}</small></div><div><div class="row"><b>${esc(b.name)}</b><span class="tag">${holdTxt(b)}</span></div><div class="muted">Зайнято клубом · записались ${b.count}${b.slots ? ' із ' + b.slots : ''}</div><div><button class="b2" onclick="admSeg('ev')">До події</button></div></div></div></div>` : `<div class="bk"><div class="bkt"><div class="tm"><b>${esc(b.time)}</b><small>${(b.items || []).reduce((a, i) => a + (+i.duration || 0), 0) || ''} год</small></div><div>
         <div class="row"><b>${esc(b.name)}</b><span>${b.isTest ? '<span class="tag t">ТЕСТ</span>' : ''}${b.confirmed ? '<span class="tag">підтв.</span>' : '<span class="tag n">НОВА</span>'}</span></div>
         <div class="muted">${what(b)}${b.total ? ' · ' + money(b.total) : ''}${b.bonusUsed ? ' (балами ' + b.bonusUsed + ')' : ''}${b.deposit ? ' · <b style="color:var(--ok)">завдаток ' + money(b.deposit) + '</b>' : ''}</div>
         <div class="muted"><a href="tel:${esc(b.phone)}" style="color:var(--c)">${esc(b.phone)}</a>${b.comment ? ' · ' + esc(b.comment) : ''}</div>
@@ -740,31 +744,44 @@ function renderAdmEv() {
   const L = ADM.ev || [], today = new Date().toLocaleDateString('sv-SE');
   $('admEv').innerHTML = `<button class="btn" onclick="evEdit(0)">+ Новий турнір або подія</button>` + (L.length ? L.map((e) => `<div class="card ev" style="${e.date < today ? 'opacity:.55' : ''}">
     <div class="row"><span class="lbl">${esc(e.kindName)}${e.active ? '' : ' · приховано'}</span><span class="tag">${e.count}${e.slots ? '/' + e.slots : ''} записались</span></div>
-    <div class="t2">${esc(e.title)}</div><div class="when">${esc(e.date.split('-').reverse().join('.'))} · ${esc(e.time)}${e.end ? '–' + esc(e.end) : ''}</div>
+    <div class="t2">${esc(e.title)}</div><div class="when">${esc(e.date.split('-').reverse().join('.'))} · ${esc(e.time)}${e.end ? '–' + esc(e.end) : ''}</div>${e.ps5 || e.vip ? `<div class="muted" style="margin-top:4px">Зайнято: ${[e.ps5 ? e.ps5 + ' PS5' : '', e.vip ? 'VIP' : ''].filter(Boolean).join(' і ')}</div>` : ''}
     ${e.regs.length ? `<div style="margin-top:8px">${e.regs.map((g, i) => `<div class="tx"><span>${i + 1}. ${esc(g.name || '—')}</span><a href="tel:${esc(g.phone)}" style="color:var(--c)">${esc(g.phone)}</a></div>`).join('')}</div>` : '<div class="muted" style="margin-top:6px">Ще ніхто не записався</div>'}
     ${e.kind === 'tournament' && e.date >= new Date(Date.now() - 14 * 864e5).toLocaleDateString('sv-SE') ? `<button class="btn" style="width:100%;margin:12px 0 4px" onclick="tvOpen(${e.id})">${e.date < today ? 'Підсумки й нагороди' : 'Провести турнір'}</button>` : ''}<div><button class="b2" onclick="evEdit(${e.id})">Змінити</button><button class="b2 r" onclick="evDel(${e.id})">Видалити</button></div></div>`).join('') : '<div class="card"><div class="empty">Подій ще немає. Створіть першу — вона одразу зʼявиться в застосунку і на сайті.</div></div>');
 }
 function evEdit(id) {
-  const e = (ADM.ev || []).find((x) => x.id === id) || { kind: 'tournament', title: '', date: '', time: '15:00', end: '', fee: 0, prize: '', slots: 16, info: '', active: true };
+  const e = (ADM.ev || []).find((x) => x.id === id) || { kind: 'tournament', title: '', date: '', time: '15:00', end: '17:00', fee: 0, prize: '', slots: 16, info: '', active: true };
   openSheet(`<div class="lbl">${id ? 'Змінити подію' : 'Нова подія'}</div>
     <div class="seg" style="margin:10px 0 0"><button id="evK1" class="${e.kind === 'tournament' ? 'on' : ''}" onclick="this.classList.add('on');$('evK2').classList.remove('on')">Турнір</button><button id="evK2" class="${e.kind === 'event' ? 'on' : ''}" onclick="this.classList.add('on');$('evK1').classList.remove('on')">Подія</button></div>
     <input class="inp" id="evT" placeholder="Назва: Турнір EA FC 26 1×1" value="${esc(e.title)}" maxlength="120">
     <input class="inp" id="evD" type="date" value="${esc(e.date)}"><div class="row" style="gap:8px"><input class="inp" id="evH" type="time" value="${esc(e.time)}" title="Початок"><input class="inp" id="evE" type="time" value="${esc(e.end)}" title="Кінець (необовʼязково)"></div><div class="muted" style="font-size:12px;margin-top:4px">Початок · кінець (необовʼязково)</div>
+ <div class="evh"><b style="font-size:16px">Зайняти приставки</b><div class="muted" style="font-size:13px;margin-top:3px">На час події їх не зможуть забронювати</div>
+      <div class="ln"><span>PS5</span><span class="q"><button type="button" aria-label="Менше" onclick="evHold(-1)">−</button><b id="evHp"></b><button type="button" aria-label="Більше" onclick="evHold(1)">+</button></span></div>
+      <label class="ln"><span>VIP</span><input type="checkbox" class="tg" id="evHv" onchange="EH.vip=this.checked?1:0;evHold(0)"></label><div class="fr" id="evHi"></div></div>
     <div class="row" style="gap:8px"><input class="inp" id="evF" type="number" min="0" placeholder="Внесок, ₴" value="${e.fee || ''}"><input class="inp" id="evS" type="number" min="0" placeholder="Місць (0 — без ліміту)" value="${e.slots || ''}"></div>
     <input class="inp" id="evP" placeholder="Призи: 1000 ₴ + 2 год VIP" value="${esc(e.prize)}" maxlength="200">
     <textarea class="inp" id="evI" rows="3" placeholder="Опис: формат, правила, що взяти з собою" maxlength="1000">${esc(e.info)}</textarea>
     <label class="row" style="margin-top:10px;justify-content:flex-start;gap:10px"><input type="checkbox" id="evA" ${e.active ? 'checked' : ''}> Показувати клієнтам</label>
     <button class="btn" style="width:100%;margin:14px 0 0" onclick="evSave(${id || 0})">Зберегти</button><button class="btn c" style="width:100%;margin:8px 0 0" onclick="closeSheet()">Скасувати</button>`);
+  EH = { id: id || 0, ps5: id ? e.ps5 || 0 : 2, vip: e.vip || 0, n: 0 }; $('evHv').checked = !!EH.vip; ['evD', 'evH', 'evE'].forEach((i) => { $(i).onchange = () => evHold(0); }); evHold(0);
 }
-async function evSave(id) {
-  const body = { id, kind: $('evK2').classList.contains('on') ? 'event' : 'tournament', title: $('evT').value, date: $('evD').value, time: $('evH').value, end: $('evE').value, fee: $('evF').value, slots: $('evS').value, prize: $('evP').value, info: $('evI').value, active: $('evA').checked };
+let EH = { id: 0, ps5: 0, vip: 0, n: 0 }, EHT = 0; // скільки приставок займає подія
+function evHold(d) {
+  EH.ps5 = Math.max(0, Math.min(3, EH.ps5 + d)); $('evHp').textContent = EH.ps5; const el = $('evHi'), D = $('evD').value, H = $('evH').value, E = $('evE').value, n = ++EH.n, say = (t, bad) => { el.className = 'fr' + (bad ? ' bad' : ''); el.textContent = t; };
+  clearTimeout(EHT); if (!EH.ps5 && !EH.vip) return say(''); if (!D || !H) return say('Вкажіть дату й початок', 1); if (!E || E <= H) return say('Вкажіть час закінчення', 1); say('Перевіряю…');
+  EHT = setTimeout(async () => { let j = null; try { j = await api('/api/admin/events/hold', { method: 'POST', body: { id: EH.id, date: D, time: H, end: E, ps5: EH.ps5, vip: EH.vip } }); } catch (e) {}
+    if (n !== EH.n || !$('evHi')) return; if (!j || !j.success) return say('Не вдалося перевірити вільні місця', 1);
+    say(`${H}–${E}: вільно ${j.free.ps5} PS5${EH.vip ? `, VIP ${j.free.vip ? 'вільна' : 'зайнята'}` : ''}${j.ok ? ', усе гаразд' : ''}${j.ok ? '' : j.busy.map((x) => `\n${x.time} ${x.name}: ${x.what}`).join('')}`, !j.ok); }, 250);
+}
+async function evSave(id, force) {
+  const body = { id, kind: $('evK2').classList.contains('on') ? 'event' : 'tournament', title: $('evT').value, date: $('evD').value, time: $('evH').value, end: $('evE').value, fee: $('evF').value, slots: $('evS').value, prize: $('evP').value, info: $('evI').value, active: $('evA').checked, ps5: EH.ps5, vip: EH.vip, force: !!force };
   if (!body.title.trim() || !body.date || !body.time) return toast('Вкажіть назву, дату й час');
-  try { const j = await api('/api/admin/events/save', { method: 'POST', body }); if (!j.success) return toast(j.message || 'Не вдалося');
-    toast('Збережено — подія вже в застосунку і на сайті'); closeSheet(); ADM.ev = null; admLoad(); loadEvents(); } catch (e) { toast('Немає звʼязку'); }
+  if ((body.ps5 || body.vip) && (!body.end || body.end <= body.time)) return toast('Щоб зайняти приставки, вкажіть час закінчення');
+  try { const j = await api('/api/admin/events/save', { method: 'POST', body }); if (j.code === 'BUSY' && !force) return confirm(j.message + '\n\nЗайняти приставки все одно?') ? evSave(id, true) : 0; if (!j.success) return toast(j.message || 'Не вдалося');
+    toast('Збережено — подія вже в застосунку і на сайті'); closeSheet(); ADM.ev = null; ADM.ov = null; admLoad(); loadEvents(); } catch (e) { toast('Немає звʼязку'); }
 }
 async function evDel(id) {
   const e = (ADM.ev || []).find((x) => x.id === id); if (!e || !confirm(`Видалити «${e.title}»?${e.count ? ' Записи учасників (' + e.count + ') теж зникнуть.' : ''}`)) return;
-  try { const j = await api('/api/admin/events/delete', { method: 'POST', body: { id } }); toast(j.success ? 'Видалено' : (j.message || 'Не вдалося')); ADM.ev = null; admLoad(); loadEvents(); } catch (err) { toast('Немає звʼязку'); }
+  try { const j = await api('/api/admin/events/delete', { method: 'POST', body: { id } }); toast(j.success ? 'Видалено' : (j.message || 'Не вдалося')); ADM.ev = null; ADM.ov = null; admLoad(); loadEvents(); } catch (err) { toast('Немає звʼязку'); }
 }
 async function testBooking() {
   if (!confirm('Створити тестову бронь? Вона прийде в Telegram-групу і програму клубу з позначкою ТЕСТ, місць не займе і сама видалиться через 30 хв.')) return;
