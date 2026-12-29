@@ -171,6 +171,8 @@ const pool = new Pool({
   // Скільки приставок подія займає на свій час (бронь існує лише разом із подією)
   await client.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS hold_ps5 INTEGER NOT NULL DEFAULT 0`);
   await client.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS hold_vip INTEGER NOT NULL DEFAULT 0`);
+  // «Провести» натиснули для цієї дати й часу: програма в клубі сама вмикає приставки
+  await client.query(`ALTER TABLE events ADD COLUMN IF NOT EXISTS started TEXT`);
   await client.query(`CREATE TABLE IF NOT EXISTS event_regs (event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name TEXT, phone TEXT, created_at TIMESTAMP DEFAULT NOW(), PRIMARY KEY (event_id, user_id))`);
   // Сітка турніру: один стан на всіх (програма в клубі, телефон адміна, застосунок гравців)
@@ -917,11 +919,17 @@ const loadDayRows = async (db, date, excludeId = 0) => {
 /* ---- приставки, зайняті турнірами й подіями ---- */
 // Окремих рядків у bookings немає: бронь рахується з самої події, тож переїжджає і зникає разом із нею,
 // а в статистику, бали й нагадування клієнтам не потрапляє.
-async function eventHolds(db, from, to = null, excludeEvent = 0) {
-  const r = await db.query(`SELECT e.*, (SELECT COUNT(*)::int FROM event_regs g WHERE g.event_id = e.id) AS cnt FROM events e
+async function eventHolds(db, from, to = null, excludeEvent = 0, withEnded = false) {
+  const r = await db.query(`SELECT e.*, (SELECT t.state FROM event_tours t WHERE t.event_id = e.id) AS tour_state, (SELECT COUNT(*)::int FROM event_regs g WHERE g.event_id = e.id) AS cnt FROM events e
       WHERE e.ev_date >= $1 AND e.ev_date < $2 AND (e.hold_ps5 > 0 OR e.hold_vip > 0) AND e.id <> $3 ORDER BY e.ev_date, e.ev_time, e.id`, [from, to || shiftDate(from, 1), excludeEvent || 0]);
-  return r.rows.map((e) => ({ ...e, booking_date: e.ev_date, booking_time: e.ev_time, cart_details: holdCart(e) })).filter((e) => e.cart_details.length);
+  return r.rows.map((e) => ({ ...e, booking_date: e.ev_date, booking_time: e.ev_time, cart_details: holdCart(e), ended: eventEnded(e) }))
+    .filter((e) => e.cart_details.length && (withEnded || !e.ended)); // турнір завершили раніше — приставки одразу вільні
 }
+function eventEnded(e) {
+  if (!e.tour_state) return false;
+  try { const end = Number(JSON.parse(e.tour_state).end) || 0; return end > 0 && new Date(end).toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' }) === e.ev_date; } catch (_) { return false; }
+}
+const eventStarted = (e) => !!e.started && e.started === `${e.ev_date} ${e.ev_time}`;
 function holdCart(e) {
   const a = toMin(e.ev_time), z = toMin(e.end_time);
   if (a === null || z === null || z <= a) return [];
@@ -929,8 +937,8 @@ function holdCart(e) {
   return [...Array(Number(e.hold_ps5) || 0).fill({ device: CLUB_DEVICE.ps5, duration, persons: 2, price: 0 }), ...Array(Number(e.hold_vip) || 0).fill({ device: CLUB_DEVICE.vip, duration, price: 0 })];
 }
 // Вигляд броні для списків адміна; id від'ємний, щоб не сплутати з бронюванням клієнта
-const holdOut = (e) => ({ id: -e.id, event: e.id, name: e.title, phone: '', tail: '', date: e.ev_date, time: e.ev_time, end: e.end_time || '', total: 0, confirmed: true, comment: 'Зайнято клубом',
-  items: parseCart(e.cart_details), botLinked: false, username: '', source: '', bonusUsed: 0, deposit: 0, bonusState: '', hasAccount: false, isTest: false, count: Number(e.cnt) || 0, slots: Number(e.slots) || 0 });
+const holdOut = (e) => ({ id: -e.id, event: e.id, kind: e.kind, started: eventStarted(e), ended: !!e.ended, name: e.title, phone: '', tail: '', date: e.ev_date, time: e.ev_time, end: e.end_time || '', total: 0, confirmed: true, comment: 'Зайнято клубом',
+  items: e.ended ? [] : parseCart(e.cart_details), botLinked: false, username: '', source: '', bonusUsed: 0, deposit: 0, bonusState: '', hasAccount: false, isTest: false, count: Number(e.cnt) || 0, slots: Number(e.slots) || 0 });
 const HOLD_EDIT = 'Це турнір або подія клубу. Змінити час чи звільнити приставки можна в застосунку: Адмін → «Події».';
 // Чи вільні приставки на час події і хто їх уже зайняв
 async function holdCheck(db, { date, start, end, ps5, vip, eventId }) {
@@ -2480,7 +2488,7 @@ app.get('/api/admin/events', async (req, res) => {
     const since = shiftDate(kyivToday().date, -30);
     const r = await pool.query(`SELECT e.*, (SELECT COUNT(*) FROM event_regs g WHERE g.event_id = e.id) AS cnt FROM events e WHERE e.ev_date >= $1 ORDER BY e.ev_date DESC, e.ev_time DESC LIMIT 60`, [since]);
     const regs = r.rows.length ? (await pool.query('SELECT event_id, name, phone, created_at FROM event_regs WHERE event_id = ANY($1::int[]) ORDER BY created_at', [r.rows.map((x) => x.id)])).rows : [];
-    res.json({ success: true, events: r.rows.map((x) => Object.assign(evOut(x), { ps5: Number(x.hold_ps5) || 0, vip: Number(x.hold_vip) || 0, regs: regs.filter((g) => g.event_id === x.id).map((g) => ({ name: g.name, phone: g.phone })) })) });
+    res.json({ success: true, events: r.rows.map((x) => Object.assign(evOut(x), { ps5: Number(x.hold_ps5) || 0, vip: Number(x.hold_vip) || 0, started: eventStarted(x), regs: regs.filter((g) => g.event_id === x.id).map((g) => ({ name: g.name, phone: g.phone })) })) });
   } catch (e) {
     console.error('admin/events:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
@@ -2540,6 +2548,33 @@ app.post('/api/admin/events/hold', async (req, res) => {
     res.json({ success: true, ...(await holdCheck(pool, { date, start, end, ps5: n(b.ps5, CAPACITY.ps5), vip: n(b.vip, CAPACITY.vip), eventId: Number(b.id) || 0 })) });
   } catch (e) {
     console.error('admin/events/hold:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+// «Провести турнір»: приставки в клубі ввімкнуться самі (за 15 хв до початку або одразу)
+async function eventStart(res, id) {
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ success: false, message: 'Некоректна подія.' });
+  const e = (await pool.query(`UPDATE events SET started = ev_date || ' ' || ev_time WHERE id = $1 AND ev_date = $2 AND (hold_ps5 > 0 OR hold_vip > 0) RETURNING *`, [id, kyivToday().date])).rows[0];
+  if (!e) return res.json({ success: true, on: false });
+  const at = Math.max(0, toMin(e.ev_time) - 15);
+  res.json({ success: true, on: true, now: kyivToday().min >= at, at: hhmm(at), ps5: e.hold_ps5, vip: e.hold_vip });
+}
+app.post('/api/admin/events/start', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    if (!(await requireSiteAdmin(req, res))) return;
+    await eventStart(res, Number(req.body && req.body.id));
+  } catch (e) {
+    console.error('admin/events/start:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+app.post('/api/club/events/start', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    await eventStart(res, Number(req.body && req.body.id));
+  } catch (e) {
+    console.error('club/events/start:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
   }
 });
@@ -3096,7 +3131,7 @@ app.get('/api/club/bookings', async (req, res) => {
         WHERE b.booking_date >= $1 AND b.booking_date < $2
         ORDER BY b.booking_date, b.booking_time, b.id LIMIT 600`, [date, to]);
     // isTest: програма не чіпає такі броні автоскасуванням «не прийшов»
-    const holds = (await eventHolds(pool, date, to)).map((e) => ({ ...holdOut(e), isTest: true }));
+    const holds = (await eventHolds(pool, date, to, 0, true)).map((e) => ({ ...holdOut(e), isTest: true }));
     res.json({
       success: true, date,
       bookings: [...r.rows.map(adminBooking), ...holds].sort((x, y) => (x.date + x.time < y.date + y.time ? -1 : x.date + x.time > y.date + y.time ? 1 : 0))

@@ -675,7 +675,8 @@ async function noteSave(tail) {
 let TV = null; // {id, st, title, tails, late, msg}
 function tvOpen(id) { const e = (ADM.ev || []).find((x) => x.id === id); TV = { id, st: null, title: e ? e.title : 'Турнір', tails: {}, late: [], msg: '' };
   try { const c = JSON.parse(localStorage.getItem('tv' + id) || 'null'); if (c) TV.st = TOUR.clean(c); } catch (err) {}
-  tvDraw(); tvPost(); window.scrollTo(0, 0); }
+  tvDraw(); tvPost(); window.scrollTo(0, 0);
+  if (e && (e.ps5 || e.vip) && !e.started && e.date === new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' })) api('/api/admin/events/start', { method: 'POST', body: { id } }).then((j) => { if (j && j.success && j.on) { e.started = true; toast(j.now ? 'Приставки в клубі зараз увімкнуться' : 'Приставки в клубі ввімкнуться самі о ' + j.at); } }).catch(() => {}); }
 function tvClose() { TV = null; ADM.ev = null; admLoad(); }
 let tvBusy = 0;
 async function tvPost() {
