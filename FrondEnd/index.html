@@ -200,18 +200,25 @@
                 </div>
             </div>
         </section>
+        <!-- Підпис і блок показуються лише тоді, коли є турнір чи подія -->
+        <div id="events-label" hidden>
+            <div class="loading">///TOURNAMENTS</div>
+            <div class="loading">Пошук суперників...</div>
+        </div>
         <section id="events" hidden>
             <style>
-                #events{max-width:1120px;margin:0 auto;padding:60px 20px 80px;font-family:'Noto Sans',sans-serif}
+                #events{max-width:1240px;margin:0 auto;padding:20px 20px 80px;font-family:'Noto Sans',sans-serif}
                 #events h2.ev-h{font-family:KogniGear,'Noto Sans',sans-serif;color:#00F0FF;text-shadow:0 0 18px rgba(0,240,255,.5);letter-spacing:.08em;margin:0 0 24px;font-weight:400}
-                .ev-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
-                .ev-c{border-radius:20px;padding:2px;background:linear-gradient(135deg,#00f0ff,#ff0080)}
-                .ev-c>div{border-radius:18px;background:#0a0c12;padding:20px;height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;color:#fff}
+                .ev-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:18px}
+                .ev-grid{--cut:16px;filter:drop-shadow(0 0 7px rgba(0,240,255,.25))}
+                .ev-c{padding:2px;background:#00F0FF;clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut))}
+                .ev-c>div{background:#000;clip-path:polygon(calc(var(--cut) - 1px) 0,100% 0,100% calc(100% - var(--cut) + 1px),calc(100% - var(--cut) + 1px) 100%,0 100%,0 calc(var(--cut) - 1px));padding:22px 20px 20px;height:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;color:#fff}
                 .ev-k{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:#ff4fa7;font-weight:700}
                 .ev-t{font-size:22px;font-weight:800}.ev-w{font-family:ui-monospace,'Roboto Mono',monospace;color:#00F0FF;font-size:16px}
                 .ev-i{color:#A9B4BC;font-size:14px;line-height:1.5;white-space:pre-line}
-                .ev-kv{display:flex;gap:10px;margin-top:6px}.ev-kv div{flex:1;border:1px solid #1B2A30;border-radius:12px;padding:8px 12px}.ev-kv span{display:block;font-size:11px;letter-spacing:.1em;color:#A9B4BC;text-transform:uppercase}
-                .ev-b{margin-top:auto;display:block;text-align:center;padding:14px;border-radius:14px;background:linear-gradient(135deg,#ff0080,#7a00ff);color:#fff;font-weight:800;letter-spacing:.06em;text-transform:uppercase;text-decoration:none;box-shadow:0 0 20px rgba(255,0,128,.35)}
+                .ev-kv{display:flex;gap:10px;margin-top:6px}.ev-kv div{flex:1;border:1px solid rgba(0,240,255,.35);padding:8px 12px}.ev-kv span{display:block;font-size:11px;letter-spacing:.1em;color:#A9B4BC;text-transform:uppercase}
+                .ev-b{margin-top:auto;display:block;text-align:center;padding:15px;background:#00CACA;color:#000;font-weight:900;letter-spacing:.1em;text-transform:uppercase;text-decoration:none;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);transition:background .3s}
+                .ev-b:hover,.ev-b:focus-visible{background:#fff}
                 .ev-s{font-size:13px;color:#ffc857}
             </style>
             <h2 class="ev-h">ТУРНІРИ Й ПОДІЇ</h2>
@@ -225,7 +232,7 @@
                return '<div class="ev-c"><div><span class="ev-k">'+esc(e.kindName)+'</span><span class="ev-t">'+esc(e.title)+'</span><span class="ev-w">'+D[dd.getDay()]+', '+d+' '+M[m-1]+' · '+esc(e.time)+(e.end?'–'+esc(e.end):'')+'</span>'
                 +(e.info?'<span class="ev-i">'+esc(e.info)+'</span>':'')+((e.fee||e.prize)?'<div class="ev-kv">'+(e.fee?'<div><span>Внесок</span>'+e.fee+' ₴</div>':'')+(e.prize?'<div><span>Призи</span>'+esc(e.prize)+'</div>':'')+'</div>':'')
                 +(left!==null?'<span class="ev-s">'+(left?'Залишилось місць: '+left:'Місць немає')+'</span>':'')+(left===0&&!e.tour?'':'<a class="ev-b" href="/account.html?view=client#events">'+(e.tour?'Дивитись сітку':'Записатись')+'</a>')+'</div></div>'}).join('');
-              document.getElementById('events').hidden=false;if(location.hash==='#events')setTimeout(()=>document.getElementById('events').scrollIntoView(),300)}).catch(()=>{})})();
+              document.getElementById('events-label').hidden=document.getElementById('events').hidden=false;if(location.hash==='#events')setTimeout(()=>document.getElementById('events').scrollIntoView(),300)}).catch(()=>{})})();
         </script>
         <div class="loading">///VIRTUAL.REALITY</div>
         <div class="loading">Оновлення каталога...</div>
