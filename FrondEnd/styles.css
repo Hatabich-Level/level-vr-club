@@ -4829,3 +4829,86 @@ img, video, svg {
 footer { background: linear-gradient(to bottom, transparent, #000 220px) !important; } /* !important: старі правила для телефона теж із ним */
 .footer-coment { color: #42BFDD; top: 16px; }
 .footer-coment > div { color: inherit; }
+
+/* Вікно бронювання: завжди вміщується в екран. Заголовок і кнопки на місці, поля між ними прокручуються */
+#dateTimeModal .cyber-modal-content {
+    --cut: 20px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: min(94%, 560px) !important;
+    max-width: none;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    padding: 22px 0 0 !important;
+    overflow: hidden;
+    border: 0;
+    border-radius: 0;
+    background: #00F0FF;
+    clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+/* Темне тло поверх бірюзового: рамка видна й на зрізах */
+#dateTimeModal .cyber-modal-content::before {
+    content: "";
+    position: absolute;
+    inset: 1.5px;
+    background: #0a0a0a;
+    clip-path: polygon(calc(var(--cut) - 1px) 0, 100% 0, 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, 0 100%, 0 calc(var(--cut) - 1px));
+}
+#dateTimeModal .modal-title { position: relative; flex: none; margin: 0 48px 14px; font-size: 1.6rem; line-height: 1.2; }
+#dateTimeModal .close-btn { z-index: 2; top: 8px; right: 10px; width: 44px; height: 44px; line-height: 44px; text-align: center; color: #A9B4BC; }
+#dateTimeModal form {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0 2px 2px;
+    padding: 2px 26px 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #00CACA transparent;
+}
+#dateTimeModal .form-grid { gap: 16px !important; margin: 0 0 14px; }
+#dateTimeModal .input-group { gap: 6px; min-width: 0; margin: 0; }
+#dateTimeModal .input-group label { margin: 0; }
+#dateTimeModal .cyber-input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 46px;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid #2A3A42;
+    border-left: 3px solid #00CACA;
+    border-radius: 0;
+    font-size: 16px;
+}
+#dateTimeModal .cyber-input:focus { border-color: #00F0FF; }
+#dateTimeModal textarea.cyber-input { height: 64px; resize: vertical; }
+#dateTimeModal #availability-box:empty { display: none; }
+#dateTimeModal .bonus-box { margin: 0 0 14px; }
+#dateTimeModal .age-confirm { margin: 14px 0 0; }
+#dateTimeModal .modal-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    flex-direction: row !important;
+    gap: 12px;
+    margin: 0;
+    padding: 14px 0 24px;
+    background: #0a0a0a;
+}
+#dateTimeModal .cyber-btn { width: auto !important; min-width: 0; margin: 0; padding: 15px 8px !important; }
+/* Рамка «Скасувати» теж ціла на зрізах */
+#dateTimeModal .cyber-btn.cancel {
+    border: 0;
+    color: #cfd8e3;
+    background: linear-gradient(135deg, transparent 7.5px, #55656e 7.5px 9px, transparent 9px) 0 0 / 50% 50% no-repeat,
+        linear-gradient(315deg, transparent 7.5px, #55656e 7.5px 9px, transparent 9px) 100% 100% / 50% 50% no-repeat;
+    box-shadow: inset 0 0 0 1px #55656e;
+}
+#dateTimeModal .cyber-btn.cancel:hover { color: #ff4f86; box-shadow: inset 0 0 0 1px #ff0055; }
+@media (max-width: 420px) {
+    #dateTimeModal form { padding-left: 16px; padding-right: 16px; }
+    #dateTimeModal .modal-title { font-size: 1.15rem !important; letter-spacing: 1px; }
+    #dateTimeModal .cyber-btn { font-size: 14px !important; letter-spacing: 0; }
+}
