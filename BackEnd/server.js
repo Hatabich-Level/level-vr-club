@@ -264,6 +264,10 @@ const pool = new Pool({
   await client.query(`CREATE TABLE IF NOT EXISTS gift_certs (id SERIAL PRIMARY KEY, code TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, value INTEGER NOT NULL, left_value INTEGER NOT NULL,
     note TEXT, created_by TEXT, created_at TIMESTAMPTZ DEFAULT NOW(), expires_at TIMESTAMPTZ NOT NULL, voided BOOLEAN NOT NULL DEFAULT FALSE)`);
   await client.query(`CREATE TABLE IF NOT EXISTS cert_uses (id SERIAL PRIMARY KEY, cert_id INTEGER NOT NULL REFERENCES gift_certs(id) ON DELETE CASCADE, value INTEGER NOT NULL, by_name TEXT, used_at TIMESTAMPTZ DEFAULT NOW())`);
+  for (const t of ['gift_certs', 'cert_uses']) {
+    await client.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS ref TEXT`);
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS ${t}_ref ON ${t} (ref)`);
+  }
   // Новини й акції в Telegram — лише тим, хто сам погодився
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS news_ok BOOLEAN NOT NULL DEFAULT FALSE`);
   await client.query(`CREATE TABLE IF NOT EXISTS broadcasts (id SERIAL PRIMARY KEY, body TEXT NOT NULL, by_name TEXT, total INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0, done BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ DEFAULT NOW())`);
@@ -4381,57 +4385,120 @@ const certOut = (c) => ({ id: c.id, code: c.code, kind: c.kind, kindName: CERT_K
   state: c.voided ? 'void' : c.left_value <= 0 ? 'used' : new Date(c.expires_at) < new Date() ? 'expired' : 'ok', lastUse: c.last_use || null });
 const CERT_SQL = `SELECT c.*, (SELECT json_build_object('value', u.value, 'by', u.by_name, 'at', u.used_at) FROM cert_uses u WHERE u.cert_id = c.id ORDER BY u.id DESC LIMIT 1) AS last_use FROM gift_certs c`;
 const certText = (c, n) => (c.kind === 'sum' ? `${n} грн` : `${hoursWord(n)}, ${CERT_KINDS[c.kind]}`);
-adminRoute('get', '/api/admin/certs', async (req, res) => {
-  const code = String(req.query.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (code) {
-    const c = (await pool.query(`${CERT_SQL} WHERE REPLACE(c.code, '-', '') = $1`, [code])).rows[0];
-    return res.json({ success: true, certs: c ? [certOut(c)] : [] });
-  }
-  res.json({ success: true, certs: (await pool.query(`${CERT_SQL} ORDER BY c.id DESC LIMIT 100`)).rows.map(certOut) });
-});
-adminRoute('post', '/api/admin/cert/create', async (req, res, account, b) => {
-  const kind = CERT_KINDS[b.kind] ? b.kind : '', value = Number(b.value), months = Number(b.months), max = kind === 'sum' ? 20000 : 20;
-  if (!kind || !Number.isInteger(value) || value < 1 || value > max) return res.status(400).json({ success: false, message: kind === 'sum' ? 'Сума — ціле число від 1 до 20000 грн.' : 'Годин — від 1 до 20.' });
-  if (![1, 3, 6, 12].includes(months)) return res.status(400).json({ success: false, message: 'Оберіть термін дії.' });
+const certFail = (status, message) => Object.assign(new Error(message), { cert: status });
+const certById = async (id) => certOut((await pool.query(`${CERT_SQL} WHERE c.id = $1`, [id])).rows[0]);
+const certByCode = async (raw) => {
+  const code = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return code ? (await pool.query(`${CERT_SQL} WHERE REPLACE(c.code, '-', '') = $1`, [code])).rows.map(certOut) : [];
+};
+const certRef = (v) => (/^[\w-]{6,60}$/.test(String(v || '')) ? String(v) : null);
+// ref — мітка продажу чи списання з програми клубу: повтор після обриву зв'язку не створить і не спише вдруге
+async function certCreate(who, b, sold) {
+  const kind = Object.hasOwn(CERT_KINDS, String(b.kind)) ? String(b.kind) : '', value = Number(b.value), months = Number(b.months), max = kind === 'sum' ? 20000 : 20, ref = certRef(b.ref);
+  if (!kind || !Number.isInteger(value) || value < 1 || value > max) throw certFail(400, kind === 'sum' ? 'Сума — ціле число від 1 до 20000 грн.' : 'Годин — від 1 до 20.');
+  if (![1, 3, 6, 12].includes(months)) throw certFail(400, 'Оберіть термін дії.');
   let c = null;
   for (let k = 0; k < 10 && !c; k++) {
+    const old = ref && (await pool.query('SELECT id FROM gift_certs WHERE ref = $1', [ref])).rows[0];
+    if (old) return certById(old.id);
     const raw = Array.from(crypto.randomBytes(8), (x) => REF_ALPHABET[x % REF_ALPHABET.length]).join('');
-    c = (await pool.query(`INSERT INTO gift_certs (code, kind, value, left_value, note, created_by, expires_at) VALUES ($1, $2, $3, $3, $4, $5, NOW() + make_interval(months => $6)) ON CONFLICT (code) DO NOTHING RETURNING *`,
-      [`${raw.slice(0, 4)}-${raw.slice(4)}`, kind, value, cleanText(b.note, 120) || null, adminWho(account), months])).rows[0];
+    c = (await pool.query(`INSERT INTO gift_certs (code, kind, value, left_value, note, created_by, expires_at, ref) VALUES ($1, $2, $3, $3, $4, $5, NOW() + make_interval(months => $6), $7) ON CONFLICT DO NOTHING RETURNING *`,
+      [`${raw.slice(0, 4)}-${raw.slice(4)}`, kind, value, cleanText(b.note, 120) || null, who, months, ref])).rows[0];
   }
   if (!c) throw new Error('no free cert code');
-  tellGroup(`🎁 ${adminWho(account)} створив(ла) сертифікат №${c.id}: ${certText(c, value)}`);
-  res.json({ success: true, cert: certOut(c) });
-});
-adminRoute('post', '/api/admin/cert/use', async (req, res, account, b) => {
-  const id = Number(b.id), n = Number(b.value);
-  if (!Number.isInteger(id) || !Number.isInteger(n) || n < 1) return res.status(400).json({ success: false, message: 'Вкажіть, скільки списати.' });
+  tellGroup(`🎁 ${who} ${sold ? 'продав(ла)' : 'створив(ла)'} сертифікат №${c.id}: ${certText(c, value)}${sold}`);
+  return certById(c.id);
+}
+async function certUse(who, b, where) {
+  const id = Number(b.id), n = Number(b.value), ref = certRef(b.ref);
+  if (!Number.isInteger(id) || !Number.isInteger(n) || n < 1 || n > 20000) throw certFail(400, 'Вкажіть, скільки списати.');
   const db = await pool.connect();
-  let c;
+  let c, again;
   try {
     await db.query('BEGIN');
-    c = (await db.query('UPDATE gift_certs SET left_value = left_value - $2 WHERE id = $1 AND left_value >= $2 AND NOT voided AND expires_at > NOW() RETURNING *', [id, n])).rows[0];
-    if (c) await db.query('INSERT INTO cert_uses (cert_id, value, by_name) VALUES ($1, $2, $3)', [id, n, adminWho(account)]);
+    c = (await db.query('SELECT * FROM gift_certs WHERE id = $1 FOR UPDATE', [id])).rows[0];
+    again = c && ref ? (await db.query('SELECT 1 FROM cert_uses WHERE ref = $1', [ref])).rows[0] : null;
+    if (c && !again) {
+      c = (await db.query('UPDATE gift_certs SET left_value = left_value - $2 WHERE id = $1 AND left_value >= $2 AND NOT voided AND expires_at > NOW() RETURNING *', [id, n])).rows[0];
+      if (c) await db.query('INSERT INTO cert_uses (cert_id, value, by_name, ref) VALUES ($1, $2, $3, $4)', [id, n, who, ref]);
+    }
     await db.query('COMMIT');
   } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; } finally { db.release(); }
-  if (!c) return res.status(409).json({ success: false, message: 'Не вдалося списати: на сертифікаті стільки не лишилося або він уже не діє.' });
-  tellGroup(`🎁 Сертифікат №${c.id}: списано ${certText(c, n)}${c.left_value ? `, лишилось ${c.kind === 'sum' ? c.left_value + ' грн' : hoursWord(c.left_value)}` : ', використано повністю'}. ${adminWho(account)}`);
-  res.json({ success: true, cert: certOut((await pool.query(`${CERT_SQL} WHERE c.id = $1`, [id])).rows[0]) });
+  if (!c) throw certFail(409, 'Не вдалося списати: на сертифікаті стільки не лишилося або він уже не діє.');
+  if (!again) tellGroup(`🎁 Сертифікат №${c.id}: списано ${certText(c, n)}${c.left_value ? `, лишилось ${c.kind === 'sum' ? c.left_value + ' грн' : hoursWord(c.left_value)}` : ', використано повністю'}. ${who}${where}`);
+  return certById(id);
+}
+// Повертаємо списання: останнє (id) або те, що зробила програма за один сеанс (ref)
+async function certBack(who, field, v) {
+  const u = (await pool.query(`WITH d AS (DELETE FROM cert_uses WHERE id = (SELECT MAX(id) FROM cert_uses WHERE ${field === 'ref' ? 'ref' : 'cert_id'} = $1) RETURNING cert_id, value)
+     UPDATE gift_certs c SET left_value = left_value + d.value FROM d WHERE c.id = d.cert_id RETURNING c.*, d.value AS back`, [v])).rows[0];
+  if (u) tellGroup(`↩️ Сертифікат №${u.id}: повернуто ${certText(u, u.back)}. ${who}`);
+  return u || null;
+}
+const certTell = (c, who) => tellGroup(`🚫 Сертифікат №${c.id} (${certText(c, c.value)}) скасовано. ${who}`);
+const certRoute = (fn) => async (req, res, account, b) => {
+  try { await fn(req, res, account, b); } catch (e) {
+    if (!e.cert) throw e;
+    res.status(e.cert).json({ success: false, code: 'CERT', message: e.message });
+  }
+};
+adminRoute('get', '/api/admin/certs', async (req, res) => {
+  res.json({ success: true, certs: req.query.code ? await certByCode(req.query.code) : (await pool.query(`${CERT_SQL} ORDER BY c.id DESC LIMIT 100`)).rows.map(certOut) });
 });
+adminRoute('post', '/api/admin/cert/create', certRoute(async (req, res, account, b) => { res.json({ success: true, cert: await certCreate(adminWho(account), { ...b, ref: null }, '') }); }));
+adminRoute('post', '/api/admin/cert/use', certRoute(async (req, res, account, b) => { res.json({ success: true, cert: await certUse(adminWho(account), { ...b, ref: null }, '') }); }));
 // Помилково списали: повертаємо останнє списання
 adminRoute('post', '/api/admin/cert/undo', async (req, res, account, b) => {
   const id = Number(b.id);
   if (!Number.isInteger(id)) return res.status(400).json({ success: false, message: 'Некоректний сертифікат.' });
-  const u = (await pool.query(`WITH d AS (DELETE FROM cert_uses WHERE id = (SELECT MAX(id) FROM cert_uses WHERE cert_id = $1) RETURNING cert_id, value)
-     UPDATE gift_certs c SET left_value = left_value + d.value FROM d WHERE c.id = d.cert_id RETURNING c.*, d.value AS back`, [id])).rows[0];
+  const u = await certBack(adminWho(account), 'id', id);
   if (!u) return res.status(409).json({ success: false, message: 'Списань ще не було.' });
-  tellGroup(`↩️ Сертифікат №${u.id}: повернуто ${certText(u, u.back)}. ${adminWho(account)}`);
-  res.json({ success: true, cert: certOut((await pool.query(`${CERT_SQL} WHERE c.id = $1`, [id])).rows[0]) });
+  res.json({ success: true, cert: await certById(id) });
 });
 adminRoute('post', '/api/admin/cert/void', async (req, res, account, b) => {
   const c = (await pool.query('UPDATE gift_certs SET voided = TRUE WHERE id = $1 AND NOT voided RETURNING *', [Number(b.id) || 0])).rows[0];
   if (!c) return res.status(404).json({ success: false, message: 'Сертифікат не знайдено.' });
-  tellGroup(`🚫 Сертифікат №${c.id} (${certText(c, c.value)}) скасовано. ${adminWho(account)}`);
+  certTell(c, adminWho(account));
+  res.json({ success: true });
+});
+
+/* --- сертифікати у програмі клубу: продаж за касою і списання за гру --- */
+const clubCert = (method, url, fn) => app[method](url, async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    await certRoute(fn)(req, res, `${cleanText(b.admin, 60) || 'Адмін'} (програма клубу)`, b);
+  } catch (e) {
+    console.error(url, e.message);
+    if (!res.headersSent) res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+clubCert('get', '/api/club/certs', async (req, res) => {
+  res.json({ success: true, certs: req.query.code !== undefined ? await certByCode(req.query.code) : (await pool.query(`${CERT_SQL} ORDER BY c.id DESC LIMIT 30`)).rows.map(certOut) });
+});
+clubCert('post', '/api/club/cert/create', async (req, res, who, b) => {
+  const price = Number(b.price);
+  if (!(price >= 0 && price <= 100000) || !certRef(b.ref)) throw certFail(400, 'Вкажіть ціну.');
+  res.json({ success: true, cert: await certCreate(who, b, ` за ${Math.round(price * 100) / 100} грн${b.pay === 'card' ? ', картка' : ', готівка'}`) });
+});
+clubCert('post', '/api/club/cert/use', async (req, res, who, b) => {
+  if (!certRef(b.ref)) throw certFail(400, 'Немає номера сеансу.');
+  const place = cleanText(b.note, 80);
+  res.json({ success: true, cert: await certUse(who, b, place ? ` · ${place}` : '') });
+});
+// Оплату скасували або відповідь на списання не дійшла. Якщо повертати нічого — це теж успіх
+clubCert('post', '/api/club/cert/undo', async (req, res, who, b) => {
+  const ref = certRef(b.ref);
+  if (!ref) throw certFail(400, 'Немає номера сеансу.');
+  res.json({ success: true, back: !!(await certBack(who, 'ref', ref)) });
+});
+// Продаж скасовано чи гроші повернуто. fresh — лише якщо сертифікатом ще не користувались
+clubCert('post', '/api/club/cert/void', async (req, res, who, b) => {
+  const ref = certRef(b.ref);
+  if (!ref) throw certFail(400, 'Немає номера продажу.');
+  const c = (await pool.query(`UPDATE gift_certs SET voided = TRUE WHERE ref = $1 AND NOT voided AND ($2 = FALSE OR left_value = value) RETURNING *`, [ref, !!b.fresh])).rows[0];
+  if (!c && b.fresh && (await pool.query('SELECT 1 FROM gift_certs WHERE ref = $1 AND NOT voided', [ref])).rows.length) throw certFail(409, 'Цим сертифікатом уже скористалися. Можна лише повернути гроші.');
+  if (c) certTell(c, who);
   res.json({ success: true });
 });
 

@@ -1,8 +1,8 @@
 {
- "version": "1.21.43",
- "file": "/updates/PSClub-Update-1.21.43.exe",
- "sha256": "cb4a45d10e18e327cb78dadc5c3e8bacc6c25a6b741c3e0cd81c9d382d17a1e1",
- "size": 458019,
- "sig": "AZ2M+0WEfuFe72yHF9OkLt0YweETYCwdgTmMQ81B9xI0WxIAtkMhT7+KBJtZRHI9A9CpGVxVnUKdHExbQ4nUBA==",
- "notes": "Чат з клієнтами: кнопка «Чат» угорі й плашка внизу, поки хтось чекає відповіді. Підпис у чеку українською."
+ "version": "1.21.44",
+ "file": "/updates/PSClub-Update-1.21.44.exe",
+ "sha256": "54c1af5dce5ee2c1f6044e7c11bdec800bc767ace370a95cd77ec5b63193b020",
+ "size": 462197,
+ "sig": "JTXoI2sqj+ns6LsCcMfGBdDsydzeJGZM/EnyXT+qLN6dJ44rk6+amW8w5bia4sE2krxZrrtQRQCjKYU92R8QBA==",
+ "notes": "Подарункові сертифікати: кнопка «Сертифікат» у залі продає новий сертифікат через касу і перевіряє код. Під час завершення гри можна ввести код, і програма сама спише години чи суму."
 }
