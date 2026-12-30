@@ -3658,15 +3658,30 @@ app.post('/api/club/bonus/undo', async (req, res) => {
 
 // Бронювання, яке адмін створює в програмі клубу (наприклад, день народження для гостя на місці).
 // Ті самі перевірки дати, часу й вільних місць, що й на сайті; одразу підтверджене.
-app.post('/api/club/booking', async (req, res) => {
+app.post('/api/club/booking', (req, res) => {
+  if (!clubKeyOk(req, res)) return;
+  return staffBooking(req, res, String((req.body && req.body.admin) || ''), false);
+});
+// Те саме з адмін-панелі на сайті: ціну рахує сервер за тарифами
+app.post('/api/admin/booking/create', async (req, res) => {
   try {
-    if (!clubKeyOk(req, res)) return;
+    if (!authOrigin(req, res)) return;
+    const account = await requireSiteAdmin(req, res);
+    if (!account) return;
+    await staffBooking(req, res, adminWho(account), true);
+  } catch (e) {
+    console.error('admin/booking/create:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+async function staffBooking(req, res, who, onSite) {
+  try {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
-    const v = validateBooking({ ...body, totalPrice: undefined });
+    const v = validateBooking({ ...body, totalPrice: undefined }, onSite);
     if (v.error) return res.status(400).json({ success: false, message: v.error });
     const { name, phone, date, time, cart, total } = v.data;
-    const admin = String(body.admin || '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 40);
-    const comment = String(v.data.comment === 'Немає' ? '' : v.data.comment) + (admin ? `${v.data.comment === 'Немає' ? '' : ' · '}Записав(ла) в клубі: ${admin}` : '');
+    const admin = who.replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, 40);
+    const comment = String(v.data.comment === 'Немає' ? '' : v.data.comment) + (admin ? `${v.data.comment === 'Немає' ? '' : ' · '}${onSite ? 'Записав(ла) адмін' : 'Записав(ла) в клубі'}: ${admin}` : '');
     const deposit = Math.max(0, Math.min(total || 50000, Math.floor(Number(body.deposit) || 0)));
     const u = await clubFindUser(pool, phone).catch(() => null);
     const claimToken = crypto.randomBytes(8).toString('hex');
@@ -3691,18 +3706,18 @@ app.post('/api/club/booking', async (req, res) => {
       db.release();
     }
     const bday = cart.some((it) => /день народження/i.test(it.device)), em = bday ? '🎂' : '📞';
-    let msg = `<b>${em} БРОНЮВАННЯ З КЛУБУ #${newId}</b>${admin ? ` (${escapeHtml(admin)})` : ''}\n\n👤 ${escapeHtml(name)}\n📞 <code>${escapeHtml(phone)}</code>\n📅 ${escapeHtml(fmtDate(date))} о ${escapeHtml(time)}\n\n`;
+    let msg = `<b>${em} БРОНЮВАННЯ ${onSite ? 'ВІД АДМІНА' : 'З КЛУБУ'} #${newId}</b>${admin ? ` (${escapeHtml(admin)})` : ''}\n\n👤 ${escapeHtml(name)}\n📞 <code>${escapeHtml(phone)}</code>\n📅 ${escapeHtml(fmtDate(date))} о ${escapeHtml(time)}\n\n`;
     cart.forEach((it, i) => { msg += `${i + 1}. ${escapeHtml(it.device)} — ${escapeHtml(it.duration)} год — ${escapeHtml(it.price)} грн\n`; });
     msg += `\n💰 <b>${escapeHtml(total)} грн</b>${deposit ? `\n💵 Завдаток: <b>${deposit} грн</b> · залишок ${total - deposit} грн` : ''}${comment ? `\n💬 <i>${escapeHtml(comment)}</i>` : ''}\n\n✅ <b>ПІДТВЕРДЖЕНО</b>`;
     bot.sendMessage(ADMIN_CHAT_ID, msg, { parse_mode: 'HTML', reply_markup: bookingKeyboard(newId, true) }).catch((e) => console.error('club booking tg:', e.message));
-    pushToAdmins(`${em} Бронь з клубу #${newId}: ${name}, ${fmtDate(date).slice(0, 5)} о ${time}`);
+    pushToAdmins(`${em} Бронь ${onSite ? 'від адміна' : 'з клубу'} #${newId}: ${name}, ${fmtDate(date).slice(0, 5)} о ${time}`);
     if (u && u.telegram_id) bot.sendMessage(u.telegram_id, `🎮 LEVEL VR CLUB: ваше бронювання #${newId} на ${fmtDate(date)} о ${time} підтверджено. Чекаємо на вас!`).catch(() => {});
     res.json({ success: true, orderId: newId, total, linked: !!u });
   } catch (e) {
     console.error('club/booking:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
   }
-});
+}
 
 // Перенести бронювання на інший день/час (перетягування в програмі) — з перевіркою вільних місць
 app.post('/api/club/booking/move', async (req, res) => {

@@ -226,46 +226,98 @@
                 .bn-hero-stats{width:100%;justify-content:space-between}
             }
         
-            /* --- адмін-панель у новому стилі (як застосунок): неон, однакові заокруглені кути --- */
-            @font-face{font-family:KogniGearA;src:url('fonts/KogniGear/KogniGear.woff2') format('woff2');font-display:swap}
-            #acc-admin{--c:#00f0ff;--p:#ff0080;--v:#7a00ff;--pl:#ff4fa7;--ok:#2ef08f;--line:rgba(0,240,255,.25);--card:rgba(10,14,20,.86);--mono:ui-monospace,"SF Mono","Roboto Mono","DejaVu Sans Mono",monospace}
-            #acc-admin .acc-hero{clip-path:none;border-radius:22px;border:0;padding:2px;background:linear-gradient(135deg,#00f0ff,#ff0080);box-shadow:0 0 30px rgba(255,0,128,.18)}
-            #acc-admin .acc-hero>*{position:relative}
-            #acc-admin .acc-hero.adm{padding:28px;background:linear-gradient(#0a0c12,#0a0c12) padding-box,linear-gradient(135deg,#00f0ff,#ff0080) border-box;border:2px solid transparent}
-            #acc-admin .acc-label{font-weight:700;letter-spacing:.2em}#acc-admin .acc-label:before{content:"// "}
-            #acc-admin .acc-name{font-family:KogniGearA,'Noto Sans',sans-serif;font-weight:400;letter-spacing:.06em;text-transform:uppercase;color:var(--c);text-shadow:0 0 18px rgba(0,240,255,.5)}
-            #acc-admin .adm-switch{border-radius:14px;border-color:var(--line);background:rgba(0,240,255,.05);color:var(--c)}
-            #acc-admin .adm-stat{border-radius:16px;border-color:var(--line);background:rgba(0,240,255,.04)}
-            #acc-admin .adm-stat b{font-family:var(--mono);font-weight:700;text-shadow:0 0 14px currentColor}
-            #acc-admin .adm-stat b.y{color:#ffc857}#acc-admin .adm-stat b.g{color:var(--ok)}#acc-admin .adm-stat b.c{color:var(--c)}
-            #acc-admin .acc-tabs{border:1px solid var(--line);border-radius:16px;padding:5px;background:var(--card);gap:4px;align-self:flex-start}
-            #acc-admin .acc-tab{border:0;margin:0;border-radius:12px;min-height:40px;transition:background .25s,color .25s}
-            #acc-admin .acc-tab[aria-selected="true"]{background:linear-gradient(135deg,#00d5e5,#ff2f92);color:#fff;box-shadow:0 0 16px rgba(255,47,146,.4)}
-            #acc-admin .adm-day{font-weight:700;letter-spacing:.2em}#acc-admin .adm-day:before{content:"// "}
-            #acc-admin .acc-booking,#acc-admin .acc-empty,#acc-admin .acc-box,#acc-admin .adm-c{border-radius:18px;border-color:var(--line);background:var(--card)}
-            #acc-admin .acc-date{border-radius:14px;border-color:rgba(0,240,255,.45);background:rgba(0,240,255,.06)}
-            #acc-admin .acc-date b{font-family:var(--mono);color:#fff;text-shadow:0 0 12px rgba(0,240,255,.6)}
-            #acc-admin .acc-chip{border-radius:9px}
-            #acc-admin .adm-acts{border-top-color:rgba(255,255,255,.07)}
-            #acc-admin .adm-btn,#acc-admin .adm-pill{border-radius:12px;background:rgba(255,255,255,.03)}
-            #acc-admin .adm-btn.ok{background:rgba(46,240,143,.08);border-color:rgba(46,240,143,.55);color:var(--ok)}
-            #acc-admin .adm-btn.no{background:rgba(255,0,80,.06)}
-            #acc-admin .adm-pill[aria-pressed="true"]{background:linear-gradient(135deg,#00d5e5,#ff2f92);border-color:transparent;color:#fff}
-            #acc-admin .adm-form{border-radius:16px;border-color:var(--line)}
-            #acc-admin .adm-form input,#acc-admin .adm-form select,#acc-admin .adm-filters input,#acc-admin .adm-note,#acc-admin .acc-box input{border-radius:12px}
-            #acc-admin .adm-kv div{border-radius:14px;border-color:var(--line)}
-            #acc-admin .adm-kv b{font-family:var(--mono)}
-            #acc-admin .adm-scroll{border-radius:18px;border:1px solid var(--line)}
-            #acc-admin .adm-table{border:0;background:var(--card)}
-            #acc-admin .adm-table tbody tr:hover td,#acc-admin .adm-table tr.sel td{background:rgba(0,240,255,.07)}
-            #acc-admin .adm-c.sel{border-color:var(--c);box-shadow:0 0 14px rgba(0,240,255,.2)}
-            #acc-admin .acc-save{border-radius:14px;background:linear-gradient(135deg,var(--p),var(--v));color:#fff;box-shadow:0 0 20px rgba(255,0,128,.35)}
-            #acc-admin .acc-save:hover{filter:brightness(1.1);background:linear-gradient(135deg,var(--p),var(--v))}
-            #acc-admin .acc-cta{border-radius:14px}
-            #acc-admin .acc-logout{border-radius:14px}
-            #acc-admin .adm-games>*{border-radius:16px}
-            #acc-admin .adm-src{border-radius:7px}
-            @media (max-width:600px){#acc-admin .acc-hero.adm{padding:20px}#acc-admin .adm-stat{padding:12px 14px}#acc-admin .adm-stat b{font-size:28px}#acc-admin .adm-stat span{letter-spacing:.5px;font-size:11px;hyphens:auto}#acc-admin .acc-name{font-size:24px}}
+            /* --- адмін-панель: той самий стиль, що й кабінет клієнта --- */
+            #acc-admin{--b:#42BFDD;--r:#BB1552;--cr:#FCEAD6}
+            #acc-admin .acc-hero.adm{display:flex;flex-direction:column;gap:0;align-items:stretch;background:#0b0b0b;border:0;padding:0;clip-path:polygon(24px 0,100% 0,100% calc(100% - 24px),calc(100% - 24px) 100%,0 100%,0 24px)}
+            #acc-admin .adm-top{padding:34px 36px 26px;align-items:center}
+            #acc-admin .acc-label{color:var(--b)}
+            #acc-admin .acc-name{font-family:'KogniGear','Noto Sans',sans-serif;font-weight:400;font-size:clamp(28px,3.2vw,42px);text-transform:uppercase;color:var(--cr);overflow-wrap:anywhere}
+            #acc-admin .adm-switch{border:0;background:#1c1c1c;color:#ddd;padding:0 24px;clip-path:polygon(0 0,94% 0,100% 30%,100% 100%,6% 100%,0 70%)}
+            #acc-admin .adm-switch:hover{background:var(--cr);color:var(--r)}
+            #acc-admin .adm-top-acts{display:flex;gap:10px;flex-wrap:wrap}
+            #acc-admin .adm-duty-off,#acc-admin #adm-duty[aria-pressed=true]{background:#FFC857;color:#000}
+            #acc-admin .adm-new{border-left-color:var(--r)}#acc-admin .adm-new .adm-form{padding:0;border:0;background:none;gap:12px}
+            #acc-admin .adm-new h3,#acc-admin .hl-top h3{margin:0;flex:1 1 100%;font:400 20px 'KogniGear','Noto Sans',sans-serif;color:var(--cr);text-transform:none}
+            #acc-admin .fld{display:flex;flex-direction:column;gap:6px;flex:1 1 150px;min-width:0;font-size:13px;color:#A9B4BC}#acc-admin .fld.w{flex-basis:100%}
+            #acc-admin .fld input,#acc-admin .fld select,#acc-admin .fld textarea{width:100%;min-width:0;flex:none}
+            #acc-admin .fld textarea{min-height:80px;box-sizing:border-box;padding:10px;border:1px solid #3a3a3a;color:#fff;font:16px 'Noto Sans',sans-serif;resize:vertical}
+            #acc-admin .chk{display:flex;align-items:center;gap:10px;flex:1 1 100%;min-height:44px;color:#ddd;font-size:15px}#acc-admin .chk input{width:20px;height:20px;min-height:0;accent-color:var(--b)}
+            #acc-admin .adm-total{flex:1 1 auto;color:var(--cr);font-size:18px;font-weight:700}
+            #acc-admin .adm-av{flex:1 1 100%}#acc-admin .adm-av:empty{display:none}
+            #acc-admin .acc-booking.ev{border-left-color:#E0246C;background:linear-gradient(100deg,#0c0c0c 60%,#3a0a1d)}
+            #acc-admin .hl-top{display:flex;gap:10px 28px;flex-wrap:wrap;align-items:baseline;background:#0c0c0c;border:1px solid #333;border-left:3px solid var(--b);padding:20px}
+            #acc-admin .hl-top>div b{display:block;font-size:26px;color:#fff}#acc-admin .hl-top>div span{font-size:13px;color:#A9B4BC}
+            #acc-admin .hl-top>p{margin:0;flex:1 1 100%;font-size:14px;color:#A9B4BC;line-height:1.5}#acc-admin .hl-top>p.bad{color:#FF7AA5}#acc-admin .hl-top>p.warn{color:#FFC857}
+            #acc-admin .hl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(138px,100%),1fr));gap:12px}
+            #acc-admin .hl-p{background:#0c0c0c;border:1px solid #333;border-left:3px solid #444;padding:16px;display:flex;flex-direction:column;gap:6px;min-height:118px;box-sizing:border-box}
+            #acc-admin .hl-p strong{color:#fff;font-size:16px}#acc-admin .hl-p b{font-size:28px;line-height:1.1;color:#fff;font-variant-numeric:tabular-nums}#acc-admin .hl-p span{font-size:13px;color:#A9B4BC}
+            #acc-admin .hl-p.free b{color:#6f7a80;font-size:20px}#acc-admin .hl-p.busy{border-left-color:var(--b)}#acc-admin .hl-p.warn{border-left-color:#FFC857}#acc-admin .hl-p.warn b{color:#FFC857}
+            #acc-admin .hl-p.over{border-color:var(--r);background:#25060f}#acc-admin .hl-p.over b{color:#FF7AA5}#acc-admin .hl-p.pause b{color:#A9B4BC}
+            /* блакитна смуга з цифрами під косою лінією */
+            #acc-admin .adm-stats{gap:0;box-sizing:border-box;background:var(--b);padding:48px 36px 28px;clip-path:polygon(0 32px,100% 0,100% 100%,0 100%)}
+            #acc-admin .adm-stat{background:none;border:0;border-left:2px solid rgba(4,22,28,.28);padding:2px 18px}
+            #acc-admin .adm-stat:first-child{border-left:0;padding-left:0}
+            #acc-admin .adm-stat b{font-family:'KogniGear','Noto Sans',sans-serif;font-weight:400;font-size:40px;color:#000;white-space:nowrap}
+            #acc-admin .adm-stat span{color:#04161c;font-weight:700;letter-spacing:1px}
+            #acc-admin .adm-stat.hot b{align-self:flex-start;background:var(--r);color:var(--cr);padding:2px 12px;margin:-2px 0}
+            #acc-admin .acc-tabs{border:0;gap:10px;flex-wrap:wrap}
+            #acc-admin .acc-list .acc-msg:empty{display:none}
+            #acc-admin .acc-tab{border:0;margin:0;background:#141414;color:#ccc;clip-path:polygon(0 0,90% 0,100% 30%,100% 100%,10% 100%,0 70%);padding:0 24px}
+            #acc-admin .acc-tab:hover{color:#fff;background:#222}
+            #acc-admin .acc-tab[aria-selected=true]{background:var(--r);color:var(--cr)}
+            #acc-admin .adm-day{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:space-between;align-items:baseline;margin:14px 0 -4px;color:var(--b);font-weight:700;font-size:14px;letter-spacing:2px}
+            #acc-admin .adm-day em{font-style:normal;font-weight:600;font-size:13px;letter-spacing:0;text-transform:none;color:#A9B4BC}
+            #acc-admin .acc-booking,#acc-admin .acc-box,#acc-admin .acc-empty,#acc-admin .adm-game,#acc-admin .adm-c{background:#0c0c0c;border:1px solid #333;border-left:3px solid var(--b);clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px)}
+            #acc-admin .acc-booking.wait{border-left-color:#FFC857}
+            #acc-admin .acc-booking.sel,#acc-admin .adm-c.sel{background:#0d1a1f;border-color:var(--b)}
+            #acc-admin .acc-date{background:var(--b);border:0;padding:10px 0;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+            #acc-admin .acc-date b{color:#000}#acc-admin .acc-date span{color:#04161c;font-weight:700;letter-spacing:0;text-transform:none}
+            #acc-admin .acc-info{gap:6px}#acc-admin .acc-info strong{font-size:17px}
+            #acc-admin .acc-info span{font-size:14px;line-height:1.45}
+            #acc-admin .acc-info span.acc-price{color:var(--b);font-weight:600}
+            #acc-admin .adm-comment{font-style:normal;padding:8px 12px;background:#161616;border-left:2px solid #555;color:#ddd!important}
+            #acc-admin .adm-who{color:var(--cr);text-decoration-color:rgba(252,234,214,.4)}#acc-admin .adm-who:hover{color:#fff}
+            #acc-admin .adm-phone{color:#ccc;font-weight:500}#acc-admin .adm-phone:hover{color:#fff;text-decoration:underline}
+            #acc-admin .adm-acts{border-top-color:#262626}
+            #acc-admin .adm-btn{border-color:#3a3a3a;background:#151515}#acc-admin .adm-btn:hover{border-color:var(--b);color:#fff}
+            #acc-admin .adm-btn.no{border-color:#5a2338;color:#FF7AA5;background:none}#acc-admin .adm-btn.no:hover{border-color:#FF7AA5}
+            #acc-admin .adm-btn.ok{border:0;background:var(--r);color:var(--cr);padding:0 22px;clip-path:polygon(0 0,94% 0,100% 30%,100% 100%,6% 100%,0 70%)}
+            #acc-admin .adm-btn.ok:hover{background:var(--cr);color:var(--r)}
+            #acc-admin .adm-form{background:#080808;border-color:#2c2c2c}
+            #acc-admin .adm-pill{border-color:#3a3a3a;background:#0c0c0c;color:#ccc}
+            #acc-admin .adm-pill[aria-pressed="true"]{background:var(--b);border-color:var(--b);color:#000}
+            #acc-admin input,#acc-admin select,#acc-admin textarea{background:#101010;border-color:#3a3a3a}
+            #acc-admin input:focus,#acc-admin select:focus,#acc-admin textarea:focus{border-color:var(--b)}
+            #acc-admin .adm-scroll{border:1px solid #333;border-left:3px solid var(--b);background:#0c0c0c}
+            #acc-admin .adm-table{border:0;background:none}
+            #acc-admin .adm-table th{color:var(--b);border-bottom-color:#333;letter-spacing:0;padding:12px 9px}
+            #acc-admin .adm-table td{border-bottom-color:#1f1f1f;padding:13px 9px;font-size:13px}#acc-admin .adm-table td:first-child{white-space:normal;overflow-wrap:anywhere;min-width:110px}#acc-admin .adm-table th:first-child,#acc-admin .adm-table td:first-child{padding-left:14px}
+            #acc-admin .adm-table tbody tr:hover td,#acc-admin .adm-table tr.sel td{background:rgba(66,191,221,.1)}
+            #acc-admin .adm-c i{color:var(--b)}
+            #acc-admin .adm-sub{color:var(--b);font-weight:700;letter-spacing:2px}
+            #acc-admin .adm-game img{border-color:#333}
+            #acc-admin .acc-box h2{font-family:'KogniGear','Noto Sans',sans-serif;font-weight:400;font-size:20px;color:var(--cr);overflow-wrap:anywhere}
+            #acc-admin .acc-box label{color:var(--b);letter-spacing:1px;font-weight:700}
+            #acc-admin .adm-kv{gap:1px;background:#2c2c2c;border:1px solid #2c2c2c}
+            #acc-admin .adm-kv div{background:#101010;border:0}#acc-admin .adm-kv span{letter-spacing:0;text-transform:none;font-size:13px}
+            #acc-admin .adm-hist em{color:var(--b)}#acc-admin .adm-hist div{border-bottom-color:#262626}
+            #acc-admin .bn-hist{background:#101010;border-color:#2c2c2c}
+            #acc-admin .acc-save{background:var(--r);color:var(--cr);clip-path:polygon(0 0,94% 0,100% 30%,100% 100%,6% 100%,0 70%)}#acc-admin .acc-save:hover{background:var(--cr);color:var(--r)}
+            #acc-admin .acc-logout{border-color:#3a3a3a;background:#0c0c0c}
+            @media (min-width:993px){
+                #acc-admin .acc-side{position:sticky;top:110px;max-height:calc(100vh - 130px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#333 transparent}
+                /* шапка сайту їде поверх кабінету: щільне тло, щоб тексти не змішувались */
+                .birthday-header .menu{background:#0b0b0b}
+            }
+            @media (max-width:600px){
+                #acc-admin .adm-top{padding:26px 20px 20px}
+                #acc-admin .adm-stats{grid-template-columns:1fr 1fr;gap:18px 0;padding:44px 20px 24px}
+                #acc-admin .adm-stat{padding:0 12px}#acc-admin .adm-stat:nth-child(odd){border-left:0;padding-left:0}
+                #acc-admin .adm-stat b{font-size:30px}#acc-admin .adm-stat span{font-size:12px;letter-spacing:0;text-transform:none}
+                #acc-admin .acc-tabs{gap:4px}#acc-admin .acc-tab{padding:0 8px;font-size:13px}
+                #acc-admin .adm-acts .adm-btn{flex:1 1 auto;justify-content:center;min-height:44px}
+                #acc-admin .acc-date.adm-time{flex-basis:80px}
+            }
 
             .rd-list{display:flex;flex-direction:column;gap:10px}
             #rd-msg:empty{display:none}
@@ -488,7 +540,10 @@
                         <h2 class="acc-name" id="adm-hello"></h2>
                         <span class="acc-sub">Ви увійшли як адміністратор клубу</span>
                     </div>
-                    <a class="adm-switch" href="account.html?view=client">Мій кабінет клієнта →</a>
+                    <div class="adm-top-acts">
+                        <button type="button" class="adm-switch" id="adm-duty" aria-pressed="false">На зміні</button>
+                        <a class="adm-switch" href="account.html?view=client">Мій кабінет клієнта →</a>
+                    </div>
                 </div>
                 <div class="adm-stats">
                     <div class="adm-stat"><b class="c" id="adm-s-today">–</b><span>бронювань сьогодні</span></div>
@@ -502,10 +557,24 @@
                 <div class="acc-main">
                     <div class="acc-tabs" role="tablist" aria-label="Адмін-панель">
                         <button type="button" class="acc-tab" role="tab" id="adm-tab-b" aria-controls="adm-bookings" aria-selected="true">Бронювання</button>
+                        <button type="button" class="acc-tab" role="tab" id="adm-tab-h" aria-controls="adm-hall" aria-selected="false">Зал</button>
                         <button type="button" class="acc-tab" role="tab" id="adm-tab-c" aria-controls="adm-clients" aria-selected="false">Клієнти</button>
+                        <button type="button" class="acc-tab" role="tab" id="adm-tab-e" aria-controls="adm-events" aria-selected="false">Події</button>
                         <button type="button" class="acc-tab" role="tab" id="adm-tab-g" aria-controls="adm-games" aria-selected="false">Ігри</button>
                     </div>
-                    <div class="acc-list" id="adm-bookings" role="tabpanel" aria-labelledby="adm-tab-b"></div>
+                    <div class="acc-list" id="adm-b-panel" role="tabpanel" aria-labelledby="adm-tab-b">
+                        <div class="adm-filters">
+                            <button type="button" class="adm-btn ok" id="adm-new">+ Нова бронь</button>
+                            <input type="search" id="adm-b-search" placeholder="Ім'я, телефон або № броні" aria-label="Пошук бронювання">
+                        </div>
+                        <div class="acc-booking adm-new" id="adm-new-box" hidden></div>
+                        <div class="adm-filters" id="adm-b-pills"></div>
+                        <div class="acc-list" id="adm-bookings"></div>
+                        <button type="button" class="adm-btn adm-more" id="adm-test">Перевірити тестовою бронню</button>
+                        <p class="acc-msg" id="adm-test-msg" role="status"></p>
+                    </div>
+                    <div class="acc-list" id="adm-hall" role="tabpanel" aria-labelledby="adm-tab-h" hidden></div>
+                    <div class="acc-list" id="adm-events" role="tabpanel" aria-labelledby="adm-tab-e" hidden></div>
                     <div class="acc-list" id="adm-clients" role="tabpanel" aria-labelledby="adm-tab-c" hidden>
                         <div class="adm-filters">
                             <input type="search" id="adm-search" placeholder="Пошук: ім'я або телефон" aria-label="Пошук клієнта">
@@ -1264,7 +1333,7 @@
             }
 
             /* ================= АДМІН-ПАНЕЛЬ ================= */
-            const adm = { today: '', bookings: [], clients: null, filter: 'all', tail: '', user: null };
+            const adm = { today: '', bookings: [], bf: 'all', clients: null, filter: 'all', tail: '', user: null };
             const money = (n) => (Number(n) || 0).toLocaleString('uk-UA').replace(/ /g, ' ');
             const ddmm = (d) => { const p = String(d || '').split('-'); return p.length === 3 ? `${p[2]}.${p[1]}` : ''; };
             const MONTHS_FULL = ['січень', 'лютий', 'березень', 'квітень', 'травень', 'червень', 'липень', 'серпень', 'вересень', 'жовтень', 'листопад', 'грудень'];
@@ -1314,7 +1383,7 @@
             const doneNote = (r, what) => what + (r.data.clientNotified ? ' Клієнту надіслано повідомлення в Telegram.' : ' Клієнт не підключений до бота: повідомте його вручну.');
 
             function admBookingCard(b) {
-                const row = el('article', 'acc-booking' + (b.tail && b.tail === adm.tail ? ' sel' : ''));
+                const row = el('article', 'acc-booking' + (b.confirmed ? '' : ' wait') + (b.tail && b.tail === adm.tail ? ' sel' : ''));
                 row.dataset.tail = b.tail;
                 const items = b.items || [];
                 const longest = Math.max(1, ...items.map((i) => Number(i.duration) || 0));
@@ -1425,18 +1494,250 @@
                 return row;
             }
 
+            const nextDay = (d) => { const p = String(d).split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2] + 1)).toISOString().slice(0, 10); };
+            const mkBtn = (cls, text, fn) => { const b = el('button', cls, text); b.type = 'button'; b.addEventListener('click', fn); return b; };
+            const fld = (label, input, wide) => { const l = el('label', 'fld' + (wide ? ' w' : ''), label); l.appendChild(input); return l; };
+            const inp = (type, value, attrs) => { const i = el(type === 'textarea' ? 'textarea' : 'input'); if (type !== 'textarea') i.type = type; i.value = value === undefined || value === null ? '' : value; Object.assign(i, attrs || {}); return i; };
+            const sel = (list, value) => { const s = el('select'); list.forEach(([v, t]) => { const o = el('option', '', t); o.value = v; s.appendChild(o); }); s.value = value; return s; };
+
+            // Турнір чи подія, що займає приставки
+            function holdCard(h) {
+                const row = el('article', 'acc-booking ev'), box = el('div', 'acc-date adm-time'), info = el('div', 'acc-info');
+                box.append(el('b', '', h.time), el('span', '', h.end ? 'до ' + h.end : ''));
+                info.append(el('strong', '', h.name), el('span', '', `Подія клубу · зайнято місць: ${h.items.length}`), el('span', 'acc-price', `${h.count}${h.slots ? ' з ' + h.slots : ''} записались`));
+                row.append(box, info, mkBtn('adm-btn', 'До подій', () => selectAdmTab('e')));
+                return row;
+            }
+
+            /* --- нова бронь: клієнт подзвонив або стоїть поруч --- */
+            const PLACES = [['PlayStation 5 PRO', 'PlayStation 5'], ['VIP кімната (PS5 + VR)', 'VIP кімната'], ['Oculus 2', 'Oculus 2'], ['PS VR2', 'PS VR2']];
+            function newBooking(name, phone) {
+                const box = $('adm-new-box');
+                box.hidden = false;
+                box.textContent = '';
+                const f = el('div', 'adm-form');
+                const n = inp('text', name, { maxLength: 60, autocomplete: 'off' }), p = inp('tel', phone || '+380', { maxLength: 25, autocomplete: 'off' });
+                const d = inp('date', adm.today, { min: adm.today }), t = el('select');
+                timeOptions(t, '10:00');
+                const k = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Kyiv' })), soon = Math.ceil((k.getHours() * 60 + k.getMinutes() + 1) / 30) * 30;
+                if (soon > 600 && soon <= 1260) t.value = hhmm(soon); else if (soon > 1260) d.value = nextDay(adm.today);
+                const what = sel(PLACES, PLACES[0][0]), many = sel([1, 2, 3].map((x) => [x, x]), 1), players = sel([[1, '1 гравець'], [2, '2 гравці']], 1), hours = sel([1, 2, 3, 4, 5, 6].map((x) => [x, x + ' год']), 1);
+                const note = inp('text', '', { maxLength: 300 });
+                const av = el('div', 'adm-av'), total = el('span', 'adm-total'), msg = el('p', 'acc-msg');
+                msg.setAttribute('role', 'status');
+                const fMany = fld('Скільки місць', many), fPl = fld('Гравців на приставці', players);
+                const cart = () => Array.from({ length: what.value.startsWith('VIP') || what.value === 'PS VR2' ? 1 : Number(many.value) }, () => ({ device: what.value, duration: Number(hours.value), persons: what.value.startsWith('PlayStation') ? Number(players.value) : 1, price: 0 }));
+                let timer = 0, seq = 0;
+                const check = () => {
+                    const ps = what.value.startsWith('PlayStation'), one = what.value.startsWith('VIP') || what.value === 'PS VR2';
+                    fMany.hidden = one; fPl.hidden = !ps;
+                    fMany.style.display = one ? 'none' : ''; fPl.style.display = ps ? '' : 'none';
+                    const items = cart();
+                    total.textContent = money(cartFromItems(items).reduce((a, i) => a + i.price, 0)) + ' грн';
+                    clearTimeout(timer);
+                    timer = setTimeout(async () => {
+                        const my = ++seq;
+                        if (!d.value) return;
+                        try {
+                            const r = await fetchAvailability(d.value, t.value, items);
+                            if (my !== seq) return;
+                            r.hasCart = true; r.wait = false;
+                            renderAvailability(av, r, (x) => { timeOptions(t, x); check(); });
+                        } catch (e) { av.textContent = ''; }
+                    }, 300);
+                };
+                [d, t, what, many, players, hours].forEach((x) => x.addEventListener('change', check));
+                const go = mkBtn('adm-btn ok', 'Записати', async () => {
+                    const r = await act('/api/admin/booking/create', { name: n.value, phone: p.value, date: d.value, time: t.value, cart: cart(), comment: note.value }, msg, go);
+                    if (!r || !r.data.success) return;
+                    box.textContent = '';
+                    box.append(el('p', 'acc-msg ok', `Записано: бронь #${r.data.orderId}, ${ddmm(d.value)} о ${t.value}, ${money(r.data.total)} грн.${r.data.linked ? ' Бали прийдуть клієнту на рахунок.' : ''}`), mkBtn('adm-btn', 'Закрити', () => { box.hidden = true; }));
+                    loadAdmin();
+                });
+                f.append(el('h3', '', 'Нова бронь'), fld("Ім'я", n), fld('Телефон', p), fld('Дата', d), fld('Час', t), fld('Що бронюємо', what), fMany, fPl, fld('Тривалість', hours), fld("Коментар (необов'язково)", note, true), av, total, go, mkBtn('adm-btn', 'Закрити', () => { box.hidden = true; }), msg);
+                box.appendChild(f);
+                check();
+                box.scrollIntoView({ block: 'center' });
+                if (!name) n.focus({ preventScroll: true });
+            }
+            $('adm-new').addEventListener('click', () => newBooking());
+            $('adm-b-search').addEventListener('input', renderBookings);
+            $('adm-test').addEventListener('click', async () => {
+                const m = $('adm-test-msg');
+                const r = await act('/api/admin/test-booking', {}, m, $('adm-test'));
+                if (r && r.data.success) { setMsgEl(m, `Тестова бронь #${r.data.id} створена, зникне сама за 30 хв. У Telegram-групу: ${r.data.telegram ? 'надіслано' : 'не надіслано'}. Сповіщення на телефон: ${r.data.push ? 'надіслано' : 'ні, увімкніть їх у застосунку'}.`, r.data.telegram); loadAdmin(); }
+            });
+
+            /* --- на зміні / вихідний: чи приходять сповіщення на телефон --- */
+            function renderDuty() {
+                const until = adm.user && adm.user.offUntil ? new Date(adm.user.offUntil) : null, off = !!(until && until > new Date());
+                const b = $('adm-duty');
+                b.setAttribute('aria-pressed', String(off));
+                b.textContent = off ? 'Вихідний до ' + until.toLocaleString('uk-UA', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' }) : 'На зміні';
+                b.title = off ? 'Сповіщення на телефон вимкнені. Натисніть, щоб увімкнути' : 'Сповіщення на телефон приходять. Натисніть, щоб вимкнути до завтра 06:00';
+            }
+            $('adm-duty').addEventListener('click', async () => {
+                const b = $('adm-duty'), off = b.getAttribute('aria-pressed') === 'true';
+                if (!off && !confirm('Ви вихідний? Сповіщення на ваш телефон не приходитимуть до завтра 06:00.')) return;
+                const r = await act('/api/admin/offduty', { on: !off }, null, b);
+                if (r && r.data.success) { adm.user.offUntil = r.data.offUntil; renderDuty(); }
+            });
+
+            /* --- зал наживо --- */
+            const hall = { j: null, got: 0, err: false };
+            async function loadHall() {
+                if (!hall.j) renderHall();
+                try {
+                    const r = await api('/api/admin/hall');
+                    if (authFail(r)) return;
+                    if (!r.data.success) throw new Error('server');
+                    hall.j = r.data; hall.got = Date.now(); hall.err = false;
+                } catch (e) { hall.err = true; }
+                renderHall();
+            }
+            const hms = (ms) => { const m = Math.max(0, Math.floor(ms / 6e4)); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+            const kyivTime = (ts) => new Date(ts).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' });
+            function renderHall() {
+                const box = $('adm-hall'), j = hall.j;
+                box.textContent = '';
+                if (!j) { box.appendChild(el('p', 'acc-empty', hall.err ? NO_NET : 'Завантаження...')); return; }
+                const H = j.hall, now = Date.now() + (j.now - hall.got);
+                if (!H) { box.appendChild(el('p', 'acc-empty', "Програма в клубі ще не надіслала стан залу. Він з'явиться, коли в клубі запустять PS Клуб.")); return; }
+                const stale = hall.err || now - j.at > 75e3, P = H.places || [];
+                const top = el('div', 'hl-top');
+                top.appendChild(el('h3', '', 'Зал зараз'));
+                [[`${P.filter((p) => p.busy).length} з ${P.length}`, 'місць зайнято'], [money(Math.round(H.totals.cash)) + ' грн', 'готівка'], [money(Math.round(H.totals.card)) + ' грн', 'картка']].forEach(([v, l]) => { const c = el('div'); c.append(el('b', '', v), el('span', '', l)); top.appendChild(c); });
+                top.appendChild(el('p', stale ? 'bad' : '', stale ? `Програма не на зв'язку з ${kyivTime(j.at)}, дані можуть бути старі.` : `Оновлено о ${kyivTime(j.at)}${H.admin ? ' · на зміні ' + H.admin : ''}`));
+                if (H.power && H.power.text) top.appendChild(el('p', H.paused || H.power.state !== 'on' ? 'warn' : '', H.power.text));
+                const W = (j.power && j.power.days && j.power.days[adm.today]) || null, hm = (m) => m >= 1440 ? '24:00' : hhmm(m);
+                if (W) top.appendChild(el('p', '', W.length ? 'Сьогодні без світла за графіком: ' + W.map(([a, b]) => `${hm(a)}–${hm(b)}`).join(', ') : 'Сьогодні за графіком світло весь день.'));
+                if (j.cmd && now - j.cmd.at < 6e5) top.appendChild(el('p', 'warn', `Команду «${j.cmd.action === 'off' ? 'немає світла' : 'світло дали'}» надіслано, чекаємо програму.`));
+                const msg = el('p', 'acc-msg');
+                const pw = mkBtn('adm-btn' + (H.paused ? ' ok' : ' no'), H.paused ? 'Світло дали, продовжити сеанси' : 'Немає світла, пауза всім', async () => {
+                    if (!confirm(H.paused ? 'Світло дали? Сеанси продовжаться, гравцям повернеться час паузи.' : 'Поставити всі сеанси в клубі на паузу через відсутність світла?')) return;
+                    const r = await act('/api/admin/hall/power', { action: H.paused ? 'on' : 'off' }, msg, pw);
+                    if (r && r.data.success) loadHall();
+                });
+                pw.disabled = stale;
+                top.append(pw, msg);
+                const g = el('div', 'hl');
+                P.forEach((p) => {
+                    const left = p.end ? p.end - now : null;
+                    const c = el('div', 'hl-p ' + (!p.busy ? 'free' : p.paused ? 'pause' : left !== null && left <= 0 ? 'over' : p.warn ? 'warn' : 'busy'));
+                    c.append(el('strong', '', p.name), el('b', '', !p.busy ? 'Вільно' : p.paused ? 'Пауза' : left !== null ? (left > 0 ? hms(left) : 'Час вийшов') : hms(now - p.start)));
+                    if (p.busy) c.appendChild(el('span', '', [p.free ? 'адмін-сеанс' : p.tariff, p.end ? 'до ' + kyivTime(p.end) : 'без кінця', p.joy > 1 ? p.joy + ' джойстики' : ''].filter(Boolean).join(' · ')));
+                    else if (p.tariff) c.appendChild(el('span', '', p.tariff));
+                    if (p.busy && p.amount) c.appendChild(el('span', '', money(p.amount) + ' грн'));
+                    g.appendChild(c);
+                });
+                box.append(top, g, el('p', 'acc-hint', 'Почати чи закінчити сеанс можна лише в програмі в клубі.'));
+            }
+            setInterval(() => { if (!$('acc-admin').hidden && !$('adm-hall').hidden && !document.hidden) loadHall(); }, 15000);
+
+            /* --- турніри й події --- */
+            const evs = { list: null };
+            async function loadAdmEvents() {
+                const box = $('adm-events');
+                if (box.querySelector('.adm-new')) return; // форма відкрита
+                if (!evs.list) { box.textContent = ''; box.appendChild(el('p', 'acc-empty', 'Завантаження...')); }
+                try {
+                    const r = await api('/api/admin/events');
+                    if (authFail(r)) return;
+                    if (!r.data.success) throw new Error('server');
+                    evs.list = r.data.events;
+                    renderAdmEvents();
+                } catch (e) { box.textContent = ''; box.appendChild(el('p', 'acc-empty', 'Не вдалося завантажити події. Спробуйте ще раз.')); }
+            }
+            function renderAdmEvents() {
+                const box = $('adm-events');
+                box.textContent = '';
+                const bar = el('div', 'adm-filters');
+                bar.appendChild(mkBtn('adm-btn ok', '+ Новий турнір або подія', () => eventForm(null, bar)));
+                box.appendChild(bar);
+                if (!evs.list.length) box.appendChild(el('p', 'acc-empty', "Подій ще немає. Нова подія одразу з'явиться на сайті й у застосунку."));
+                evs.list.forEach((e) => {
+                    const past = e.date < adm.today, p = e.date.split('-').map(Number);
+                    const row = el('article', 'acc-booking' + (past ? '' : ' ev')), d = el('div', 'acc-date'), info = el('div', 'acc-info'), acts = el('div', 'adm-acts');
+                    d.append(el('b', '', String(p[2])), el('span', '', MONTHS[p[1] - 1] || ''));
+                    info.append(el('strong', '', e.title), el('span', '', `${e.kindName} · ${e.time}${e.end ? '–' + e.end : ''}${e.fee ? ' · внесок ' + money(e.fee) + ' грн' : ''}`));
+                    if (e.ps5 || e.vip) info.appendChild(el('span', '', 'Зайнято: ' + [e.ps5 ? e.ps5 + ' PS5' : '', e.vip ? 'VIP' : ''].filter(Boolean).join(' і ')));
+                    info.appendChild(el('span', 'acc-price', `${e.count}${e.slots ? ' з ' + e.slots : ''} записались`));
+                    row.append(d, info, el('span', 'acc-chip ' + (past ? 'done' : e.active ? 'ok' : 'wait'), past ? 'Минула' : e.active ? 'На сайті' : 'Прихована'));
+                    const msg = el('p', 'acc-msg');
+                    if (e.regs.length) {
+                        const list = el('div', 'adm-form'); list.hidden = true;
+                        const h = el('div', 'adm-hist'); h.style.flex = '1 1 100%';
+                        e.regs.forEach((g, i) => { const x = el('div'), a = el('a', 'adm-phone', g.phone); a.href = telHref(g.phone); x.append(el('span', '', `${i + 1}. ${g.name || 'Без імені'}`), a); h.appendChild(x); });
+                        list.appendChild(h);
+                        acts.appendChild(mkBtn('adm-btn', 'Учасники', () => { list.hidden = !list.hidden; }));
+                        row.list = list;
+                    }
+                    if (e.kind === 'tournament') { const a = el('a', 'adm-btn', past ? 'Підсумки й нагороди' : 'Провести турнір'); a.href = 'app.html#adm'; a.title = 'Сітка турніру — у застосунку, вкладка «Події»'; acts.appendChild(a); }
+                    acts.append(mkBtn('adm-btn', 'Змінити', () => eventForm(e, row)), mkBtn('adm-btn no', 'Видалити', async (x) => {
+                        if (!confirm(`Видалити «${e.title}»?${e.count ? ' Записи учасників (' + e.count + ') теж зникнуть.' : ''}`)) return;
+                        const r = await act('/api/admin/events/delete', { id: e.id }, msg, x.currentTarget);
+                        if (r && r.data.success) { loadAdmEvents(); loadAdmin(true); }
+                    }));
+                    row.append(acts);
+                    if (row.list) row.appendChild(row.list);
+                    row.appendChild(msg);
+                    box.appendChild(row);
+                });
+            }
+            function eventForm(e, at) {
+                $('adm-events').querySelectorAll('.adm-new').forEach((x) => x.remove());
+                const v = e || { kind: 'tournament', title: '', date: '', time: '15:00', end: '17:00', fee: 0, prize: '', slots: 16, info: '', active: true, ps5: 2, vip: 0 };
+                const box = el('div', 'acc-booking adm-new'), f = el('div', 'adm-form'), msg = el('p', 'acc-msg');
+                msg.setAttribute('role', 'status');
+                const kind = sel([['tournament', 'Турнір'], ['event', 'Подія']], v.kind), title = inp('text', v.title, { maxLength: 120, placeholder: 'Турнір EA FC 26 1×1' });
+                const d = inp('date', v.date, e ? {} : { min: adm.today }), t = inp('time', v.time), end = inp('time', v.end), fee = inp('number', v.fee || '', { min: 0 }), slots = inp('number', v.slots || '', { min: 0 });
+                const prize = inp('text', v.prize, { maxLength: 200, placeholder: '1000 грн + 2 год VIP' }), info = inp('textarea', v.info, { maxLength: 1000 });
+                const ps5 = sel([0, 1, 2, 3].map((x) => [x, x ? x + ' PS5' : 'Не займати']), v.ps5 || 0), vip = sel([[0, 'Не займати'], [1, 'Зайняти']], v.vip ? 1 : 0);
+                const on = inp('checkbox'), chk = el('label', 'chk'); on.checked = v.active !== false; chk.append(on, document.createTextNode('Показувати клієнтам'));
+                const save = async (force) => {
+                    const r = await act('/api/admin/events/save', { id: e ? e.id : 0, kind: kind.value, title: title.value, date: d.value, time: t.value, end: end.value, fee: fee.value, slots: slots.value, prize: prize.value, info: info.value, active: on.checked, ps5: Number(ps5.value), vip: Number(vip.value), force: !!force }, msg, go);
+                    if (!r) return;
+                    if (r.data.code === 'BUSY' && !force) { if (confirm(r.data.message + '\n\nЗайняти приставки все одно?')) save(true); return; }
+                    if (r.data.success) { box.remove(); loadAdmEvents(); loadAdmin(true); }
+                };
+                const go = mkBtn('adm-btn ok', 'Зберегти', () => save(false));
+                f.append(el('h3', '', e ? 'Змінити подію' : 'Нова подія'), fld('Тип', kind), fld('Назва', title), fld('Дата', d), fld('Початок', t), fld('Кінець', end), fld('Зайняти приставки', ps5), fld('VIP кімната', vip), fld('Внесок, грн', fee), fld('Місць (порожньо — без ліміту)', slots),
+                    fld('Призи', prize, true), fld('Опис для клієнтів', info, true), chk, go, mkBtn('adm-btn', 'Закрити', () => box.remove()), msg);
+                box.appendChild(f);
+                at.after(box);
+                box.scrollIntoView({ block: 'start' });
+            }
+
             function renderBookings() {
                 const box = $('adm-bookings');
                 box.textContent = '';
-                if (!adm.bookings.length) { box.appendChild(el('p', 'acc-empty', 'Майбутніх бронювань поки немає.')); return; }
+                const tmr = nextDay(adm.today), q = $('adm-b-search').value.trim().toLowerCase(), qd = q.replace(/\D/g, '');
+                const F = [['all', 'Усі', () => true], ['wait', 'Чекають', (b) => !b.confirmed], ['today', 'Сьогодні', (b) => b.date === adm.today], ['tmr', 'Завтра', (b) => b.date === tmr]];
+                const pills = $('adm-b-pills');
+                pills.textContent = '';
+                F.forEach(([k, label, fn]) => {
+                    const p = el('button', 'adm-pill', `${label} · ${adm.bookings.filter((b) => !b.isHold && fn(b)).length}`);
+                    p.type = 'button';
+                    p.setAttribute('aria-pressed', String(adm.bf === k));
+                    p.addEventListener('click', () => { adm.bf = k; renderBookings(); });
+                    pills.appendChild(p);
+                });
+                const pick = (F.find((f) => f[0] === adm.bf) || F[0])[2];
+                const shown = adm.bookings.filter((b) => pick(b) && (!q || b.name.toLowerCase().includes(q) || String(b.id) === q.replace('#', '') || (qd.length >= 3 && b.phone.replace(/\D/g, '').includes(qd))));
+                if (!shown.length) { box.appendChild(el('p', 'acc-empty', adm.bookings.length ? 'Тут нічого немає.' : 'Майбутніх бронювань поки немає.')); return; }
                 let day = '';
-                adm.bookings.forEach((b) => {
-                    if (b.date !== day) { day = b.date; box.appendChild(el('div', 'adm-day', dayTitle(day))); }
-                    box.appendChild(admBookingCard(b));
+                shown.forEach((b) => {
+                    if (b.date !== day) { day = b.date; 
+                        const that = shown.filter((x) => x.date === day && !x.isHold), n = that.length, d10 = n % 10, d100 = n % 100;
+                        const head = el('div', 'adm-day', dayTitle(day));
+                        head.appendChild(el('em', '', `${n} ${d10 >= 1 && d10 < 5 && (d100 < 11 || d100 > 14) ? 'бронювання' : 'бронювань'} · ${money(that.reduce((a, x) => a + x.total, 0))} грн`));
+                        box.appendChild(head);
+                    }
+                    box.appendChild(b.isHold ? holdCard(b) : admBookingCard(b));
                 });
             }
 
-            async function loadAdmin() {
+            async function loadAdmin(auto) {
                 const box = $('adm-bookings');
                 if (!adm.bookings.length) { box.textContent = ''; box.appendChild(el('p', 'acc-empty', 'Завантаження...')); }
                 try {
@@ -1444,16 +1745,22 @@
                     if (authFail(r)) return;
                     if (!r.data.success) throw new Error('server');
                     adm.today = r.data.today;
-                    adm.bookings = r.data.bookings;
+                    // події, що займають приставки, — у тому ж списку
+                    adm.bookings = [...r.data.bookings, ...(r.data.holds || []).filter((h) => !h.ended).map((h) => ({ ...h, isHold: true }))]
+                        .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
                     const st = r.data.stats;
                     $('adm-s-today').textContent = String(st.today);
                     $('adm-s-pending').textContent = String(st.pending);
+                    $('adm-s-pending').parentNode.classList.toggle('hot', st.pending > 0);
                     $('adm-s-clients').textContent = String(st.clients);
                     $('adm-s-month').textContent = money(st.monthSum);
                     $('adm-s-month-l').textContent = 'грн за ' + (MONTHS_FULL[Number(String(st.month).slice(5, 7)) - 1] || 'місяць');
                     renderBookings();
                     if (adm.clients) loadClients(); // список клієнтів теж міг змінитись
-                    if (adm.tail) openClient(adm.tail, true);
+                    // якщо адмін саме пише нотатку чи бали клієнту, картку не перемальовуємо
+                    const typing = [...$('adm-client').querySelectorAll('input,textarea')].some((x) => x === document.activeElement || x.value !== x.defaultValue);
+                    if (adm.tail && !(auto === true && typing)) openClient(adm.tail, true);
+                    document.title = (st.pending ? `(${st.pending}) ` : '') + 'Адмін-панель | Level VR Club';
                 } catch (e) {
                     box.textContent = '';
                     box.appendChild(el('p', 'acc-empty', 'Не вдалося завантажити бронювання. Оновіть сторінку.'));
@@ -1632,7 +1939,7 @@
                     const note = el('textarea', 'adm-note');
                     note.id = 'adm-note';
                     note.maxLength = 1000;
-                    note.value = r.data.note || '';
+                    note.defaultValue = r.data.note || '';
                     note.placeholder = 'Наприклад: постійний клієнт, любить VR';
                     box.appendChild(note);
                     const save = el('button', 'acc-save', 'Зберегти нотатку');
@@ -1643,6 +1950,7 @@
                         const res = await act('/api/admin/client/note', { tail, note: note.value }, msg, save);
                         if (res && res.data.success) {
                             setMsgEl(msg, 'Збережено.', true);
+                            note.defaultValue = note.value;
                             const c = adm.clients && adm.clients.find((x) => x.tail === tail);
                             if (c) c.note = res.data.note;
                         }
@@ -1656,6 +1964,10 @@
                         tg.href = 'https://t.me/' + encodeURIComponent(username); tg.target = '_blank'; tg.rel = 'noopener';
                         row.appendChild(tg);
                     }
+                    const nb = el('button', 'adm-btn', 'Нова бронь');
+                    nb.type = 'button';
+                    nb.addEventListener('click', () => { selectAdmTab('b'); newBooking(last.name, last.phone); });
+                    row.appendChild(nb);
                     const call = el('a', 'adm-btn', 'Подзвонити');
                     call.href = telHref(last.phone);
                     row.appendChild(call);
@@ -1847,16 +2159,16 @@
             });
 
             function selectAdmTab(which) {
-                [['b', 'adm-bookings'], ['c', 'adm-clients'], ['g', 'adm-games']].forEach(([k, id]) => {
+                [['b', 'adm-b-panel'], ['h', 'adm-hall'], ['c', 'adm-clients'], ['e', 'adm-events'], ['g', 'adm-games']].forEach(([k, id]) => {
                     $('adm-tab-' + k).setAttribute('aria-selected', String(which === k));
                     show(id, which === k);
                 });
                 if (which === 'c' && !adm.clients) loadClients();
                 if (which === 'g' && !games.list) loadGames();
+                if (which === 'h') loadHall();
+                if (which === 'e') loadAdmEvents();
             }
-            $('adm-tab-b').addEventListener('click', () => selectAdmTab('b'));
-            $('adm-tab-c').addEventListener('click', () => selectAdmTab('c'));
-            $('adm-tab-g').addEventListener('click', () => selectAdmTab('g'));
+            ['b', 'h', 'c', 'e', 'g'].forEach((k) => $('adm-tab-' + k).addEventListener('click', () => selectAdmTab(k)));
 
             function showAdmin(user) {
                 adm.user = user;
@@ -1864,10 +2176,11 @@
                 document.title = 'Адмін-панель | Level VR Club';
                 $('adm-hello').textContent = 'Вітаю, ' + (user.name || 'адмін');
                 selectAdmTab('b');
+                renderDuty();
                 loadAdmin();
             }
             // Нові бронювання з'являються самі, поки панель відкрита
-            setInterval(() => { if (!$('acc-admin').hidden && !document.hidden && !document.querySelector('#acc-admin .adm-form:not([hidden])')) loadAdmin(); }, 60000);
+            setInterval(() => { if (!$('acc-admin').hidden && !document.hidden && !document.querySelector('#acc-admin #adm-bookings .adm-form:not([hidden])')) loadAdmin(true); }, 60000);
             $('adm-logout').addEventListener('click', () => $('acc-logout').click());
 
             const wantsClientView = new URLSearchParams(location.search).get('view') === 'client';
