@@ -4824,3 +4824,8 @@ img, video, svg {
     clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, 0 100%);
 }
 .my-swiper-container .swiper-slide, .vr-swiper-container .swiper-slide { filter: drop-shadow(0 0 7px rgba(0, 240, 255, 0.25)); }
+
+/* Низ сторінки: фон плавно темніє, а не обривається; підпис «///CONTACT» такий самий, як інші */
+footer { background: linear-gradient(to bottom, transparent, #000 220px) !important; } /* !important: старі правила для телефона теж із ним */
+.footer-coment { color: #42BFDD; top: 16px; }
+.footer-coment > div { color: inherit; }
