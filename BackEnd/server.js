@@ -272,6 +272,11 @@ const pool = new Pool({
   // Лист очікування: клієнт просить написати, коли на цей час звільниться місце
   await client.query(`CREATE TABLE IF NOT EXISTS waitlist (id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     wait_date TEXT NOT NULL, wait_time TEXT NOT NULL, cart JSONB NOT NULL, created_at TIMESTAMP DEFAULT NOW(), notified_at TIMESTAMP, UNIQUE (user_id, wait_date, wait_time))`);
+  // Чат з адміністратором: гість має ключ у браузері, у базі лежить лише його відбиток
+  await client.query(`CREATE TABLE IF NOT EXISTS chats (id SERIAL PRIMARY KEY, user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT UNIQUE, name TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ DEFAULT NOW(), last_at TIMESTAMPTZ DEFAULT NOW())`);
+  await client.query(`CREATE TABLE IF NOT EXISTS chat_msgs (id SERIAL PRIMARY KEY, chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE, staff BOOLEAN NOT NULL,
+    author TEXT, text TEXT NOT NULL, seen BOOLEAN NOT NULL DEFAULT FALSE, ckey TEXT, created_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE (chat_id, ckey))`);
   // Нотатки адміна про клієнта (клієнт = останні 9 цифр телефону)
   await client.query(`
     CREATE TABLE IF NOT EXISTS client_notes (
@@ -1938,6 +1943,7 @@ app.post('/api/me/delete', async (req, res) => {
     await client.query('UPDATE rating_prizes SET user_id = NULL WHERE user_id = $1', [uid]);
     await client.query('UPDATE users SET referred_by = NULL WHERE referred_by = $1', [uid]);
     await client.query('DELETE FROM push_subs WHERE user_id = $1', [uid]);
+    await client.query('DELETE FROM chats WHERE user_id = $1', [uid]);
     await client.query('DELETE FROM sessions WHERE user_id = $1', [uid]);
     await client.query('DELETE FROM users WHERE id = $1', [uid]);
     await client.query('COMMIT');
@@ -5032,6 +5038,181 @@ async function bonusJob() {
   }
 }
 cron.schedule('41 * * * *', bonusJob);
+
+/* ===== Чат з адміністратором =====
+   Клієнт пише із сайту або застосунку. Відповідає адмін лише з програми PS Клуб.
+   В адмінці сайту й застосунку переписку можна тільки читати. */
+const CHAT_DAYS = 90, CHAT_WAIT_MAX = 15;
+const chatBurst = createLimiter({ windowMs: 10 * 60 * 1000, max: 30, message: TOO_MANY });
+const chatDaily = createLimiter({ windowMs: 24 * 60 * 60 * 1000, max: 200, message: TOO_MANY });
+const chatNewLimit = createLimiter({ windowMs: 24 * 60 * 60 * 1000, max: 8, message: TOO_MANY });
+const chatNewAt = []; // загальна стеля нових гостьових чатів на годину
+let chatProgAt = 0; // коли програма клубу востаннє питала про чат
+const chatOpenAt = new Map(); // чат -> коли клієнт востаннє мав його відкритим
+const chatTold = new Set(); // клієнту вже нагадали про відповідь, а він ще не заходив
+const chatAway = new Set(); // групі вже сказали про питання, поки програма закрита
+const chatText = (v) => String(v ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1000);
+const chatKey = (v) => (/^[A-Za-z0-9-]{8,40}$/.test(String(v || '')) ? String(v) : crypto.randomUUID());
+const chatOnline = () => Date.now() - chatProgAt < 60 * 1000;
+
+function chatStatus() {
+  if (chatOnline()) return "Адміністратор на зв'язку";
+  const t = kyivToday(), c = planOn(t.date);
+  const open = c && !c.open ? false : t.min >= toMin(c ? c.open : '10:00') && t.min < toMin(c ? c.close : '22:00');
+  return open ? 'Адміністратор зараз зайнятий. Напишіть, і ми відповімо трохи згодом.' : 'Клуб зараз зачинений. Напишіть, і ми відповімо, коли відкриємося.';
+}
+
+// Чат цього клієнта: за акаунтом або за ключем із браузера гостя.
+// Гість увійшов в акаунт — його переписка переходить туди
+async function chatOf(req) {
+  const account = await accountFromRequest(req);
+  const raw = String((req.body && req.body.token) || '');
+  const hash = /^[0-9a-f]{48}$/.test(raw) ? sha256(raw) : null;
+  const guest = hash ? (await pool.query('SELECT * FROM chats WHERE token_hash = $1', [hash])).rows[0] : null;
+  if (!account) return { account: null, hash, chat: guest || null };
+  const uid = account.user.id;
+  let mine = (await pool.query('SELECT * FROM chats WHERE user_id = $1', [uid])).rows[0] || null;
+  if (guest && mine) {
+    await pool.query('UPDATE chat_msgs SET chat_id = $1 WHERE chat_id = $2', [mine.id, guest.id]);
+    await pool.query('UPDATE chats SET last_at = GREATEST(last_at, $2) WHERE id = $1', [mine.id, guest.last_at]);
+    await pool.query('DELETE FROM chats WHERE id = $1', [guest.id]);
+  } else if (guest) {
+    mine = (await pool.query('UPDATE chats SET user_id = $1, token_hash = NULL WHERE id = $2 RETURNING *', [uid, guest.id])).rows[0];
+  }
+  return { account, hash, chat: mine };
+}
+
+const chatMsgs = async (id, after) => (await pool.query(
+  `SELECT * FROM (SELECT id, staff, author, text, seen, created_at AS at FROM chat_msgs WHERE chat_id = $1 AND id > $2 ORDER BY id DESC LIMIT 200) t ORDER BY id`,
+  [id, Number.isSafeInteger(Number(after)) ? Math.max(0, Math.min(2147483647, Number(after))) : 0])).rows;
+
+app.post('/api/chat', async (req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const { account, chat } = await chatOf(req);
+    const out = { success: true, exists: !!chat, account: !!account, admin: !!account && isSiteAdmin(account.user), online: chatOnline(), status: chatStatus(), unread: 0, readTo: 0, messages: [] };
+    if (chat) {
+      if (b.open) {
+        chatOpenAt.set(chat.id, Date.now()); chatTold.delete(chat.id);
+        out.messages = (await chatMsgs(chat.id, b.after)).map((m) => ({ id: m.id, me: !m.staff, text: m.text, at: m.at }));
+        await pool.query('UPDATE chat_msgs SET seen = TRUE WHERE chat_id = $1 AND staff AND NOT seen', [chat.id]);
+      }
+      const n = (await pool.query(`SELECT COUNT(*) FILTER (WHERE staff AND NOT seen)::int AS unread, COALESCE(MAX(id) FILTER (WHERE NOT staff AND seen), 0) AS read_to
+                                     FROM chat_msgs WHERE chat_id = $1`, [chat.id])).rows[0];
+      out.unread = n.unread; out.readTo = n.read_to;
+    }
+    res.json(out);
+  } catch (e) {
+    console.error('chat:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+app.post('/api/chat/send', chatBurst, chatDaily, async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    res.set('Cache-Control', 'no-store');
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    const bad = (message, code = 400) => res.status(code).json({ success: false, message });
+    if (b.website) return bad('Не вдалося надіслати.');
+    const text = chatText(b.text);
+    if (!text) return bad('Напишіть повідомлення.');
+    const { account, hash, chat: found } = await chatOf(req);
+    let chat = found;
+    if (!chat && account) {
+      chat = (await pool.query(`INSERT INTO chats (user_id, name) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET last_at = NOW() RETURNING *`,
+        [account.user.id, String(account.user.name || '').slice(0, 60)])).rows[0];
+    } else if (!chat) {
+      const name = String(b.name ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (name.length < 2) return bad("Напишіть, як вас звати.");
+      if (!hash) return bad('Оновіть сторінку і спробуйте ще раз.');
+      let pass = false;
+      chatNewLimit(req, res, () => { pass = true; });
+      if (!pass) return;
+      while (chatNewAt.length && Date.now() - chatNewAt[0] > 36e5) chatNewAt.shift();
+      if (chatNewAt.length >= 40) return bad(TOO_MANY, 429);
+      chatNewAt.push(Date.now());
+      chat = (await pool.query(`INSERT INTO chats (token_hash, name) VALUES ($1, $2) ON CONFLICT (token_hash) DO UPDATE SET last_at = NOW() RETURNING *`, [hash, name])).rows[0];
+    }
+    const wait = (await pool.query(`SELECT COUNT(*)::int AS n FROM chat_msgs WHERE chat_id = $1 AND NOT staff
+                                      AND id > COALESCE((SELECT MAX(id) FROM chat_msgs WHERE chat_id = $1 AND staff), 0)`, [chat.id])).rows[0].n;
+    if (wait >= CHAT_WAIT_MAX) return bad(`Дочекайтеся, будь ласка, відповіді. Якщо терміново: 098 589 73 88.`, 429);
+    // key: повтор після обриву зв'язку не створить друге таке саме повідомлення
+    const m = (await pool.query(`INSERT INTO chat_msgs (chat_id, staff, text, ckey) VALUES ($1, FALSE, $2, $3) ON CONFLICT (chat_id, ckey) DO NOTHING RETURNING id`, [chat.id, text, chatKey(b.key)])).rows[0];
+    await pool.query('UPDATE chats SET last_at = NOW() WHERE id = $1', [chat.id]);
+    if (m && !chatOnline() && !chatAway.has(chat.id)) {
+      chatAway.add(chat.id);
+      tellGroup('💬 Клієнт написав у чат на сайті, а програма PS Клуб зараз закрита. Відповісти можна лише з програми на комп\'ютері, прочитати — в адмінці.');
+    }
+    res.json({ success: true });
+  } catch (e) {
+    console.error('chat/send:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+const chatList = async () => (await pool.query(
+  `SELECT c.id, COALESCE(NULLIF(u.name, ''), NULLIF(c.name, ''), 'Клієнт') AS name, COALESCE(u.phone, '') AS phone, c.user_id IS NOT NULL AS account, c.last_at AS at,
+          m.text AS last, COALESCE(m.staff, FALSE) AS staff,
+          (SELECT COUNT(*) FROM chat_msgs x WHERE x.chat_id = c.id AND NOT x.staff AND NOT x.seen)::int AS unread
+     FROM chats c LEFT JOIN users u ON u.id = c.user_id
+     JOIN LATERAL (SELECT LEFT(text, 140) AS text, staff FROM chat_msgs WHERE chat_id = c.id ORDER BY id DESC LIMIT 1) m ON TRUE
+    ORDER BY c.last_at DESC LIMIT 100`)).rows;
+const chatId = (v) => (Number.isSafeInteger(Number(v)) && Number(v) > 0 && Number(v) <= 2147483647 ? Number(v) : 0);
+const chatFail = (res, where) => (e) => { console.error(where, e.message); if (!res.headersSent) res.status(500).json({ success: false, message: 'Помилка сервера.' }); };
+
+// Програма клубу: список і, якщо чат відкритий на екрані, нові повідомлення в ньому
+app.post('/api/club/chats', (req, res) => (async () => {
+  if (!clubKeyOk(req, res)) return;
+  chatProgAt = Date.now(); chatAway.clear();
+  const b = req.body && typeof req.body === 'object' ? req.body : {}, id = chatId(b.id);
+  let messages = [];
+  if (id) {
+    messages = await chatMsgs(id, b.after);
+    const top = messages.length ? messages[messages.length - 1].id : Number(b.after) || 0;
+    await pool.query('UPDATE chat_msgs SET seen = TRUE WHERE chat_id = $1 AND NOT staff AND NOT seen AND id <= $2', [id, chatId(top)]);
+  }
+  res.json({ success: true, chats: await chatList(), id, messages });
+})().catch(chatFail(res, 'club/chats:')));
+
+app.post('/api/club/chat/send', (req, res) => (async () => {
+  if (!clubKeyOk(req, res)) return;
+  const b = req.body && typeof req.body === 'object' ? req.body : {}, text = chatText(b.text);
+  if (!text) return res.status(400).json({ success: false, message: 'Напишіть повідомлення.' });
+  const chat = (await pool.query('SELECT c.*, u.telegram_id FROM chats c LEFT JOIN users u ON u.id = c.user_id WHERE c.id = $1', [chatId(b.id)])).rows[0];
+  if (!chat) return res.status(404).json({ success: false, message: 'Цього чату вже немає.' });
+  const m = (await pool.query(`INSERT INTO chat_msgs (chat_id, staff, author, text, ckey) VALUES ($1, TRUE, $2, $3, $4) ON CONFLICT (chat_id, ckey) DO NOTHING RETURNING id`,
+    [chat.id, String(b.admin || '').slice(0, 60), text, chatKey(b.key)])).rows[0];
+  await pool.query('UPDATE chats SET last_at = NOW() WHERE id = $1', [chat.id]);
+  res.json({ success: true });
+  // Клієнт закрив чат — раз нагадуємо, що є відповідь
+  if (m && chat.user_id && !chatTold.has(chat.id) && Date.now() - (chatOpenAt.get(chat.id) || 0) > 30 * 1000) {
+    chatTold.add(chat.id);
+    const sent = await pushToUser(chat.user_id, 'Відповідь адміністратора', text.slice(0, 120), '/app.html?chat=1');
+    if (!sent && chat.telegram_id) {
+      bot.sendMessage(chat.telegram_id, '💬 Адміністратор відповів вам у чаті.', { reply_markup: { inline_keyboard: [[{ text: 'Відкрити чат', url: `${(SITE_URL || 'https://level-vr-club.vn.ua').replace(/\/+$/, '')}/index.html?chat=1` }]] } })
+        .catch((e) => console.error('chat tg:', e.message));
+    }
+  }
+})().catch(chatFail(res, 'club/chat/send:')));
+
+app.post('/api/club/chat/delete', (req, res) => (async () => {
+  if (!clubKeyOk(req, res)) return;
+  await pool.query('DELETE FROM chats WHERE id = $1', [chatId(req.body && req.body.id)]);
+  res.json({ success: true });
+})().catch(chatFail(res, 'club/chat/delete:')));
+
+// Адмінка сайту й застосунку: лише читати. «Прочитано» не ставимо, щоб питання не загубилось у програмі
+app.get('/api/admin/chats', (req, res) => (async () => {
+  if (!(await requireSiteAdmin(req, res))) return;
+  const id = chatId(req.query.id);
+  res.json({ success: true, chats: await chatList(), id, messages: id ? await chatMsgs(id, 0) : [] });
+})().catch(chatFail(res, 'admin/chats:')));
+
+cron.schedule('23 4 * * *', () => {
+  pool.query(`DELETE FROM chats WHERE last_at < NOW() - INTERVAL '${CHAT_DAYS} days'`).catch((e) => console.error('chat clean:', e.message));
+});
 
 /* ===== Відгуки після гри: через ~1 год після оплати в клубі, не частіше разу на 14 днів ===== */
 const REVIEW_URL = /^https:\/\//.test(process.env.GOOGLE_REVIEW_URL || '') ? process.env.GOOGLE_REVIEW_URL

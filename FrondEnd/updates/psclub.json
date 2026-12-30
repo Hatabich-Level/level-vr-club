@@ -1,8 +1,8 @@
 {
- "version": "1.21.42",
- "file": "/updates/PSClub-Update-1.21.42.exe",
- "sha256": "263c8b2bd517ea6b5f1eb4f475e2b4dde3e1a0be3d0c68260336b05c58961b0a",
- "size": 455126,
- "sig": "e4gTZ+UP6XTLv0UwlFWpIhj1MA6zDaCPrWBUAonX5OR85HMc/cQ8wFEY8dcGns0BUOpcsnk9uXn6AghBdbClCA==",
- "notes": "Кнопка «Зіграли»: бали за гру одразу з програми. Видно, яку приставку клієнт обрав на сайті."
+ "version": "1.21.43",
+ "file": "/updates/PSClub-Update-1.21.43.exe",
+ "sha256": "bce5a4fbb62ab8103a6ecb62cac5a6d221c52ddf33c7c7aba8e1aa93c9a69e30",
+ "size": 457238,
+ "sig": "0ZU4zjBb/zwFqGRXtXTrVuL8XNlJdb3rqX/ps245NQOZFruDUyIoSb0EcHSd2dEQtQG5fQy6OCxP7cfOTFWgCA==",
+ "notes": "Чат з клієнтами: кнопка «Чат» угорі. Питання із сайту й застосунку, відповідь прямо з програми. Підпис у чеку українською."
 }

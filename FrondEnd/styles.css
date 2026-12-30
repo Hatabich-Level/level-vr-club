@@ -4984,6 +4984,7 @@ footer { background: linear-gradient(to bottom, transparent, #000 220px) !import
 .helper-slots>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:8px;margin-bottom:14px}
 .helper-call{position:relative;margin:0;padding:12px 26px 18px;border-top:1px solid #1d2a30;color:#B8C4CC;font-size:14px;text-align:center}
 .helper-call a{color:#00F0FF;white-space:nowrap}
+.helper .helper-chat{padding:4px 0;border:0;background:none;color:#00F0FF;font-size:14px;text-decoration:underline}
 #helper-tip{margin:0 0 14px;padding:12px 14px;border-left:3px solid #BB1552;background:#1a1015;color:#eee;font:400 15px/1.45 'Noto Sans',sans-serif}
 @media (max-width:992px){.helper-link{margin:14px auto 0;color:#eee;font-size:16px}.helper-link:hover{color:#00F0FF}}
 @media (max-width:420px){.helper-body{padding:18px 16px 12px}.helper-call{padding:10px 16px 16px}.helper h2{font-size:21px}.helper-kinds{gap:8px}.helper-kind{padding:11px}.helper-kind b{font-size:16px}}
@@ -4995,4 +4996,6 @@ footer { background: linear-gradient(to bottom, transparent, #000 220px) !import
 /* На головній — унизу першого екрана, щоб було видно одразу */
 .home-hero #closed-bar{position:absolute;left:0;right:0;bottom:0}
 @media (max-width:992px){header.home-hero:has(#closed-bar){padding-bottom:104px!important}}
-@media (max-width:600px){#closed-bar{padding:10px 14px;font-size:14px}}
+@media (max-width:600px){#closed-bar{padding:10px 74px 10px 14px;font-size:14px;text-align:left}header.home-hero{padding-bottom:66px!important}}
+@media (max-width:360px){header.home-hero:has(#closed-bar){padding-bottom:142px!important}}
+body:has(.home-hero #closed-bar) .lc-open{background:#0a0a0a}

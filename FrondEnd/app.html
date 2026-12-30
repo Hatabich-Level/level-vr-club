@@ -208,6 +208,7 @@ h1{font:400 clamp(24px,7.6vw,31px)/1.15 var(--kg);letter-spacing:.02em;text-tran
   <section class="pg" id="pg-me">
     <h1>Профіль</h1>
     <div id="meBox"></div>
+    <div class="card"><div class="lbl">Допомога</div><p class="muted" style="font-size:14px;margin:8px 0 0">Є питання про гру, ціни чи бронювання? Напишіть адміністратору.</p><button class="b2" onclick="openChat()">Чат з адміністратором</button><div class="tagline" data-chat-new style="margin-top:8px;color:#ff7aa5;font-weight:700;font-size:14px"></div></div>
     <div class="card">
       <div class="row"><div><b>Нагадування на телефон</b><div class="muted" id="pushNote">За годину до гри, підтвердження броні і нараховані бали.</div></div>
         <label class="sw"><input type="checkbox" id="pushSw" onchange="togglePush(this.checked)"><i></i></label></div>
@@ -227,7 +228,7 @@ h1{font:400 clamp(24px,7.6vw,31px)/1.15 var(--kg);letter-spacing:.02em;text-tran
     <div id="admHall"></div>
     <div id="admBk" style="display:none"></div>
     <div id="admEv" style="display:none"></div>
-    <div id="admCl" style="display:none"><div class="card"><input class="inp" style="margin:0" id="clQ" placeholder="Пошук: ім'я, телефон або 4 цифри" oninput="renderClients()" autocomplete="off"><button class="b2" style="margin-top:10px" onclick="playOpen(0)">Бали за гру без броні</button><div id="clList"></div></div></div>
+    <div id="admCl" style="display:none"><div class="card"><input class="inp" style="margin:0" id="clQ" placeholder="Пошук: ім'я, телефон або 4 цифри" oninput="renderClients()" autocomplete="off"><button class="b2" style="margin-top:10px" onclick="playOpen(0)">Бали за гру без броні</button> <button class="b2" style="margin-top:10px" onclick="chatsOpen(0)">Чат з клієнтами</button><div id="clList"></div></div></div>
   </section>
 </div>
 
@@ -244,6 +245,7 @@ h1{font:400 clamp(24px,7.6vw,31px)/1.15 var(--kg);letter-spacing:.02em;text-tran
 
 <script src="/bg.js"></script>
 <script src="/tour.js?v=1"></script>
+<script src="/chat.js"></script>
 <script>
 const API = 'https://level-vr-club.onrender.com';
 const $ = (id) => document.getElementById(id);
@@ -567,6 +569,21 @@ async function loadFree() {
 /* ---- адмін ---- */
 let ADM = { seg: 'hall', hall: null, hallAt: 0, ov: null, cl: null, busy: false };
 const admOn = () => ME && ME.isAdmin && $('pg-adm').classList.contains('on') && !document.hidden;
+// Чат з клієнтами: тут лише читаємо, відповіді — з програми PS Клуб
+let CHN = 0;
+async function chatsOpen(id) {
+  const my = ++CHN, back = `<button class="btn c" style="width:100%;margin:12px 0 0" onclick="${id ? 'chatsOpen(0)' : 'closeSheet()'}">${id ? 'Усі чати' : 'Закрити'}</button>`, wait = '<p class="muted" style="font-size:14px;margin:8px 0">Тут переписку можна лише читати. Відповідати — з програми PS Клуб на комп’ютері.</p>';
+  openSheet('<div class="lbl">Чат з клієнтами</div><div class="sk"></div>' + back);
+  let j; try { j = await api('/api/admin/chats' + (id ? '?id=' + id : '')); } catch (e) { j = { message: 'Немає зв\'язку з сервером' }; }
+  if (my !== CHN || !$('sheet').classList.contains('on')) return;
+  if (!j.success) { openSheet(`<div class="lbl">Чат з клієнтами</div><p>${esc(j.message || 'Помилка')}</p>` + back); return; }
+  const c = id && j.chats.find((x) => x.id === id);
+  if (c) {
+    openSheet(`<div class="lbl">${esc(c.name)}</div>${c.phone ? `<div class="muted">${esc(c.phone)}</div>` : ''}${wait}<div class="lc-msgs" id="chM"></div>` + back);
+    drawChatMessages($('chM'), j.messages.map((m) => ({ ...m, who: m.staff ? m.author || 'Адмін' : '' })), (m) => m.staff, 0); $('sheetBox').scrollTop = $('sheetBox').scrollHeight; return;
+  }
+  openSheet(`<div class="lbl">Чат з клієнтами</div>${wait}${j.chats.length ? j.chats.map((x) => `<div class="cl" role="button" tabindex="0" onclick="chatsOpen(${x.id})"><div><b>${esc(x.name)}</b><div class="muted" style="font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.staff ? 'Адмін: ' : ''}${esc(x.last)}</div></div>${x.unread ? `<span class="tag w">нових ${x.unread}</span>` : ''}</div>`).join('') : '<div class="empty">Клієнти ще нічого не писали</div>'}` + back);
+}
 function openSheet(h) { $('sheetBox').innerHTML = h; $('sheet').classList.add('on'); }
 function closeSheet() { $('sheet').classList.remove('on'); }
 function admPushHint() {

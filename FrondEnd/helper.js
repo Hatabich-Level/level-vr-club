@@ -48,6 +48,7 @@
         body = el('div', 'helper-body');
         const call = el('p', 'helper-call', 'Не виходить? Зателефонуйте: '), a = el('a', '', PHONE);
         a.href = TEL; call.appendChild(a);
+        if (window.openChat) call.append(' або ', btn('helper-chat', 'напишіть у чат', () => { closeHelper(); openChat(); }));
         card.append(x, body, call);
         box.appendChild(card);
         box.addEventListener('click', (e) => { if (e.target === box) closeHelper(); });
