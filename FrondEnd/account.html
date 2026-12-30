@@ -266,6 +266,21 @@
             #acc-admin .adm-games>*{border-radius:16px}
             #acc-admin .adm-src{border-radius:7px}
             @media (max-width:600px){#acc-admin .acc-hero.adm{padding:20px}#acc-admin .adm-stat{padding:12px 14px}#acc-admin .adm-stat b{font-size:28px}#acc-admin .adm-stat span{letter-spacing:.5px;font-size:11px;hyphens:auto}#acc-admin .acc-name{font-size:24px}}
+
+            /* --- кабінет клієнта: «картка гравця» --- */
+            #acc-cabinet .acc-hero{clip-path:none;border:1px solid rgba(252,234,214,.25);border-radius:24px;padding:32px;background:radial-gradient(circle at 88% 10%,rgba(187,21,82,.85),transparent 55%),radial-gradient(circle at 5% 100%,rgba(66,191,221,.55),transparent 55%),#0a0d14;align-items:center;box-shadow:0 20px 60px rgba(187,21,82,.2)}
+            #acc-cabinet .acc-ava{display:grid;place-items:center;flex:0 0 84px;height:84px;border-radius:50%;background:#0a0d14;border:3px solid #42BFDD;font:400 34px 'KogniGear',sans-serif;color:#FCEAD6;box-shadow:0 0 24px rgba(66,191,221,.45)}
+            #acc-cabinet .acc-hero-main{flex:1 1 220px}#acc-cabinet .acc-hero .acc-label,#acc-cabinet .acc-hero .acc-sub{color:#e6dcd2}#acc-cabinet .acc-name{color:#fff}#acc-cabinet .acc-big.bn-pts,#acc-cabinet .acc-big{color:#fff;text-shadow:none}
+            #acc-cabinet .acc-prog{display:block;flex:1 1 100%;font-size:14px;color:#FCEAD6}#acc-cabinet .acc-prog-bar{display:block;height:12px;border-radius:6px;background:rgba(0,0,0,.5);margin-top:8px;overflow:hidden}#acc-cabinet .acc-prog-bar i{display:block;height:100%;width:0;transition:width .8s;border-radius:6px;background:linear-gradient(90deg,#42BFDD,#FCEAD6)}
+            #acc-cabinet .acc-tabs{border:0;gap:6px}#acc-cabinet .acc-tab{border:0;margin:0;border-radius:22px;background:#12161d}#acc-cabinet .acc-tab[aria-selected=true]{background:#FCEAD6;color:#111}
+            #acc-cabinet .acc-booking,#acc-cabinet .acc-box,#acc-cabinet .bn-hist,#acc-cabinet .bn-rules div{border:0;border-radius:18px;background:#12161d}
+            #acc-cabinet .acc-date{border:0;border-radius:14px;background:#1d2530}#acc-cabinet .acc-date b{color:#42BFDD}
+            #acc-cabinet .acc-ev{border:0;border-radius:18px;background:linear-gradient(120deg,#5c0c2a,#12161d 75%)}#acc-cabinet .acc-ev .acc-label{color:#FCEAD6}#acc-cabinet .acc-ev .ev-txt{color:#d3cdc9}
+            #acc-cabinet .acc-chip{border:0;border-radius:12px;background:rgba(0,255,136,.13)}#acc-cabinet .acc-chip.wait{background:rgba(255,200,87,.13)}#acc-cabinet .acc-chip.done{background:#1d2530}
+            #acc-cabinet .acc-save,#acc-cabinet .acc-cta{border:0;border-radius:22px;background:#42BFDD;color:#04161c}#acc-cabinet .acc-box input,#acc-cabinet .bn-link,#acc-cabinet .bn-tg{border-radius:12px}#acc-cabinet .acc-logout{border-radius:22px}
+            #acc-cabinet .adm-switch{border-color:rgba(252,234,214,.5);border-radius:22px;color:#FCEAD6}
+            #acc-cabinet .acc-label,#acc-cabinet .acc-box label,#acc-cabinet .ev-when{color:#42BFDD}
+            @media (max-width:600px){#acc-cabinet .acc-hero{padding:22px;gap:18px}#acc-cabinet .acc-ava{flex-basis:60px;height:60px;font-size:24px}#acc-cabinet .acc-hero-main{flex-basis:180px}}
 </style>
     </head>
     <body>
@@ -349,6 +364,7 @@
         <!-- Клієнт: кабінет -->
         <div class="acc-cab" id="acc-cabinet" hidden>
             <div class="acc-hero">
+                <div class="acc-ava" id="acc-ava" aria-hidden="true"></div>
                 <div class="acc-hero-main">
                     <span class="acc-label">Особистий кабінет</span>
                     <h2 class="acc-name" id="acc-hello"></h2>
@@ -365,6 +381,10 @@
                         <span class="acc-big" id="acc-count">0</span>
                         <span class="acc-sub" id="acc-count-sub"></span>
                     </div>
+                </div>
+                <div class="acc-prog" id="bn-prog" hidden>
+                    <span id="bn-prog-text"></span>
+                    <div class="acc-prog-bar" aria-hidden="true"><i id="bn-prog-fill"></i></div>
                 </div>
             </div>
 
@@ -565,13 +585,8 @@
             </div>
         </footer>
         
-        <script src="https://cdn.jsdelivr.net/particles.js/2.0.0/particles.min.js"></script>
         <div id="particles-js"></div>
-        <script>
-            particlesJS.load('particles-js', 'particles.json', function() {
-                console.log('Particles.js loaded!');
-            });
-        </script>
+        <script src="bg.js"></script>
         <script src="script.js"></script>
 
         <script>
@@ -814,6 +829,7 @@
 
             function fillHero(user) {
                 $('acc-hello').textContent = user.name || 'Гравець';
+                $('acc-ava').textContent = (Array.from(String(user.name || '').trim())[0] || 'Г').toUpperCase();
                 const how = [];
                 if (user.hasTelegram) how.push('Вхід через Telegram');
                 if (user.hasGoogle) how.push('Вхід через Google');
@@ -948,6 +964,16 @@
                     if (!r.data.success) throw new Error('server');
                     const d = r.data, rl = d.rules;
                     $('bn-balance').textContent = String(d.balance);
+                    // Шкала до найдешевшої нагороди
+                    const goal = (d.rewards || []).slice().sort((a, b) => a.points - b.points)[0];
+                    show('bn-prog', !!goal);
+                    if (goal) {
+                        const left = goal.points - d.balance;
+                        $('bn-prog-text').textContent = left > 0
+                            ? `До нагороди «${goal.label}» лишилось балів: ${left}`
+                            : `Балів вистачає на нагороду «${goal.label}». Обмін — у застосунку, вкладка «Бали»`;
+                        $('bn-prog-fill').style.width = Math.max(0, Math.min(100, d.balance / goal.points * 100)) + '%';
+                    }
                     $('bn-r-percent').textContent = rl.percent + '%';
                     $('bn-r-share').textContent = d.rewards && d.rewards.length ? 'від ' + Math.min(...d.rewards.map((r) => r.points)) : '—';
                     $('bn-r-ref').textContent = '+' + rl.referral;
@@ -985,6 +1011,7 @@
                     });
                 } catch (e) {
                     $('bn-balance').textContent = '–';
+                    show('bn-prog', false);
                     $('bn-history').textContent = '';
                     const d = el('div'); d.appendChild(el('span', '', 'Не вдалося завантажити бонуси. Оновіть сторінку.')); $('bn-history').appendChild(d);
                 }
