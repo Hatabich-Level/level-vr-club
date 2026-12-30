@@ -5101,6 +5101,8 @@ app.post('/api/chat', async (req, res) => {
       const n = (await pool.query(`SELECT COUNT(*) FILTER (WHERE staff AND NOT seen)::int AS unread, COALESCE(MAX(id) FILTER (WHERE NOT staff AND seen), 0) AS read_to
                                      FROM chat_msgs WHERE chat_id = $1`, [chat.id])).rows[0];
       out.unread = n.unread; out.readTo = n.read_to;
+      // Чат згорнутий, а відповідь уже є: показуємо її початок біля кнопки
+      if (n.unread) out.last = (await pool.query('SELECT LEFT(text, 120) AS t FROM chat_msgs WHERE chat_id = $1 AND staff AND NOT seen ORDER BY id DESC LIMIT 1', [chat.id])).rows[0]?.t || '';
     }
     res.json(out);
   } catch (e) {

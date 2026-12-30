@@ -1,8 +1,8 @@
 {
  "version": "1.21.43",
  "file": "/updates/PSClub-Update-1.21.43.exe",
- "sha256": "bce5a4fbb62ab8103a6ecb62cac5a6d221c52ddf33c7c7aba8e1aa93c9a69e30",
- "size": 457238,
- "sig": "0ZU4zjBb/zwFqGRXtXTrVuL8XNlJdb3rqX/ps245NQOZFruDUyIoSb0EcHSd2dEQtQG5fQy6OCxP7cfOTFWgCA==",
- "notes": "Чат з клієнтами: кнопка «Чат» угорі. Питання із сайту й застосунку, відповідь прямо з програми. Підпис у чеку українською."
+ "sha256": "cb4a45d10e18e327cb78dadc5c3e8bacc6c25a6b741c3e0cd81c9d382d17a1e1",
+ "size": 458019,
+ "sig": "AZ2M+0WEfuFe72yHF9OkLt0YweETYCwdgTmMQ81B9xI0WxIAtkMhT7+KBJtZRHI9A9CpGVxVnUKdHExbQ4nUBA==",
+ "notes": "Чат з клієнтами: кнопка «Чат» угорі й плашка внизу, поки хтось чекає відповіді. Підпис у чеку українською."
 }

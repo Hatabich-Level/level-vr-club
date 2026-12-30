@@ -9,6 +9,8 @@
     const mem = {};
     const get = (k) => { try { return localStorage.getItem(k) || mem[k] || ''; } catch (e) { return mem[k] || ''; } };
     const put = (k, v) => { mem[k] = v; try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) { /* приватний режим */ } };
+    // Відкритий чат і недописаний текст переживають перехід на іншу сторінку
+    const tab = (k, v) => { try { if (v === undefined) return sessionStorage.getItem(k) || ''; v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch (e) { /* приватний режим */ } return ''; };
     const rnd = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, '0')).join('');
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
     const btn = (cls, text, go) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = go; return b; };
@@ -17,11 +19,14 @@
     st.textContent = `.lc-open{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:900;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 20px;border:0;background:#BB1552;color:#FCEAD6;font:700 16px 'Noto Sans',Arial,sans-serif;cursor:pointer;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
 .lc-open:hover{background:#d61c61}.lc-open svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
 .lc-n{min-width:22px;padding:1px 6px;background:#FCEAD6;color:#BB1552;font-weight:800;font-size:14px;text-align:center;box-sizing:border-box}.lc-n:empty{display:none}
+.lc-peek{position:fixed;right:18px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:900;display:none;width:min(320px,calc(100vw - 28px));padding:12px 14px;border:1px solid #00CACA;border-left-width:3px;background:#0a0a0a;color:#fff;font:400 15px/1.4 'Noto Sans',Arial,sans-serif;text-align:left;cursor:pointer;box-sizing:border-box}
+.lc-peek.on{display:block}.lc-peek b{display:block;color:#6ff0b4;font-size:14px}.lc-peek span{display:-webkit-box;margin-top:2px;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.lc-peek:hover{background:#132026}.lc-peek.app{right:14px;bottom:calc(88px + env(safe-area-inset-bottom))}
 .lc{position:fixed;right:18px;bottom:18px;z-index:10002;display:none;flex-direction:column;width:380px;height:min(580px,calc(100vh - 36px));box-sizing:border-box;border:2px solid #00CACA;background:#0a0a0a;color:#fff;font:400 16px/1.45 'Noto Sans',Arial,sans-serif;text-align:left}
 .lc.on{display:flex}.lc *{box-sizing:border-box}.lc button{font-family:inherit;cursor:pointer}.lc :focus-visible{outline:2px solid #FCEAD6;outline-offset:1px}
 .lc-top{display:flex;align-items:flex-start;gap:10px;padding:14px 8px 12px 16px;border-bottom:1px solid #1d2a30}.lc-top>div{flex:1;min-width:0}
 .lc-top b{display:block;font-size:18px;outline:0}.lc-top span{display:block;margin-top:2px;color:#B8C4CC;font-size:14px;line-height:1.35}.lc-top span.on{color:#6ff0b4}
-.lc .lc-x{width:44px;height:44px;margin-top:-8px;border:0;background:none;color:#A9B4BC;font-size:28px;line-height:44px}
+.lc .lc-x{flex:none;min-height:40px;margin:-4px 6px 0 0;padding:0 12px;border:1px solid #2A3A42;background:none;color:#fff;font-size:14px}.lc .lc-x:hover{border-color:#00F0FF}
 .lc-list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px}
 .lc-msgs{display:flex;flex-direction:column;gap:8px}
 .lc-day{align-self:center;color:#8d9aa3;font-size:13px}
@@ -54,7 +59,7 @@
     }
     window.drawChatMessages = drawMessages;
 
-    let box, title, state, list, msgsBox, hint, nameRow, nameIn, input, goBtn, err, opener, badge, timer = 0;
+    let box, title, state, list, msgsBox, hint, nameRow, nameIn, input, goBtn, err, opener, badge, peek, timer = 0, busyTill = 0;
     let msgs = [], readTo = 0, exists = false, account = false, busy = false, asking = false, first = true, sendKey = '';
     const isOpen = () => !!box && box.classList.contains('on');
 
@@ -66,7 +71,9 @@
         if (!j) throw new Error('server');
         return j;
     }
-    function setBadge(n) {
+    function setBadge(n, last) {
+        peek.classList.toggle('on', !!(n && last && !isOpen()));
+        if (n && last) { peek.textContent = ''; peek.append(el('b', '', 'Адміністратор відповів'), el('span', '', last)); }
         if (badge) { badge.textContent = n ? String(n) : ''; opener.setAttribute('aria-label', n ? `Чат з адміністратором, нових: ${n}` : 'Чат з адміністратором'); }
         document.querySelectorAll('[data-chat-new]').forEach((x) => { x.textContent = n ? `Нових відповідей: ${n}` : ''; });
     }
@@ -80,7 +87,7 @@
                 const after = msgs.length ? msgs[msgs.length - 1].id : 0, j = await call('/api/chat', { open, after });
                 if (j.success) {
                     exists = j.exists; account = j.account;
-                    if (j.admin && opener) { opener.remove(); opener = badge = null; } // адмін відповідає з програми
+                    if (j.admin && opener) { opener.remove(); opener = badge = null; if (!open) tab('levelChatOpen', ''); } // адмін відповідає з програми
                     if (account && get(KEY)) put(KEY, ''); // переписка вже в акаунті
                     if (open) {
                         if (!exists && msgs.length) msgs = [];
@@ -88,7 +95,7 @@
                         msgs = msgs.concat(fresh);
                         draw(j, fresh.length || first || readTo !== j.readTo);
                     }
-                    setBadge(isOpen() ? 0 : j.unread);
+                    setBadge(isOpen() ? 0 : j.unread, j.last);
                 }
             }
         } catch (e) {
@@ -97,8 +104,8 @@
         asking = false;
         plan();
     }
-    // Відкритий чат перевіряємо часто; закритий — раз на хвилину і лише якщо переписка вже є
-    function plan() { clearTimeout(timer); if (isOpen()) timer = setTimeout(poll, 4000); else if (exists) timer = setTimeout(poll, 60000); }
+    // Відкритий чат перевіряємо часто, щойно згорнутий — раз на 15 секунд (чекаємо відповідь), далі раз на хвилину
+    function plan() { clearTimeout(timer); if (isOpen()) timer = setTimeout(poll, 4000); else if (exists) timer = setTimeout(poll, Date.now() < busyTill ? 15000 : 60000); }
     document.addEventListener('visibilitychange', () => { if (!document.hidden && (exists || isOpen())) poll(); });
 
     function draw(j, redraw) {
@@ -124,7 +131,7 @@
         sendKey = sendKey || rnd(12); // той самий ключ при повторі: повідомлення не подвоїться
         try {
             const j = await call('/api/chat/send', { text, name, key: sendKey });
-            if (j.success) { if (input.value.trim() === text) input.value = ''; sendKey = ''; exists = true; nameRow.style.display = 'none'; list.scrollTop = list.scrollHeight; }
+            if (j.success) { if (input.value.trim() === text) { input.value = ''; tab('levelChatDraft', ''); } sendKey = ''; exists = true; nameRow.style.display = 'none'; list.scrollTop = list.scrollHeight; }
             else err.textContent = j.message || 'Не вдалося надіслати.';
             if (j.success) { while (asking) await new Promise((r) => setTimeout(r, 60)); await poll(); list.scrollTop = list.scrollHeight; }
         } catch (e) { err.textContent = "Немає зв'язку. Натисніть «Надіслати» ще раз."; }
@@ -132,14 +139,14 @@
     }
     function build() {
         box = el('section', 'lc'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-labelledby', 'lc-title');
-        const top = el('div', 'lc-top'), head = el('div'), x = btn('lc-x', '×', closeChat), form = el('form', 'lc-form'), row = el('div', 'lc-row');
+        const top = el('div', 'lc-top'), head = el('div'), x = btn('lc-x', 'Згорнути', closeChat), form = el('form', 'lc-form'), row = el('div', 'lc-row');
         title = el('b', '', 'Чат з адміністратором'); title.id = 'lc-title'; title.tabIndex = -1;
-        state = el('span', '', 'Підключаюся…'); x.setAttribute('aria-label', 'Закрити чат');
+        state = el('span', '', 'Підключаюся…'); x.setAttribute('aria-label', 'Згорнути чат');
         head.append(title, state); top.append(head, x);
         list = el('div', 'lc-list'); msgsBox = el('div', 'lc-msgs'); msgsBox.setAttribute('aria-live', 'polite'); hint = el('p', 'lc-hint'); hint.style.display = 'none'; list.append(hint, msgsBox);
         nameRow = el('label', '', 'Ваше ім’я'); nameIn = el('input'); nameIn.maxLength = 40; nameIn.autocomplete = 'given-name'; nameRow.appendChild(nameIn); nameRow.style.display = 'none';
         input = el('textarea'); input.maxLength = 1000; input.placeholder = 'Повідомлення'; input.setAttribute('aria-label', 'Повідомлення');
-        input.addEventListener('input', () => { sendKey = ''; });
+        input.value = tab('levelChatDraft'); input.addEventListener('input', () => { sendKey = ''; tab('levelChatDraft', input.value); });
         input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(hover:hover)').matches) { e.preventDefault(); send(); } });
         goBtn = el('button', 'lc-go', 'Надіслати'); goBtn.type = 'submit';
         err = el('p', 'lc-err'); err.setAttribute('role', 'alert');
@@ -151,18 +158,19 @@
         const vv = window.visualViewport;
         if (vv) { const fit = () => { box.style.setProperty('--lc-h', vv.height + 'px'); if (innerWidth <= 600) box.style.transform = `translateY(${vv.offsetTop}px)`; else box.style.transform = ''; if (isOpen()) list.scrollTop = list.scrollHeight; }; vv.addEventListener('resize', fit); vv.addEventListener('scroll', () => { if (innerWidth <= 600) box.style.transform = `translateY(${vv.offsetTop}px)`; }); fit(); }
     }
-    function openChat() {
+    function openChat(quiet) {
         if (!box) build();
-        box.classList.add('on'); if (opener) opener.style.display = 'none';
-        setBadge(0); title.focus({ preventScroll: true }); poll();
+        box.classList.add('on'); tab('levelChatOpen', '1'); if (opener) opener.style.display = 'none';
+        setBadge(0); if (quiet !== true) title.focus({ preventScroll: true }); poll();
     }
     function closeChat() {
-        box.classList.remove('on'); if (opener) { opener.style.display = ''; opener.focus({ preventScroll: true }); }
+        box.classList.remove('on'); tab('levelChatOpen', ''); busyTill = Date.now() + 15 * 60000; if (opener) { opener.style.display = ''; opener.focus({ preventScroll: true }); }
         plan();
     }
     window.openChat = openChat;
 
     function start() {
+        peek = btn('lc-peek' + (APP ? ' app' : ''), '', openChat); document.body.appendChild(peek);
         if (!APP) {
             opener = btn('lc-open', '', openChat);
             opener.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-5 4v-4H4z"/></svg><span>Чат</span>';
@@ -170,6 +178,7 @@
             document.body.appendChild(opener);
         }
         if (new URLSearchParams(location.search).get('chat')) openChat();
+        else if (tab('levelChatOpen') && innerWidth > 600) openChat(true); // на телефоні чат закрив би всю нову сторінку
         else if (get(KEY) || get('levelAuthToken')) poll();
     }
     document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start();
