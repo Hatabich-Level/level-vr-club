@@ -456,6 +456,22 @@ function showConfirm(message) {
 
 let cart = [];
 let totalPrice = 0;
+
+// Кошик пам'ятаємо, поки відкрита вкладка: інакше після переходу на іншу сторінку він порожній
+const CART_KEY = 'levelCart';
+function saveCart() {
+    try { sessionStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch (e) { /* приватний режим */ }
+}
+function restoreCart() {
+    let saved = [];
+    try { saved = JSON.parse(sessionStorage.getItem(CART_KEY)) || []; } catch (e) { return; }
+    cart = Array.isArray(saved) ? saved.filter((i) => i && i.device && Number(i.price) >= 0) : [];
+    totalPrice = cart.reduce((sum, i) => sum + Number(i.price), 0);
+    renderCart();
+}
+document.addEventListener('DOMContentLoaded', restoreCart);
+// Кнопка «Назад» показує сторінку з пам'яті браузера: кошик там міг застаріти
+window.addEventListener('pageshow', (e) => { if (e.persisted) restoreCart(); });
 let isSubmitting = false;
 
 // === Скролл та Меню ===
@@ -539,6 +555,7 @@ function updateAgeConfirmVisibility() {
 }
 
 function renderCart() {
+    saveCart();
     const container = document.getElementById('cart-items-container');
     const totalEl = document.getElementById('cart-total-price');
     const countEl = document.getElementById('cart-count');
@@ -744,6 +761,9 @@ function openModal() {
   const modal = document.getElementById("dateTimeModal");
   const particles = document.getElementById("particles-js");
 
+  // Вікно бронювання є лише на головній: з інших сторінок переходимо туди, і воно відкриється само
+  if (!modal) { location.href = "index.html?book=1"; return; }
+
   if (modal) {
     modal.style.display = "flex";
     document.body.style.overflow = "hidden"; 
@@ -934,4 +954,13 @@ document.addEventListener('DOMContentLoaded', () => {
     jobs.get(e.target)();
   }), { rootMargin: '0px 0px -12% 0px' });
   jobs.forEach((_, el) => seen.observe(el));
+});
+
+// Перехід із кошика іншої сторінки (index.html?book=1): одразу відкриваємо вікно бронювання
+window.addEventListener('load', () => {
+  const url = new URL(location.href);
+  if (!url.searchParams.has('book') || !document.getElementById('dateTimeModal')) return;
+  url.searchParams.delete('book');
+  history.replaceState(null, '', url); // щоб після оновлення сторінки вікно не з'являлось знову
+  openModal();
 });

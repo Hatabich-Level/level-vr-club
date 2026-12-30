@@ -691,6 +691,28 @@
 
         window.onload = loadGames;
     </script>
+
+        <div id="cart-sidebar" class="cart-sidebar">
+            <div class="cart-header">
+                <h2>Твій Арсенал</h2>
+                <span class="close-cart" onclick="toggleCart()">&times;</span>
+            </div>
+            
+            <div class="cart-items" id="cart-items-container">
+                <p class="empty-msg"></p>
+            </div>
+
+            <div class="cart-footer">
+                <div class="cart-total">
+                    <span>Разом:</span>
+                    <span id="cart-total-price">0 грн</span>
+                </div>
+                <button class="btn-checkout" onclick="openModal()">Підтвердити бронювання</button>
+            </div>
+        </div>
+
+        <div id="cart-overlay" class="cart-overlay" onclick="toggleCart()"></div>
+
 <script src="/pwa.js" defer></script>
 </body>
 </html>
