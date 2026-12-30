@@ -25,7 +25,7 @@
 .lc{position:fixed;right:18px;bottom:18px;z-index:10002;display:none;flex-direction:column;width:380px;height:min(580px,calc(100vh - 36px));box-sizing:border-box;border:2px solid #00CACA;background:#0a0a0a;color:#fff;font:400 16px/1.45 'Noto Sans',Arial,sans-serif;text-align:left}
 .lc.on{display:flex}.lc *{box-sizing:border-box}.lc button{font-family:inherit;cursor:pointer}.lc :focus-visible{outline:2px solid #FCEAD6;outline-offset:1px}
 .lc-top{display:flex;align-items:flex-start;gap:10px;padding:14px 8px 12px 16px;border-bottom:1px solid #1d2a30}.lc-top>div{flex:1;min-width:0}
-.lc-top b{display:block;font-size:18px;outline:0}.lc-top span{display:block;margin-top:2px;color:#B8C4CC;font-size:14px;line-height:1.35}.lc-top span.on{color:#6ff0b4}
+.lc-top b{display:block;font-size:18px}.lc .lc-top b:focus-visible{outline:0}.lc-top span{display:block;margin-top:2px;color:#B8C4CC;font-size:14px;line-height:1.35}.lc-top span.on{color:#6ff0b4}
 .lc .lc-x{flex:none;min-height:40px;margin:-4px 6px 0 0;padding:0 12px;border:1px solid #2A3A42;background:none;color:#fff;font-size:14px}.lc .lc-x:hover{border-color:#00F0FF}
 .lc-list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px}
 .lc-msgs{display:flex;flex-direction:column;gap:8px}
@@ -41,7 +41,7 @@
 .lc-row{display:flex;gap:8px;align-items:stretch}.lc-row textarea{flex:1;min-width:0;height:48px}
 .lc .lc-go{flex:none;padding:0 16px;border:0;background:#BB1552;color:#FCEAD6;font-size:15px;font-weight:700}.lc .lc-go:disabled{opacity:.55;cursor:default}
 .lc-err{margin:8px 0 0;color:#ff8fb0;font-size:14px}.lc-err:empty{display:none}
-@media (max-width:600px){.lc{left:0;right:0;top:0;bottom:auto;width:auto;height:100vh;height:var(--lc-h,100dvh);border-width:2px 0 0}.lc-open{right:14px;bottom:calc(14px + env(safe-area-inset-bottom));width:48px;padding:0;justify-content:center}.lc-open span:first-of-type{display:none}.lc-open .lc-n{position:absolute;top:3px;right:3px;min-width:18px;padding:0 4px;font-size:12px}}`;
+@media (max-width:600px){.lc{left:0;right:0;top:0;bottom:auto;width:auto;height:100vh;height:var(--lc-h,100dvh);border-width:2px 0 0}.lc-top{padding-top:calc(14px + env(safe-area-inset-top))}.lc-open{right:14px;bottom:calc(14px + env(safe-area-inset-bottom));width:48px;padding:0;justify-content:center}.lc-open span:first-of-type{display:none}.lc-open .lc-n{position:absolute;top:3px;right:3px;min-width:18px;padding:0 4px;font-size:12px}}`;
     document.head.appendChild(st);
 
     // Намалювати повідомлення. Цим самим користується перегляд переписки в адмінці
