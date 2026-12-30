@@ -4912,3 +4912,9 @@ footer { background: linear-gradient(to bottom, transparent, #000 220px) !import
     #dateTimeModal .modal-title { font-size: 1.15rem !important; letter-spacing: 1px; }
     #dateTimeModal .cyber-btn { font-size: 14px !important; letter-spacing: 0; }
 }
+
+/* Бали у вікні бронювання: у кольорах сайту */
+#dateTimeModal .bonus-box.mini { padding: 10px 12px; border-left: 3px solid #00CACA; background: rgba(0, 240, 255, 0.06); }
+#dateTimeModal .bonus-earn { color: #cfd8e3; font-size: 0.9rem; line-height: 1.6; }
+#dateTimeModal .bonus-earn b { color: #00F0FF; }
+#dateTimeModal .bonus-earn a { color: #00F0FF; text-decoration: underline; text-underline-offset: 3px; }

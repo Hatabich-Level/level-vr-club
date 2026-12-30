@@ -717,13 +717,17 @@ async function refreshBonusBox(force) {
     box.appendChild(line);
   }
   const earn = Math.floor((total - use) * bonusInfo.percent / 100);
-  if (earn > 0) box.appendChild(mk('div', 'bonus-earn', `🎁 За цю гру повернеться +${pts(earn)} після візиту`));
-  if (bonusInfo.vouchers.length) box.appendChild(mk('div', 'bonus-earn', `🎟 У тебе є обміняна година (${bonusInfo.vouchers.map((v) => v.label).join(', ')}) — назви адміну телефон, і її спишуть`));
+  if (earn > 0) {
+    const line = mk('div', 'bonus-earn', 'Після гри отримаєте ');
+    line.appendChild(mk('b', '', `+${pts(earn)}`));
+    box.appendChild(line);
+  }
+  if (bonusInfo.vouchers.length) box.appendChild(mk('div', 'bonus-earn', `Є обміняна гра: ${bonusInfo.vouchers.map((v) => v.label).join(', ')}. Назвіть адміністратору телефон, і її спишуть`));
   else if (bonusInfo.balance >= bonusInfo.minReward) {
-    const line = mk('div', 'bonus-earn', `💎 У тебе ${pts(bonusInfo.balance)} — `);
-    const link = mk('a', '', 'обміняти на годину гри');
+    const line = mk('div', 'bonus-earn', 'На рахунку ');
+    line.append(mk('b', '', pts(bonusInfo.balance)), ' · ');
+    const link = mk('a', '', 'обміняти на гру');
     link.href = 'account.html?view=client#bonus'; // view=client: щоб і адмін потрапив у свій кабінет, а не в панель
-    link.style.cssText = 'color:inherit;text-decoration:underline';
     line.appendChild(link);
     box.appendChild(line);
   }
