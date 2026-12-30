@@ -36,16 +36,20 @@
     x.setTransform(D, 0, 0, D, 0, 0);
     x.clearRect(0, 0, W, H);
     const r = Math.max(W, H) * 0.4, span = H + 120;
-    glow(W * 0.1, H, r, BLUE, 0.16);
-    glow(W * 0.95, H * 0.5, r, RED, 0.18);
+    // На iPhone фон не заходить під панель браузера, тож до нижнього краю все має згаснути, інакше видно лінію
+    const phone = H > W;
+    glow(W * 0.1, phone ? H * 0.58 : H, r, BLUE, 0.16);
+    glow(W * 0.95, phone ? H * 0.3 : H * 0.5, r, RED, 0.18);
     x.lineWidth = 2.5;
     x.lineJoin = 'round';
     for (const p of shapes) {
       const s = p.size, y = ((p.y - p.speed * time) % span + span) % span - 60;
+      const fade = Math.max(0, Math.min(1, (H - y - s) / 110));
+      if (!fade) continue;
       x.save();
       x.translate(p.x + 14 * Math.sin(time * 0.4 + p.phase), y);
       x.rotate(0.35 * Math.sin(time * p.spin + p.phase));
-      x.strokeStyle = `rgba(${COLORS[p.kind]},${p.alpha})`;
+      x.strokeStyle = `rgba(${COLORS[p.kind]},${p.alpha * fade})`;
       x.beginPath();
       if (p.kind === 0) { x.moveTo(0, -s * 0.7); x.lineTo(s * 0.75, s * 0.6); x.lineTo(-s * 0.75, s * 0.6); x.closePath(); }
       else if (p.kind === 1) x.arc(0, 0, s * 0.65, 0, 7);

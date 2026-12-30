@@ -4918,3 +4918,10 @@ footer { background: linear-gradient(to bottom, transparent, #000 220px) !import
 #dateTimeModal .bonus-earn { color: #cfd8e3; font-size: 0.9rem; line-height: 1.6; }
 #dateTimeModal .bonus-earn b { color: #00F0FF; }
 #dateTimeModal .bonus-earn a { color: #00F0FF; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Закриті кошик і меню не світяться з-за правого краю екрана */
+.cart-sidebar:not(.open) { box-shadow: none !important; }
+@media (max-width: 992px) { .menu:not(.active) { box-shadow: none !important; } }
+
+/* Внутрішні сторінки: шапка не перекриває фон чорною смугою */
+.birthday-header, .games-header { background: transparent !important; }
