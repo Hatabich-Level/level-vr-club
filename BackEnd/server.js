@@ -99,7 +99,8 @@ const bot = new TelegramBot(TOKEN, { polling: true });
 /* ================= DB ================= */
 const pool = new Pool({
   connectionString: DATABASE_URL,
-  ssl: { rejectUnauthorized: false }
+  ssl: { rejectUnauthorized: false },
+  connectionTimeoutMillis: 15000 // усі з'єднання зайняті — помилка, а не вічне очікування
 });
 
 (async () => {
@@ -185,6 +186,7 @@ const pool = new Pool({
   await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS bonus_used INTEGER DEFAULT 0`);
   await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS deposit INTEGER DEFAULT 0`);
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS off_until TIMESTAMPTZ`);
+  await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_verified BOOLEAN DEFAULT FALSE`); // номер підтверджено кнопкою «Поділитися номером» у Telegram
   // Запит відгуку після гри в клубі (Telegram): оцінка 1–5, коментар
   await client.query(`
     CREATE TABLE IF NOT EXISTS reviews (
@@ -494,8 +496,14 @@ bot.onText(/\/start(?: (.*))?/, async (msg, match) => {
 });
 
 /* ================= ADMIN COMMANDS ================= */
-bot.onText(/^\/clear(?:@\w+)?\s*$/i, async (msg) => {
+// Стирає ВСІ бронювання, тож лише власник і лише з підтвердженням «/clear ТАК»
+bot.onText(/^\/clear(?:@\w+)?(?:\s+(\S+))?\s*$/i, async (msg, match) => {
   if (!isAdmin(msg.chat.id)) return;
+  if (!msg.from || !isOwner(msg.from.id)) return bot.sendMessage(msg.chat.id, '⛔ Очистити базу може лише власник.');
+  if (String((match && match[1]) || '').toUpperCase() !== 'ТАК') {
+    const n = await pool.query('SELECT COUNT(*)::int AS n FROM bookings');
+    return bot.sendMessage(msg.chat.id, `⚠️ Це зітре всі бронювання (${n.rows[0].n}), минулі й майбутні, без відновлення.\n\nЯкщо справді треба, надішліть: /clear ТАК`);
+  }
   // Бали, списані на ігри, які ще не відбулися, повертаємо клієнтам
   const withBonus = await pool.query(`SELECT * FROM bookings WHERE bonus_used > 0 AND bonus_state = 'new'`);
   for (const b of withBonus.rows) await refundBookingBonus(b);
@@ -611,7 +619,40 @@ function checkFormToken(token) {
 }
 
 // Перевірка й очищення даних бронювання (клієнтським перевіркам довіряти не можна)
-function validateBooking(b) {
+// Ціни рахує сервер, а не браузер. Джерело одне — CLUB_PRICES у FrondEnd/script.js.
+const CLUB_PRICES = (() => {
+  try {
+    const src = require('fs').readFileSync(path.join(__dirname, '../FrondEnd/script.js'), 'utf8');
+    const m = /const CLUB_PRICES = (\{[\s\S]*?\n\});/.exec(src);
+    const p = require('vm').runInNewContext(`(${m[1]})`, {}, { timeout: 200 });
+    if (![p.ps5.one, p.ps5.two, p.vip, p.psvr2, p.oculus, p.vr].every((x) => Number.isFinite(x) && x > 0)) throw new Error('некоректні ціни');
+    return p;
+  } catch (e) {
+    console.error('⚠️ Не вдалося прочитати CLUB_PRICES зі script.js, ціни не перевіряються:', e.message);
+    return null;
+  }
+})();
+// Ціна за годину для позиції з сайту; null — такої послуги немає
+function sitePricePerHour(device, persons) {
+  const P = CLUB_PRICES;
+  if (/^День народження/i.test(device)) {
+    let m = /VR \((\d+) ос/i.exec(device);
+    if (m) return Number(m[1]) > 0 ? Number(m[1]) * P.vr : null;
+    m = /PS5 по двоє \((\d+) станц/i.exec(device);
+    if (m) return Number(m[1]) > 0 ? Number(m[1]) * P.ps5.two : null;
+    if (/PS5 \(1 гравець\)/i.test(device)) return P.ps5.one;
+    return /VIP/i.test(device) ? P.vip : null;
+  }
+  if (/^VIP/i.test(device)) return P.vip;
+  if (/^Oculus/i.test(device)) return P.oculus;
+  if (/^PS\s*VR/i.test(device)) return P.psvr2;
+  if (/^PlayStation 5/i.test(device)) return persons === 1 ? P.ps5.one : P.ps5.two;
+  return null;
+}
+
+// publicForm — замовлення з сайту: послуги лише відомі, ціну рахуємо самі.
+// Адмін у програмі клубу може ставити свою ціну.
+function validateBooking(b, publicForm = false) {
   const clean = (v, max) =>
     String(v ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
   const fail = (message) => ({ error: message });
@@ -657,20 +698,22 @@ function validateBooking(b) {
     if (!it || typeof it !== 'object') return fail('Некоректні дані замовлення.');
     const device = clean(it.device || it.name || it.title, 120);
     const duration = Number(it.duration);
-    const price = Number(it.price);
+    let price = Number(it.price);
     const persons = Number(it.persons);
     if (!device || !(duration > 0 && duration <= 12) || !(price >= 0 && price <= 50000)) {
       return fail('Некоректні дані замовлення.');
+    }
+    if (publicForm && CLUB_PRICES) {
+      const perHour = Number.isInteger(duration) ? sitePricePerHour(device, persons) : null;
+      if (perHour === null) return fail('Некоректні дані замовлення. Оновіть сторінку й спробуйте ще раз.');
+      price = perHour * duration;
     }
     cart.push({ device, duration, persons: Number.isFinite(persons) ? persons : undefined, price });
     total += price;
   }
   if (lateStartFail(startMin, cart)) return fail(lateStartFail(startMin, cart));
 
-  const longest = Math.max(...cart.map((c) => c.duration));
-  if (startMin + longest * 60 > 22 * 60) {
-    return fail(`Клуб працює до 22:00. Для ${longest} год найпізніший початок — ${22 - longest}:00.`);
-  }
+  if (closingFail(startMin, cart)) return fail(closingFail(startMin, cart));
 
   const comment = clean(b.comment, 500) || 'Немає';
   return { data: { name, phone, digits, date, time, cart, total, comment } };
@@ -692,6 +735,12 @@ const LAST_START_MIN = 21 * 60; // найпізніший початок гри;
 function lateStartFail(startMin, cart) {
   const longest = Math.max(0, ...(cart || []).map((i) => Number(i.duration) || 1));
   return startMin >= LAST_START_MIN && longest > 1 ? 'О 21:00 можна взяти лише 1 годину. Щоб грати довше, оберіть раніший час.' : null;
+}
+
+// Гра має закінчитись до закриття
+function closingFail(startMin, cart) {
+  const longest = Math.max(0, ...(cart || []).map((i) => Number(i.duration) || 1));
+  return startMin + longest * 60 > CLOSE_MIN ? `Клуб працює до 22:00. Для ${longest} год найпізніший початок — ${hhmm(CLOSE_MIN - longest * 60)}.` : null;
 }
 
 const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
@@ -815,7 +864,7 @@ function suggestStarts(existing, cart, date, requestedStart) {
   const today = kyivToday();
   const out = [];
   for (let s = OPEN_MIN; s <= LAST_START_MIN; s += 30) {
-    if (s === requestedStart) continue;
+    if (s === requestedStart || s + maxDur > CLOSE_MIN) continue;
     if (date === today.date && s < today.min) continue;
     if (fits(existing, itemIntervals(s, cart))) out.push(s);
   }
@@ -994,8 +1043,9 @@ app.post('/api/availability', async (req, res) => {
     out.ok = verdict.ok;
     if (!verdict.ok) { out.message = verdict.message; out.suggestions = verdict.suggestions; }
     else {
-      const gf = lateStartFail(start, cart) || genRuleFail(date, time, cart);
-      if (gf) { out.ok = false; out.gen = !lateStartFail(start, cart); out.message = gf; out.suggestions = []; }
+      const hoursFail = lateStartFail(start, cart) || closingFail(start, cart);
+      const gf = hoursFail || genRuleFail(date, time, cart);
+      if (gf) { out.ok = false; out.gen = !hoursFail; out.message = gf; out.suggestions = []; }
     }
     const pn = powerNote(date, start, start + hours * 60);
     if (pn) out.power = pn;
@@ -1225,7 +1275,7 @@ bot.on('message', async (msg) => {
     }
     const digits = String(msg.contact.phone_number || '').replace(/\D/g, '');
     if (digits.length < 10 || digits.length > 15) return;
-    const r = await pool.query('UPDATE users SET phone = $1 WHERE telegram_id = $2', [`+${digits}`, String(msg.from.id)]);
+    const r = await pool.query('UPDATE users SET phone = $1, phone_verified = TRUE WHERE telegram_id = $2', [`+${digits}`, String(msg.from.id)]);
     if (r.rowCount) {
       await bot.sendMessage(msg.chat.id, '✅ Дякуємо! Номер збережено.', { reply_markup: { remove_keyboard: true } });
     }
@@ -1409,7 +1459,12 @@ app.post('/api/me/profile', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Вкажіть коректний номер телефону.' });
     }
 
-    const u = await pool.query('UPDATE users SET name = $1, phone = $2 WHERE id = $3 RETURNING *', [name, phone, account.user.id]);
+    // Чужий номер відкривав би чужі бронювання й бали: зайнятий номер не приймаємо
+    const changed = phoneTail(phone) !== phoneTail(account.user.phone);
+    if (changed && await phoneTaken(phone, account.user.id)) {
+      return res.status(409).json({ success: false, message: `Цей номер уже є в іншому акаунті. Увійдіть у той акаунт. Якщо це ваш номер, зверніться до нас. ${CALL_US}` });
+    }
+    const u = await pool.query('UPDATE users SET name = $1, phone = $2, phone_verified = CASE WHEN $4::boolean THEN FALSE ELSE phone_verified END WHERE id = $3 RETURNING *', [name, phone, account.user.id, changed]);
     res.json({ success: true, user: publicUser(u.rows[0]) });
   } catch (e) {
     console.error('me/profile:', e.message);
@@ -1420,12 +1475,15 @@ app.post('/api/me/profile', async (req, res) => {
 // Видалення акаунта (вимога Google Play): прибираємо профіль, бали, сесії й сповіщення.
 // Бронювання лишаються в історії клубу, але вже не привʼязані до людини.
 app.post('/api/me/delete', async (req, res) => {
-  const client = await pool.connect();
+  // З'єднання беремо лише після перевірки входу: інакше запити без входу
+  // займали б увесь пул і чекали одне на одного
+  let client;
   try {
     if (!authOrigin(req, res)) return;
     const account = await requireAccount(req, res);
     if (!account) return;
     const uid = account.user.id;
+    client = await pool.connect();
     await client.query('BEGIN');
     // минулі бронювання знеособлюємо повністю; майбутні лишаємо з контактом, щоб клуб міг звʼязатись щодо вже заброньованої гри
     await client.query(`UPDATE bookings SET name = 'Видалений акаунт', phone = '—' WHERE user_id = $1 AND booking_date < $2`, [uid, kyivToday().date]);
@@ -1441,10 +1499,10 @@ app.post('/api/me/delete', async (req, res) => {
     tellGroup(`🗑 Клієнт видалив свій акаунт (${account.user.name || 'без імені'}${account.user.phone ? ', ' + account.user.phone : ''})`);
     res.json({ success: true });
   } catch (e) {
-    await client.query('ROLLBACK').catch(() => {});
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error('me/delete:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
-  } finally { client.release(); }
+  } finally { if (client) client.release(); }
 });
 
 app.post('/api/auth/logout', async (req, res) => {
@@ -1486,7 +1544,7 @@ app.post('/api/book', bookBurstLimit, bookDailyLimit, async (req, res) => {
     }
 
     // 3. Валідація й очищення даних
-    const v = validateBooking(body);
+    const v = validateBooking(body, true);
     if (v.error) return res.status(400).json({ success: false, code: 'INVALID', message: v.error });
     const { name, phone, digits, date, time, cart, total, comment } = v.data;
 
@@ -1571,7 +1629,7 @@ app.post('/api/book', bookBurstLimit, bookDailyLimit, async (req, res) => {
 
     // Перше бронювання з акаунта без телефону: запамʼятовуємо номер, щоб наступного разу підставити
     if (account && !account.user.phone) {
-      pool.query('UPDATE users SET phone = $1 WHERE id = $2', [phone, account.user.id]).catch(() => {});
+      phoneTaken(phone, account.user.id).then((t) => t || pool.query('UPDATE users SET phone = $1 WHERE id = $2', [phone, account.user.id])).catch(() => {});
     }
 
     let tgMsg = `<b>👾 НОВЕ ЗАМОВЛЕННЯ #${newId}!</b>\n\n`;
@@ -1813,6 +1871,8 @@ function parseMoveInput(input, now) {
       d = Number(dm[1]); mo = Number(dm[2]); y = Number(dm[3]);
     } else if ((dm = /^(\d{1,2})\.(\d{1,2})$/.exec(token))) {
       d = Number(dm[1]); mo = Number(dm[2]); y = now.getFullYear();
+      // у грудні «05.01» — це вже наступний рік
+      if (now - new Date(y, mo - 1, d) > 182 * 24 * 60 * 60 * 1000) y += 1;
     } else {
       return { error: `Не розумію "${token}". Приклади: 07.11.2026 або 16:00` };
     }
@@ -1862,24 +1922,34 @@ async function applyMove(adminChatId, id, rawInput, source) {
     return false;
   }
 
-  // Чи вистачає обладнання на новий час (саме це бронювання з розрахунку виключаємо)
-  if (!force) {
-    const day = await pool.query(
-      'SELECT booking_time, cart_details FROM bookings WHERE booking_date = $1 AND id <> $2', [newDate, id]
-    );
-    let cart = b.cart_details;
-    if (typeof cart === 'string') { try { cart = JSON.parse(cart); } catch { cart = []; } }
-    const verdict = evaluateRequest(dayIntervals(day.rows.concat(await eventHolds(pool, newDate))), newDate, newTime, Array.isArray(cart) ? cart : []);
-    if (!verdict.ok) {
-      await bot.sendMessage(adminChatId, `⚠️ ${verdict.message}\n\nЩоб перенести все одно, надішліть ту саму дату/час із «!» в кінці, наприклад: ${fmtDate(newDate)} ${newTime} !`);
-      return false;
+  // Години роботи й вільні місця (саме це бронювання з розрахунку виключаємо).
+  // Блокування дня — те саме, що й при записі на сайті: двоє не займуть останнє місце.
+  const cart = parseCart(b.cart_details), startMin = toMin(newTime);
+  const db = await pool.connect();
+  let problem = null;
+  try {
+    await db.query('BEGIN');
+    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`bookings:${newDate}`]);
+    if (!force) {
+      if (startMin < OPEN_MIN || startMin > LAST_START_MIN) problem = 'Клуб працює з 10:00 до 22:00, останній початок — о 21:00.';
+      else problem = closingFail(startMin, cart);
+      if (!problem) {
+        const verdict = evaluateRequest(dayIntervals((await loadDayRows(db, newDate, id)).rows), newDate, newTime, cart);
+        if (!verdict.ok) problem = verdict.message;
+      }
     }
+    if (!problem) await db.query('UPDATE bookings SET booking_date=$1, booking_time=$2 WHERE id=$3', [newDate, newTime, id]);
+    await db.query(problem ? 'ROLLBACK' : 'COMMIT');
+  } catch (e) {
+    await db.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    db.release();
   }
-
-  await pool.query(
-    'UPDATE bookings SET booking_date=$1, booking_time=$2 WHERE id=$3',
-    [newDate, newTime, id]
-  );
+  if (problem) {
+    await bot.sendMessage(adminChatId, `⚠️ ${problem}\n\nЩоб перенести все одно, надішліть ту саму дату/час із «!» в кінці, наприклад: ${fmtDate(newDate)} ${newTime} !`);
+    return false;
+  }
 
   const oldStr = `${fmtDate(b.booking_date)} ${b.booking_time}`;
   const newStr = `${fmtDate(newDate)} ${newTime}`;
@@ -3200,13 +3270,21 @@ app.post('/api/club/power', async (req, res) => {
   }
 });
 
+// Чи записаний цей номер в іншому акаунті
+async function phoneTaken(phone, userId) {
+  const tail = phoneTail(phone);
+  if (tail.length < 9) return false;
+  const r = await pool.query(`SELECT 1 FROM users WHERE id <> $2 AND RIGHT(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 9) = $1 LIMIT 1`, [tail, userId]);
+  return r.rows.length > 0;
+}
+
 // Бали клієнта для програми клубу (той самий рахунок, що й на сайті). Клієнт = акаунт сайту з цим телефоном.
 async function clubFindUser(q, phone) {
   const tail = phoneTail(phone);
   if (tail.length < 9) return null;
   const r = await q.query(
     `SELECT * FROM users WHERE RIGHT(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 9) = $1
-      ORDER BY last_login_at DESC NULLS LAST, id DESC LIMIT 1`, [tail]);
+      ORDER BY COALESCE(phone_verified, FALSE) DESC, last_login_at DESC NULLS LAST, id DESC LIMIT 1`, [tail]);
   return r.rows[0] || null;
 }
 
