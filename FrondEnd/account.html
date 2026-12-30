@@ -267,22 +267,31 @@
             #acc-admin .adm-src{border-radius:7px}
             @media (max-width:600px){#acc-admin .acc-hero.adm{padding:20px}#acc-admin .adm-stat{padding:12px 14px}#acc-admin .adm-stat b{font-size:28px}#acc-admin .adm-stat span{letter-spacing:.5px;font-size:11px;hyphens:auto}#acc-admin .acc-name{font-size:24px}}
 
-            /* --- кабінет клієнта на телефоні: у стилі головного екрана (коса лінія, зрізані кути, малинові кнопки) --- */
-            @media (max-width:600px){
-                #acc-cabinet .acc-hero{background:#0b0b0b;border:0;padding:28px 22px 0;gap:14px}
-                #acc-cabinet .acc-hero-main{flex:1 1 100%}
-                #acc-cabinet .acc-name{font-family:'KogniGear','Noto Sans',sans-serif;font-weight:400;font-size:29px;text-transform:uppercase;color:#FCEAD6}
-                #acc-cabinet .bn-hero-stats{order:2;flex:0 0 calc(100% + 44px);box-sizing:border-box;margin:0 -22px;padding:68px 22px 28px;flex-direction:column;gap:18px;background:#42BFDD;clip-path:polygon(0 50px,100% 0,100% 100%,0 100%)}
-                #acc-cabinet .acc-hero-stat .acc-label,#acc-cabinet .acc-hero-stat .acc-sub{color:#04161c;font-weight:700}
-                #acc-cabinet .acc-hero-stat .acc-big{font-family:'KogniGear','Noto Sans',sans-serif;font-weight:400;color:#000;text-shadow:none}
-                #acc-cabinet .acc-tabs{border:0;gap:6px}#acc-cabinet .acc-tab{border:0;margin:0;background:#141414;color:#ccc;clip-path:polygon(0 0,90% 0,100% 30%,100% 100%,10% 100%,0 70%);padding:0 12px}#acc-cabinet .acc-tab[aria-selected=true]{background:#BB1552;color:#FCEAD6}
-                #acc-cabinet .acc-booking,#acc-cabinet .acc-box,#acc-cabinet .acc-ev,#acc-cabinet .bn-rules div{background:#0c0c0c;border:1px solid #333;border-left:3px solid #42BFDD;clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px)}
-                #acc-cabinet .acc-ev{border-left-color:#E0246C;background:linear-gradient(100deg,#0c0c0c 60%,#3a0a1d)}
-                #acc-cabinet .acc-ev h2,#acc-cabinet .acc-box h2{font-family:'KogniGear','Noto Sans',sans-serif;font-weight:400;font-size:20px;color:#FCEAD6}
-                #acc-cabinet .acc-date{background:#42BFDD;border:0;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}#acc-cabinet .acc-date b{color:#000}#acc-cabinet .acc-date span{color:#04161c;font-weight:700}
-                #acc-cabinet .acc-save{background:#BB1552;color:#FCEAD6;clip-path:polygon(0 0,94% 0,100% 30%,100% 100%,6% 100%,0 70%)}#acc-cabinet .acc-save:hover{background:#FCEAD6;color:#BB1552}
-                #acc-cabinet .acc-cta{border:0;background:#BB1552;color:#FCEAD6;clip-path:polygon(0 0,94% 0,100% 30%,100% 100%,6% 100%,0 70%)}
-                #acc-cabinet .acc-hero-main .acc-label,#acc-cabinet .acc-ev .acc-label,#acc-cabinet .ev-when,#acc-cabinet .acc-info span.acc-price,#acc-cabinet .acc-box label{color:#42BFDD}
+            /* --- кабінет клієнта: у стилі головного екрана (коса лінія, зрізані кути, малинові кнопки) --- */
+            #acc-cabinet .acc-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0;align-items:center;background:#0b0b0b;border:0;padding:0 0 0 36px;clip-path:polygon(24px 0,100% 0,100% calc(100% - 24px),calc(100% - 24px) 100%,0 100%,0 24px)}
+            #acc-cabinet .acc-hero-main{padding:36px 0}
+            #acc-cabinet .acc-hero>div:not([class]){grid-column:1;padding-bottom:28px}
+            #acc-cabinet .acc-name{font-family:'KogniGear','Noto Sans',sans-serif;font-weight:400;font-size:clamp(32px,3.2vw,42px);text-transform:uppercase;color:#FCEAD6}
+            #acc-cabinet .bn-hero-stats{grid-column:2;grid-row:1/span 2;align-self:stretch;align-items:center;flex-wrap:nowrap;width:auto;padding:36px 36px 36px 100px;background:#42BFDD;clip-path:polygon(56px 0,100% 0,100% 100%,0 100%)}
+            #acc-cabinet .acc-hero-stat .acc-label,#acc-cabinet .acc-hero-stat .acc-sub{color:#04161c;font-weight:700}
+            #acc-cabinet .acc-hero-stat .acc-big{font-family:'KogniGear','Noto Sans',sans-serif;font-weight:400;color:#000;text-shadow:none}
+            #acc-cabinet .acc-tabs{border:0;gap:10px}#acc-cabinet .acc-tab{border:0;margin:0;background:#141414;color:#ccc;clip-path:polygon(0 0,90% 0,100% 30%,100% 100%,10% 100%,0 70%);padding:0 24px}#acc-cabinet .acc-tab[aria-selected=true]{background:#BB1552;color:#FCEAD6}
+            #acc-cabinet .acc-booking,#acc-cabinet .acc-box,#acc-cabinet .acc-ev,#acc-cabinet .bn-rules div{background:#0c0c0c;border:1px solid #333;border-left:3px solid #42BFDD;clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px)}
+            #acc-cabinet .acc-ev{border-left-color:#E0246C;background:linear-gradient(100deg,#0c0c0c 60%,#3a0a1d)}
+            #acc-cabinet .acc-ev h2,#acc-cabinet .acc-box h2{font-family:'KogniGear','Noto Sans',sans-serif;font-weight:400;font-size:20px;color:#FCEAD6}
+            #acc-cabinet .acc-date{background:#42BFDD;border:0;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}#acc-cabinet .acc-date b{color:#000}#acc-cabinet .acc-date span{color:#04161c;font-weight:700}
+            #acc-cabinet .acc-save{background:#BB1552;color:#FCEAD6;clip-path:polygon(0 0,94% 0,100% 30%,100% 100%,6% 100%,0 70%)}#acc-cabinet .acc-save:hover{background:#FCEAD6;color:#BB1552}
+            #acc-cabinet .acc-cta{border:0;background:#BB1552;color:#FCEAD6;clip-path:polygon(0 0,94% 0,100% 30%,100% 100%,6% 100%,0 70%)}
+            #acc-cabinet .acc-hero-main .acc-label,#acc-cabinet .acc-ev .acc-label,#acc-cabinet .ev-when,#acc-cabinet .acc-info span.acc-price,#acc-cabinet .acc-box label{color:#42BFDD}
+            /* вузький екран: блакитне — знизу, під косою лінією */
+            @media (max-width:992px){
+                #acc-cabinet .acc-hero{display:flex;flex-wrap:wrap;padding:28px 22px 0;gap:14px;clip-path:polygon(20px 0,100% 0,100% calc(100% - 20px),calc(100% - 20px) 100%,0 100%,0 20px)}
+                #acc-cabinet .acc-hero-main{flex:1 1 100%;padding:0}
+                #acc-cabinet .acc-hero>div:not([class]){padding-bottom:0}
+                #acc-cabinet .acc-name{font-size:29px}
+                #acc-cabinet .bn-hero-stats{order:2;flex:0 0 calc(100% + 44px);box-sizing:border-box;margin:0 -22px;padding:68px 22px 28px;flex-direction:column;align-items:stretch;gap:18px;clip-path:polygon(0 50px,100% 0,100% 100%,0 100%)}
+                #acc-cabinet .acc-hero-stat{text-align:left}
+                #acc-cabinet .acc-tabs{gap:6px}#acc-cabinet .acc-tab{padding:0 12px}
             }
 </style>
     </head>
