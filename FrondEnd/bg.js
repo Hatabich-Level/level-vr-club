@@ -117,3 +117,19 @@
     draw(now / 1000);
   });
 })();
+
+// Новорічна шапочка на логотипі та іконці вкладки: лише перед Новим роком, 1–31 грудня. Щороку вмикається і зникає сама
+(() => {
+  if (new Date().getMonth() !== 11) return;
+  const HAT = `<g transform="translate(35 11) rotate(-14)" stroke="#0a0a0a" stroke-width="2" stroke-linejoin="round"><path d="M-20 0C-18-14-6-24 9-24C25-24 36-13 39 3C33-4 27-7 20-7C20-4 20-2 19 0Z" style="fill:#D61C61"/><path d="M20-7C15-8 11-12 9-17C16-15 27-13 39 3C33-4 27-7 20-7Z" style="fill:#8E0F3E" stroke="none"/><circle cx="40" cy="6" r="6.5" fill="#FCEAD6"/><rect x="-25" y="-5" width="48" height="11" rx="5.5" fill="#FCEAD6"/></g>`;
+  const put = () => {
+    document.querySelectorAll('.logo svg, .hd a svg').forEach((s) => {
+      if (s.querySelector('.ny-hat')) return;
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('class', 'ny-hat'); g.innerHTML = HAT;
+      s.style.overflow = 'visible'; s.appendChild(g);
+    });
+    const i = document.querySelector('link[rel="icon"]'); if (i) i.href = '/images/favicon-ny.svg';
+  };
+  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', put) : put();
+})();
