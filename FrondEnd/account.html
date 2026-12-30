@@ -622,6 +622,7 @@
                         </div>
                         <div class="acc-list" id="adm-day" hidden></div>
                         <div class="acc-list" id="adm-waits" hidden></div>
+                        <div class="acc-list" id="adm-closed" hidden></div>
                         <button type="button" class="adm-btn adm-more" id="adm-test">Перевірити тестовою бронню</button>
                         <p class="acc-msg" id="adm-test-msg" role="status"></p>
                     </div>
@@ -1774,11 +1775,12 @@
             }
             function bView(v) {
                 adm.bv = v;
-                viewPills('adm-b-views', [['list', 'Список'], ['day', 'Шахівниця'], ['wait', 'Чекають на місце']], v, bView);
-                show('adm-b-list', v === 'list'); show('adm-day', v === 'day'); show('adm-waits', v === 'wait');
+                viewPills('adm-b-views', [['list', 'Список'], ['day', 'Шахівниця'], ['wait', 'Чекають на місце'], ['off', 'Вихідні й години']], v, bView);
+                show('adm-b-list', v === 'list'); show('adm-day', v === 'day'); show('adm-waits', v === 'wait'); show('adm-closed', v === 'off');
                 show('adm-b-search', v === 'list'); show('adm-test', v === 'list');
                 if (v === 'day') loadDay();
                 if (v === 'wait') loadWaits();
+                if (v === 'off') loadClosed();
             }
             function cView(v) {
                 viewPills('adm-c-views', [['list', 'Усі клієнти'], ['play', 'Бали за гру'], ['rev', 'Відгуки'], ['news', 'Новини клієнтам']], v, cView);
@@ -1811,6 +1813,51 @@
             }
             const panel = (title, ...kids) => { const p = el('section', 'pn'); p.append(el('h3', '', title), ...kids.filter(Boolean)); return p; };
             const msgLine = () => { const m = el('p', 'acc-msg'); m.setAttribute('role', 'status'); return m; };
+
+            /* --- дні, коли клуб не працює --- */
+            const dm = (d) => d.split('-').reverse().slice(0, 2).join('.');
+            function loadClosed() { fillBox($('adm-closed'), '/api/admin/closed', drawClosed); }
+            function drawClosed(j) {
+                const box = $('adm-closed'), slot = el('div');
+                box.textContent = '';
+                adm.today = j.today;
+                slot.appendChild(closedForm(null));
+                box.appendChild(slot);
+                if (!j.closed.length) box.appendChild(el('p', 'acc-empty', 'Змін не заплановано: клуб працює щодня з 10:00 до 22:00.'));
+                j.closed.forEach((c) => {
+                    const row = el('article', 'acc-booking'), info = el('div', 'acc-info'), acts = el('div', 'adm-acts'), msg = msgLine(), now = c.from <= j.today;
+                    info.append(el('strong', '', c.from === c.to ? dm(c.from) : `${dm(c.from)} – ${dm(c.to)}`), el('span', '', (c.open ? `Працюємо ${c.open}–${c.close}` : 'Вихідний') + (c.note ? ` · ${c.note}` : '')));
+                    row.append(info, el('span', 'acc-chip ' + (now ? 'wait' : 'done'), now ? 'Зараз' : 'Заплановано'));
+                    acts.append(mkBtn('adm-btn', 'Змінити', () => { slot.textContent = ''; slot.appendChild(closedForm(c)); slot.scrollIntoView({ block: 'center' }); }),
+                        mkBtn('adm-btn no', 'Прибрати', async (e) => { const b = e.currentTarget; if (!confirm('Прибрати цей запис? Клуб знову працюватиме з 10:00 до 22:00.')) return; const r = await act('/api/admin/closed/delete', { id: c.id }, msg, b); if (r && r.data.success) { drawClosed(r.data); loadPrices(); } }));
+                    row.append(acts, msg);
+                    box.appendChild(row);
+                });
+            }
+            function closedForm(c) {
+                const from = inp('date', c ? c.from : '', { min: adm.today }), to = inp('date', c ? c.to : '', { min: adm.today }), note = inp('text', c ? c.note : '', { maxLength: 80, placeholder: 'Наприклад: новорічні свята' });
+                const f = el('div', 'adm-form'), msg = msgLine(), busy = el('div', 'acc-hint');
+                const kind = sel([['off', 'Вихідний'], ['short', 'Скорочений день']], c && c.open ? 'short' : 'off'), T = Array.from({ length: 25 }, (_, i) => `${10 + Math.floor(i / 2)}:${i % 2 ? '30' : '00'}`).map((t) => [t, t]);
+                const op = sel(T.slice(0, -2), (c && c.open) || '10:00'), cl = sel(T.slice(2), (c && c.close) || '18:00'), hrs = [fld('Працюємо з', op), fld('Працюємо до', cl)];
+                const kindSet = () => hrs.forEach((x) => { x.hidden = kind.value === 'off'; });
+                kind.addEventListener('change', kindSet); kindSet();
+                from.addEventListener('change', () => { to.min = from.value; if (!to.value || to.value < from.value) to.value = from.value; });
+                const send = async (agree, btn) => {
+                    busy.textContent = '';
+                    const r = await act('/api/admin/closed/save', { id: c ? c.id : 0, from: from.value, to: to.value, note: note.value, agree, ...(kind.value === 'short' ? { open: op.value, close: cl.value } : {}) }, msg, btn);
+                    if (!r) return;
+                    if (r.data.success) { drawClosed(r.data); loadPrices(); return; }
+                    if (r.data.code !== 'BOOKED') return;
+                    r.data.bookings.forEach((b) => busy.appendChild(el('p', '', `${dm(b.date)} ${b.time} · ${b.event ? 'подія: ' : ''}${b.name}${b.phone ? ' · ' + b.phone : ''}`)));
+                    if (r.data.count > r.data.bookings.length) busy.appendChild(el('p', '', `і ще ${r.data.count - r.data.bookings.length}`));
+                    busy.appendChild(mkBtn('adm-btn no', 'Усе одно зберегти', (e) => send(true, e.currentTarget)));
+                };
+                const go = mkBtn('adm-btn ok', 'Зберегти', () => send(false, go));
+                f.append(fld('Що буде', kind, true), fld('З якого числа', from), fld('До якого числа (включно)', to), ...hrs, fld('Причина (її бачать клієнти, можна не писати)', note, true), go);
+                if (c) f.appendChild(mkBtn('adm-btn', 'Закрити', loadClosed));
+                f.append(msg, busy);
+                return panel(c ? 'Змінити запис' : 'Вихідний або скорочений день', el('p', 'acc-hint', 'Забронювати гру на цей час ніхто не зможе. Клієнти побачать вибачення й причину на сайті та в застосунку за два тижні.'), f);
+            }
 
             /* --- шахівниця дня --- */
             function loadDay(quiet) {

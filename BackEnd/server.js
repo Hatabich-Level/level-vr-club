@@ -663,12 +663,33 @@ let CLUB_PRICES = (() => {
   }
 })();
 let PROMOS = []; // акції на тихі години: { id, name, percent, days: [1..7], from, to, until, what: 'all'|'ps5'|'vr'|'vip', on }
+// Зміни в розкладі: { id, from, to, note, open, close }. Обидві дати включно.
+// Без open/close — вихідний, з ними — скорочений день (у межах звичайних 10:00–22:00)
+let CLOSED = [];
+const MON_GEN = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
+const dayWords = (d) => `${Number(d.slice(8))} ${MON_GEN[Number(d.slice(5, 7)) - 1]}`;
+const planOn = (date) => CLOSED.find((c) => c.from <= date && date <= c.to) || null;
+const closedOn = (date) => { const c = planOn(date); return c && !c.open ? c : null; };
+const shortOn = (date) => { const c = planOn(date); return c && c.open ? c : null; };
+// «Вибачте, завтра вихідний. Причина: …» — словами для клієнта; plain — для групи адмінів, без «сьогодні»
+function closedText(c, plain) {
+  const today = kyivToday().date, one = c.from === c.to, now = !plain && c.from <= today, tomorrow = !plain && one && c.from === shiftDate(today, 1);
+  const days = now && (one || c.to === today) ? 'сьогодні' : tomorrow ? 'завтра' : now ? `до ${dayWords(c.to)} включно` : one ? dayWords(c.from)
+    : c.from.slice(0, 7) === c.to.slice(0, 7) ? `з ${Number(c.from.slice(8))} до ${dayWords(c.to)}` : `з ${dayWords(c.from)} до ${dayWords(c.to)}`;
+  const what = c.open ? `${days} працюємо з ${c.open} до ${c.close}` : tomorrow ? 'завтра вихідний' : `${days} клуб не працює`;
+  const text = plain ? what[0].toUpperCase() + what.slice(1) : `Вибачте, ${what}`;
+  return `${text}.${c.note ? ` Причина: ${c.note.replace(/[.\s]+$/, '')}.` : ''}`;
+}
+// Перший робочий день після вихідних (вихідні можуть іти впритул)
+function openAfter(date) { let d = date; for (let c = closedOn(d), i = 0; c && i < 40; c = closedOn(d), i++) d = shiftDate(c.to, 1); return d; }
+const closedOut = (c) => ({ id: c.id, from: c.from, to: c.to, note: c.note, open: c.open || '', close: c.close || '', text: closedText(c) });
 async function loadSettings(q) {
   try {
-    const rows = (await q.query(`SELECT key, value FROM site_settings WHERE key IN ('prices', 'promos')`)).rows;
-    const pr = rows.find((x) => x.key === 'prices'), pm = rows.find((x) => x.key === 'promos');
+    const rows = (await q.query(`SELECT key, value FROM site_settings WHERE key IN ('prices', 'promos', 'closed')`)).rows;
+    const pr = rows.find((x) => x.key === 'prices'), pm = rows.find((x) => x.key === 'promos'), cl = rows.find((x) => x.key === 'closed');
     if (pr) CLUB_PRICES = pr.value;
     if (pm && Array.isArray(pm.value)) PROMOS = pm.value;
+    if (cl && Array.isArray(cl.value)) CLOSED = cl.value;
   } catch (e) { console.error('Налаштування не прочитано:', e.message); }
 }
 const saveSetting = (key, value) => pool.query(`INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, [key, JSON.stringify(value)]);
@@ -952,10 +973,10 @@ function kyivToday() {
 // Найближчі вільні старти (крок 30 хв) для того самого набору обладнання
 function suggestStarts(existing, cart, date, requestedStart) {
   const maxDur = Math.max(60, ...cart.map((i) => (Number(i.duration) || 1) * 60));
-  const today = kyivToday();
+  const today = kyivToday(), short = shortOn(date);
   const out = [];
   for (let s = OPEN_MIN; s <= LAST_START_MIN; s += 30) {
-    if (s === requestedStart || s + maxDur > CLOSE_MIN) continue;
+    if (s === requestedStart || s + maxDur > CLOSE_MIN || (short && (s < toMin(short.open) || s + maxDur > toMin(short.close)))) continue;
     if (date === today.date && s < today.min) continue;
     if (fits(existing, itemIntervals(s, cart))) out.push(s);
   }
@@ -983,6 +1004,16 @@ function shortageMessage(startMin, endMin, need, free, suggestions) {
 
 // Чи можна поставити це замовлення поверх уже наявних бронювань дня
 function evaluateRequest(existing, date, time, cart) {
+  const shut = closedOn(date);
+  if (shut) return { ok: false, closed: true, free: { ps5: 0, oculus: 0, vr2: 0, vip: 0 }, suggestions: [], message: `${closedText(shut)} Чекаємо на вас з ${dayWords(openAfter(date))}.` };
+  const short = shortOn(date);
+  if (short) {
+    const long = Math.max(60, ...cart.map((i) => (Number(i.duration) || 1) * 60)), from = toMin(time), last = toMin(short.close) - long;
+    if (from < toMin(short.open) || from > last) {
+      return { ok: false, free: windowFree(existing, from, from + long), suggestions: suggestStarts(existing, cart, date, from),
+        message: `${closedText(short)} ${last >= toMin(short.open) ? `Для ${long / 60} год найпізніший початок — ${hhmm(last)}.` : 'На стільки годин цього дня не вийде.'}` };
+    }
+  }
   const start = toMin(time);
   const requested = itemIntervals(start, cart);
   if (fits(existing, requested) && !requested.some((r) => r.pin && hallBusy(date, r.pin, r.start, r.end))) return { ok: true };
@@ -1130,7 +1161,8 @@ const promoOut = (p) => ({ name: p.name, percent: p.percent, days: p.days, from:
 app.get('/api/prices', (req, res) => {
   res.set('Cache-Control', 'no-store');
   const today = kyivToday().date;
-  res.json({ success: !!CLUB_PRICES, prices: CLUB_PRICES, promos: PROMOS.filter((p) => promoLive(p, today)).map(promoOut) });
+  res.json({ success: !!CLUB_PRICES, prices: CLUB_PRICES, promos: PROMOS.filter((p) => promoLive(p, today)).map(promoOut),
+    closed: CLOSED.filter((c) => c.to >= today && c.from <= shiftDate(today, 14)).sort((a, b) => (a.from < b.from ? -1 : 1)).map(closedOut), today });
 });
 app.post('/api/availability', async (req, res) => {
   try {
@@ -1166,7 +1198,10 @@ app.post('/api/availability', async (req, res) => {
       }
     };
 
-    let verdict = cart.length ? evaluateRequest(existing, date, time, cart) : { ok: true };
+    const shut = closedOn(date), short = shortOn(date);
+    if (short) out.note = closedText(short);
+    if (shut) { out.closed = true; for (const k in out.resources) { out.resources[k].free = 0; } }
+    let verdict = cart.length || shut ? evaluateRequest(existing, date, time, cart) : { ok: true };
     if (verdict.place) { out.placeNote = verdict.message; verdict = { ok: true }; } // місце є, лише не те: сторінка попросить обрати інше
     out.ok = verdict.ok;
     // Для кожної PS5 у кошику — які номери вільні
@@ -2567,9 +2602,11 @@ app.get('/api/free-now', async (req, res) => {
   try {
     const now = kyivToday();
     res.set('Cache-Control', 'no-store');
-    if (now.min < OPEN_MIN || now.min >= CLOSE_MIN) return res.json({ success: true, open: false });
+    if (closedOn(now.date)) return res.json({ success: true, open: false, closed: closedText(closedOn(now.date)) });
+    const short = shortOn(now.date), openAt = short ? toMin(short.open) : OPEN_MIN, closeAt = short ? toMin(short.close) : CLOSE_MIN;
+    if (now.min < openAt || now.min >= closeAt) return res.json({ success: true, open: false, hours: `${hhmm(openAt)}–${hhmm(closeAt)}` });
     const { rows } = await loadDayRows(pool, now.date);
-    const free = windowFree(dayIntervals(rows), now.min, Math.min(now.min + 60, CLOSE_MIN));
+    const free = windowFree(dayIntervals(rows), now.min, Math.min(now.min + 60, closeAt));
     const pn = powerNote(now.date, now.min, now.min + 60);
     res.json({ success: true, open: true, free, power: pn });
   } catch (e) {
@@ -3791,7 +3828,8 @@ const slotsRoute = (allowed, forSite) => async (req, res) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ success: false, message: 'Вкажіть дату.' });
     if (!cart.length) return res.status(400).json({ success: false, message: 'Вкажіть, що бронюють.' });
     res.set('Cache-Control', 'no-store');
-    res.json({ success: true, slots: await daySlots(date, cart, forSite) });
+    const shut = closedOn(date), short = shortOn(date);
+    res.json({ success: true, slots: await daySlots(date, cart, forSite), ...(shut ? { closed: closedText(shut), next: openAfter(date) } : short ? { note: closedText(short) } : {}) });
   } catch (e) {
     console.error('slots:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
@@ -4243,6 +4281,52 @@ adminRoute('post', '/api/admin/promo/delete', async (req, res, account, b) => {
 });
 
 /* --- статистика: лише бронювання, скасованих у базі немає --- */
+/* --- дні, коли клуб не працює --- */
+const closedList = () => ({ success: true, today: kyivToday().date, closed: CLOSED.filter((c) => c.to >= kyivToday().date).sort((a, b) => (a.from < b.from ? -1 : 1)).map(closedOut) });
+// Хто вже записаний на ці дні: броні й турніри
+async function bookedOn(from, to, open, close) {
+  const b = await pool.query(`SELECT id, name, phone, booking_date AS date, booking_time AS time, cart_details FROM bookings WHERE booking_date BETWEEN $1 AND $2 AND NOT COALESCE(is_test, FALSE) ORDER BY booking_date, booking_time, id`, [from, to]);
+  const e = await pool.query('SELECT title AS name, ev_date AS date, ev_time AS time, end_time FROM events WHERE ev_date BETWEEN $1 AND $2 ORDER BY ev_date, ev_time', [from, to]);
+  const now = kyivToday();
+  const end = (x) => (x.event ? toMin(x.end_time) || toMin(x.time) + 60 : toMin(x.time) + 60 * Math.max(1, ...parseCart(x.cart_details).map((i) => Number(i.duration) || 1)));
+  return [...b.rows, ...e.rows.map((x) => ({ ...x, event: true, phone: '' }))]
+    .filter((x) => (x.date > now.date || (x.date === now.date && toMin(x.time) > now.min)) && (!open || toMin(x.time) < toMin(open) || end(x) > toMin(close)))
+    .map((x) => ({ id: x.id, name: x.name, phone: x.phone, date: x.date, time: x.time, event: !!x.event }));
+}
+adminRoute('get', '/api/admin/closed', async (req, res) => { res.json(closedList()); });
+adminRoute('post', '/api/admin/closed/save', async (req, res, account, b) => {
+  const bad = (m) => res.status(400).json({ success: false, message: m });
+  const from = String(b.from || ''), to = String(b.to || '') || from, today = kyivToday().date, id = Number(b.id) || 0, open = String(b.open || ''), close = String(b.close || '');
+  if (!isDate(from)) return bad('Вкажіть, з якого числа.');
+  if ((open || close) && !(/^\d{2}:[03]0$/.test(open) && /^\d{2}:[03]0$/.test(close) && toMin(open) >= OPEN_MIN && toMin(close) <= CLOSE_MIN && toMin(close) - toMin(open) >= 60)) return bad('Години мають бути в межах 10:00–22:00, щонайменше одна година.');
+  if (!isDate(to) || to < from) return bad('Дата «до» має бути не раніше за дату «з».');
+  if (to < today) return bad('Ці дні вже минули.');
+  if (to > shiftDate(from, 365)) return bad('Не більше ніж на рік.');
+  if (id && !CLOSED.some((c) => c.id === id)) return bad('Цей запис уже видалили. Оновіть сторінку.');
+  const rest = CLOSED.filter((c) => c.id !== id && c.to >= today), cross = rest.find((c) => c.from <= to && from <= c.to);
+  if (cross) return bad(`На ці дні вже є запис. ${closedText(cross, true)}`);
+  if (rest.length >= 20) return bad('Забагато записів. Видаліть зайві.');
+  const busy = await bookedOn(from, to, open, close);
+  if (busy.length && b.agree !== true) {
+    return res.status(409).json({ success: false, code: 'BOOKED', message: `${open ? 'Поза цими годинами' : 'На ці дні'} вже є записи. Вони залишаться, поки ви їх не перенесете або не скасуєте.`, bookings: busy.slice(0, 50), count: busy.length });
+  }
+  const c = { id: id || Date.now(), from, to, note: cleanText(b.note, 80), ...(open ? { open, close } : {}) }, list = [...rest, c];
+  await saveSetting('closed', list);
+  CLOSED = list;
+  tellGroup(`📅 ${closedText(c, true)} ${open ? 'Поза цими годинами забронювати не можна' : 'Бронювання на ці дні закрито'}. Вказав ${adminWho(account)}${busy.length ? `. Уже є записів: ${busy.length}, їх треба перенести або скасувати` : ''}`);
+  res.json(closedList());
+});
+adminRoute('post', '/api/admin/closed/delete', async (req, res, account, b) => {
+  const c = CLOSED.find((x) => x.id === Number(b.id));
+  if (c) {
+    const list = CLOSED.filter((x) => x !== c);
+    await saveSetting('closed', list);
+    CLOSED = list;
+    tellGroup(`📅 Знову працюємо як звичайно: ${c.from === c.to ? dayWords(c.from) : `${dayWords(c.from)} – ${dayWords(c.to)}`}. Прибрав ${adminWho(account)}`);
+  }
+  res.json(closedList());
+});
+
 adminRoute('get', '/api/admin/stats', async (req, res) => {
   const today = kyivToday().date, month = today.slice(0, 7), months = [month];
   while (months.length < 6) months.unshift(shiftDate(months[0] + '-01', -1).slice(0, 7));

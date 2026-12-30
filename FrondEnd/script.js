@@ -13,6 +13,7 @@ const CLUB_PRICES = {
     vr: 200                      // Загальна ціна VR-окулярів з особи (калькулятор ДН)
 };
 let CLUB_PROMOS = []; // чинні акції на тихі години
+let CLUB_CLOSED = []; // найближчі дні, коли клуб не працює: { from, to, text }
 
 function applyPrices(d) {
     const p = d && d.prices;
@@ -26,12 +27,26 @@ try { applyPrices(JSON.parse(localStorage.getItem('levelPrices'))); } catch (e) 
 async function loadPrices() {
     try {
         const d = await (await fetch('https://level-vr-club.onrender.com/api/prices', { cache: 'no-store' })).json();
+        CLUB_CLOSED = Array.isArray(d.closed) ? d.closed : [];
+        renderClosed();
         if (!d.success || !applyPrices(d)) return;
         try { localStorage.setItem('levelPrices', JSON.stringify({ prices: d.prices, promos: d.promos })); } catch (e) { /* приватний режим */ }
         document.dispatchEvent(new Event('pricesupdated'));
     } catch (e) { /* лишаються останні відомі */ }
 }
 document.addEventListener('DOMContentLoaded', loadPrices);
+// Смужка «не працюємо» під шапкою
+function renderClosed() {
+    let box = document.getElementById('closed-bar');
+    if (!CLUB_CLOSED.length) { if (box) box.remove(); updateWorkStatus(); return; }
+    const head = document.querySelector('body > header');
+    if (!head) return;
+    if (!box) { box = document.createElement('div'); box.id = 'closed-bar'; box.setAttribute('role', 'status'); if (head.classList.contains('home-hero')) head.appendChild(box); else head.after(box); }
+    box.textContent = '';
+    // Два найближчі записи; «Вибачте» — лише раз
+    CLUB_CLOSED.slice(0, 2).forEach((c, i) => { const p = document.createElement('p'); p.textContent = i ? c.text.replace(/^Вибачте, (.)/, (_, x) => x.toUpperCase()) : c.text; box.appendChild(p); });
+    updateWorkStatus();
+}
 
 
 // =============================================
@@ -255,7 +270,7 @@ function renderAvailability(box, data, onPickTime, items, onPlace) {
     const endStr = `${String(Math.floor(endMin / 60)).padStart(2, '0')}:${String(endMin % 60).padStart(2, '0')}`;
 
     const wrap = mk('div', 'margin:0 0 15px;padding:12px;border:1px dashed rgba(0,240,255,.4);font-family:"Noto Sans",sans-serif;font-size:13px;line-height:1.5;color:#ccc');
-    wrap.appendChild(mk('div', 'color:#00F0FF;font-weight:700;margin-bottom:8px', `Вільні місця ${data.time}–${endStr}:`));
+    wrap.appendChild(mk('div', 'color:#00F0FF;font-weight:700;margin-bottom:8px', data.closed ? 'У цей день ми не працюємо' : `Вільні місця ${data.time}–${endStr}:`));
 
     const chips = mk('div', 'display:flex;flex-wrap:wrap;gap:6px');
     for (const key of ['ps5', 'oculus', 'vr2', 'vip']) {
@@ -264,11 +279,13 @@ function renderAvailability(box, data, onPickTime, items, onPlace) {
         chips.appendChild(mk('span', `border:1px solid ${color};color:${color};padding:3px 10px`,
             `${AVAILABILITY_LABELS[key]}: вільно ${r.free}, зайнято ${r.busy}`));
     }
-    wrap.appendChild(chips);
+    if (!data.closed) wrap.appendChild(chips);
 
     if (data.open === false) {
         wrap.appendChild(mk('div', 'margin-top:8px;color:#FFC857', 'Клуб працює щодня з 10:00 до 22:00, останній запис на гру — о 21:00.'));
     }
+
+    if (data.note && !(data.ok === false && data.message)) wrap.appendChild(mk('div', 'margin-top:8px;color:#FFC857', data.note));
 
     if (data.power && !data.power.block && !data.gen) {
         wrap.appendChild(mk('div', 'margin-top:8px;color:#FFC857', `⚡ За графіком з ${data.power.from} до ${data.power.to} можливе відключення світла. Бронювати можна: якщо світло все ж вимкнуть, час без світла не рахується.`));
@@ -376,7 +393,17 @@ function updateWorkStatus() {
     badge.classList.toggle('open', isOpen);
     badge.classList.toggle('closed', !isOpen);
 
-    if (isOpen) {
+    const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
+    const plan = CLUB_CLOSED.find((c) => c.from <= day && day <= c.to), hm = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    if (plan && plan.open) {
+        const on = hm >= plan.open && hm < plan.close;
+        badge.classList.toggle('open', on);
+        badge.classList.toggle('closed', !on);
+        textEl.textContent = on ? `Сьогодні працюємо до ${plan.close}` : `Зачинено · сьогодні ${plan.open}–${plan.close}`;
+    } else if (plan) {
+        badge.classList.replace('open', 'closed');
+        textEl.textContent = 'Сьогодні не працюємо';
+    } else if (isOpen) {
         textEl.textContent = `Працюємо до ${WORK_HOURS.closeHour}:00`;
     } else {
         textEl.textContent = `Зачинено · з ${WORK_HOURS.openHour}:00`;

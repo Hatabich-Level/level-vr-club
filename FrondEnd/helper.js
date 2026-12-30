@@ -152,12 +152,13 @@
         }
         const ok = j.slots.filter((s) => s.ok);
         if (!ok.length) {
-            note(j.slots.every((s) => s.past) ? 'Сьогодні вже пізно, клуб зачиняється.' : `На ${dayName(date)} вільного часу для цього немає.`);
-            const next = new Date(new Date(date + 'T12:00:00Z').getTime() + 864e5).toISOString().slice(0, 10);
+            note(j.closed ? `${j.closed} Оберіть інший день.` : j.slots.every((s) => s.past) ? 'Сьогодні вже пізно, клуб зачиняється.' : `${j.note ? j.note + ' ' : ''}На ${dayName(date)} вільного часу для цього немає.`);
+            const next = j.next || new Date(new Date(date + 'T12:00:00Z').getTime() + 864e5).toISOString().slice(0, 10);
             at.appendChild(btn('helper-alt', `Подивитися ${dayName(next)}`, () => go(next)));
             return;
         }
         at.textContent = '';
+        if (j.note) at.appendChild(el('p', 'helper-hint', j.note));
         [['Вдень', 0, 17], ['Увечері', 17, 24]].forEach(([t, a, b]) => {
             const L = ok.filter((s) => +s.time.slice(0, 2) >= a && +s.time.slice(0, 2) < b);
             if (!L.length) return;

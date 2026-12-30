@@ -177,6 +177,7 @@ h1{font:400 clamp(24px,7.6vw,31px)/1.15 var(--kg);letter-spacing:.02em;text-tran
 
   <!-- ГОЛОВНА -->
   <section class="pg on" id="pg-home">
+    <div id="closedBox"></div>
     <h1 id="homeTitle">Наступна гра</h1>
     <div id="homeAuth"></div>
     <div class="card" id="freeCard"><div class="row"><span class="lbl">Зараз вільно</span><span class="muted" id="freeNote"></span></div><div class="free" id="free"><div class="sk" style="width:70%;grid-column:1/-1"></div></div></div>
@@ -552,10 +553,11 @@ async function evLeave(id) {
 
 /* ---- що вільно ---- */
 async function loadFree() {
+  api('/api/prices').then((j) => { $('closedBox').innerHTML = (j.closed || []).length ? `<div class="card pk" role="status">${j.closed.map((c, i) => `<b style="display:block;line-height:1.4${i ? ';margin-top:8px' : ''}">${esc(i ? c.text.replace(/^Вибачте, (.)/, (_, x) => x.toUpperCase()) : c.text)}</b>`).join('')}</div>` : ''; }).catch(() => {});
   try {
     const j = await api('/api/free-now');
     if (!j.success) throw 0;
-    if (!j.open) { $('free').innerHTML = '<span class="z w">Клуб зачинений · працюємо 10:00–22:00</span>'; $('freeNote').textContent = ''; return; }
+    if (!j.open) { $('free').innerHTML = `<span class="z w">${j.closed ? 'Сьогодні не працюємо' : 'Клуб зачинений · працюємо ' + esc(j.hours || '10:00–22:00')}</span>`; $('freeNote').textContent = ''; return; }
     const f = j.free || {}, L = [['PS5', f.ps5], ['Oculus', f.oculus], ['PS VR2', f.vr2], ['VIP', f.vip]];
     $('free').innerHTML = (j.power ? `<span class="w">⚡ можливе відключення ${esc(j.power.from)}–${esc(j.power.to)}</span>` : '') + L.map(([n, v]) => `<span class="${v > 0 ? '' : 'z'}">${n}${v > 1 ? ' ×' + v : ''}</span>`).join('');
     $('freeNote').textContent = 'на найближчу годину';
@@ -685,13 +687,45 @@ async function hallPower(action) {
   catch (e) { toast('Немає зв\'язку'); }
 }
 const holdTxt = (b) => { const n = (r) => b.items.filter((i) => r.test(i.device)).length, p = n(/playstation/i), v = n(/vip/i); return [p ? p + ' PS5' : '', v ? 'VIP' : ''].filter(Boolean).join(' і '); };
+/* ---- дні, коли клуб не працює ---- */
+const dm = (d) => d.split('-').reverse().slice(0, 2).join('.');
+let OFFD = null, OFFE = 0; // список і запис, який зараз змінюють
+async function closedOpen() {
+  OFFE = 0;
+  try { const j = await api('/api/admin/closed'); if (!j.success) throw 0; OFFD = j; closedDraw(); } catch (e) { toast('Немає зв\'язку з сервером'); }
+}
+function closedDraw(id) {
+  OFFE = id || 0;
+  const c = OFFD.closed.find((x) => x.id === OFFE) || { from: '', to: '', note: '', open: '', close: '' }, T = Array.from({ length: 25 }, (_, i) => `${10 + Math.floor(i / 2)}:${i % 2 ? '30' : '00'}`), O = (L, v) => L.map((t) => `<option${t === v ? ' selected' : ''}>${t}</option>`).join(''), F = (t, i) => `<label class="muted" style="display:block;flex:1;margin-top:10px">${t}${i}</label>`;
+  openSheet(`<div class="lbl">${OFFE ? 'Змінити запис' : 'Вихідний або скорочений день'}</div><p class="muted" style="margin:6px 0 0">Забронювати гру на цей час ніхто не зможе. Клієнти побачать вибачення й причину за два тижні.</p>
+    ${F('Що буде', `<select class="inp" id="ofK" onchange="$('ofH').style.display=this.value?'flex':'none'"><option value="">Вихідний</option><option value="1"${c.open ? ' selected' : ''}>Скорочений день</option></select>`)}
+    ${F('З якого числа', `<input class="inp" id="ofA" type="date" min="${OFFD.today}" value="${c.from}" onchange="if(!$('ofB').value||$('ofB').value<this.value)$('ofB').value=this.value">`)}${F('До якого числа (включно)', `<input class="inp" id="ofB" type="date" min="${OFFD.today}" value="${c.to}">`)}
+    <div id="ofH" style="display:${c.open ? 'flex' : 'none'};gap:10px">${F('Працюємо з', `<select class="inp" id="ofO">${O(T.slice(0, -2), c.open || '10:00')}</select>`)}${F('Працюємо до', `<select class="inp" id="ofC">${O(T.slice(2), c.close || '18:00')}</select>`)}</div>
+    ${F('Причина (її бачать клієнти, можна не писати)', `<input class="inp" id="ofN" maxlength="80" placeholder="Наприклад: новорічні свята" value="${esc(c.note)}">`)}
+    <div class="muted" id="ofM" role="status" style="color:#ff8fb1;margin-top:10px"></div><button class="btn" id="ofG" style="width:100%;margin:12px 0 0" onclick="closedSave()">Зберегти</button>
+    ${OFFE ? '' : OFFD.closed.map((x) => `<div class="bk"><b>${x.from === x.to ? dm(x.from) : dm(x.from) + ' – ' + dm(x.to)}</b>${x.from <= OFFD.today ? '<span class="tag w">зараз</span>' : ''}<div class="muted">${x.open ? `Працюємо ${x.open}–${x.close}` : 'Вихідний'}${x.note ? ' · ' + esc(x.note) : ''}</div><button class="b2" onclick="closedDraw(${x.id})">Змінити</button><button class="b2 r" onclick="closedDel(${x.id})">Прибрати</button></div>`).join('')}
+    <button class="btn c" style="width:100%;margin:12px 0 0" onclick="${OFFE ? 'closedDraw()' : 'closeSheet()'}">${OFFE ? 'Назад' : 'Закрити'}</button>`);
+}
+async function closedSave(agree) {
+  const g = $('ofG'); g.disabled = true; $('ofM').textContent = '';
+  try {
+    const j = await api('/api/admin/closed/save', { method: 'POST', body: { id: OFFE, from: $('ofA').value, to: $('ofB').value, note: $('ofN').value, agree: agree === true, ...($('ofK').value ? { open: $('ofO').value, close: $('ofC').value } : {}) } });
+    if (j.success) { OFFD = j; closedDraw(); toast('Збережено'); loadFree(); return; }
+    $('ofM').innerHTML = esc(j.message || 'Не вдалося') + (j.code === 'BOOKED' ? j.bookings.map((b) => `<div style="color:#fff;margin-top:6px">${dm(b.date)} ${esc(b.time)} · ${b.event ? 'подія: ' : ''}${esc(b.name)}${b.phone ? ' · ' + esc(b.phone) : ''}</div>`).join('') + '<button class="b2 r" onclick="closedSave(true)">Усе одно зберегти</button>' : '');
+  } catch (e) { $('ofM').textContent = 'Немає зв\'язку. Спробуйте ще раз.'; }
+  g.disabled = false;
+}
+async function closedDel(id) {
+  if (!confirm('Прибрати цей запис? Клуб знову працюватиме з 10:00 до 22:00.')) return;
+  try { const j = await api('/api/admin/closed/delete', { method: 'POST', body: { id } }); if (!j.success) throw 0; OFFD = j; closedDraw(); toast('Прибрано'); loadFree(); } catch (e) { toast('Не вдалося. Спробуйте ще раз'); }
+}
 function renderAdmBk() {
   const box = $('admBk'), j = ADM.ov;
   if (!j) { box.innerHTML = '<div class="card"><div class="sk"></div><div class="sk" style="width:60%"></div></div>'; return; }
   const list = (j.bookings || []).filter((b) => b.date >= j.today || canPlay(b)).concat(j.holds || []).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : a.date + a.time > b.date + b.time ? 1 : 0)), groups = {};
   list.forEach((b) => { (groups[b.date] = groups[b.date] || []).push(b); });
   const ds = Object.keys(groups).sort().slice(0, 10);
-  box.innerHTML = `<div class="card" style="padding:4px 12px 12px"><div class="tiles"><div><b>${j.stats.today}</b><span>сьогодні</span></div><div><b class="${j.stats.pending ? 'y' : ''}">${j.stats.pending}</b><span>не підтв.</span></div><div><b class="g">${j.stats.clients ?? '–'}</b><span>клієнтів</span></div></div></div>` +
+  box.innerHTML = `<div class="card" style="padding:4px 12px 12px"><div class="tiles"><div><b>${j.stats.today}</b><span>сьогодні</span></div><div><b class="${j.stats.pending ? 'y' : ''}">${j.stats.pending}</b><span>не підтв.</span></div><div><b class="g">${j.stats.clients ?? '–'}</b><span>клієнтів</span></div></div><button class="b2" onclick="closedOpen()">Вихідні й години роботи</button></div>` +
     (ds.length ? ds.map((d) => { const t = bkTime({ date: d, time: '12:00' });
       return `<div class="card"><div class="lbl">${dayLabel(t)}${d === j.today ? '' : ' · ' + d.split('-').reverse().slice(0, 2).join('.')}</div>${groups[d].map((b) => b.event ? `<div class="bk evb"><div class="bkt"><div class="tm"><b>${esc(b.time)}</b><small>до ${esc(b.end)}</small></div><div><div class="row"><b>${esc(b.name)}</b><span class="tag">${holdTxt(b)}</span></div><div class="muted">Зайнято клубом · записались ${b.count}${b.slots ? ' із ' + b.slots : ''}</div><div><button class="b2" onclick="admSeg('ev')">До події</button></div></div></div></div>` : `<div class="bk"><div class="bkt"><div class="tm"><b>${esc(b.time)}</b><small>${(b.items || []).reduce((a, i) => a + (+i.duration || 0), 0) || ''} год</small></div><div>
         <div class="row"><b>${esc(b.name)}</b><span>${b.isTest ? '<span class="tag t">ТЕСТ</span>' : ''}${b.confirmed ? '<span class="tag">підтв.</span>' : '<span class="tag n">НОВА</span>'}</span></div>
