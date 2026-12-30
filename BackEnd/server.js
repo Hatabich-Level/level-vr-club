@@ -5104,6 +5104,8 @@ app.post('/api/chat', async (req, res) => {
       // Чат згорнутий, а відповідь уже є: показуємо її початок біля кнопки
       if (n.unread) out.last = (await pool.query('SELECT LEFT(text, 120) AS t FROM chat_msgs WHERE chat_id = $1 AND staff AND NOT seen ORDER BY id DESC LIMIT 1', [chat.id])).rows[0]?.t || '';
     }
+    // Адмін бачить на сайті не свій чат, а скільки клієнтів ще не прочитано
+    if (out.admin) out.waiting = (await pool.query('SELECT COUNT(DISTINCT chat_id)::int AS n FROM chat_msgs WHERE NOT staff AND NOT seen')).rows[0].n;
     res.json(out);
   } catch (e) {
     console.error('chat:', e.message);

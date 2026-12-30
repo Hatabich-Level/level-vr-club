@@ -74,8 +74,17 @@
     function setBadge(n, last) {
         peek.classList.toggle('on', !!(n && last && !isOpen()));
         if (n && last) { peek.textContent = ''; peek.append(el('b', '', 'Адміністратор відповів'), el('span', '', last)); }
-        if (badge) { badge.textContent = n ? String(n) : ''; opener.setAttribute('aria-label', n ? `Чат з адміністратором, нових: ${n}` : 'Чат з адміністратором'); }
+        if (badge && !admin) { badge.textContent = n ? String(n) : ''; opener.setAttribute('aria-label', n ? `Чат з адміністратором, нових: ${n}` : 'Чат з адміністратором'); }
         document.querySelectorAll('[data-chat-new]').forEach((x) => { x.textContent = n ? `Нових відповідей: ${n}` : ''; });
+    }
+    // Адмін: та сама кнопка веде до переписок клієнтів в адмінці
+    let admin = false;
+    function forAdmin(n) {
+        if (!admin) {
+            admin = true; opener.classList.add('adm'); opener.querySelector('span').textContent = 'Чати клієнтів';
+            opener.onclick = () => { if (window.showAdminChats) showAdminChats(); else location.href = 'account.html?chats=1'; };
+        }
+        badge.textContent = n ? String(n) : ''; opener.setAttribute('aria-label', n ? `Чати клієнтів, нових: ${n}` : 'Чати клієнтів');
     }
     async function poll() {
         clearTimeout(timer);
@@ -87,7 +96,7 @@
                 const after = msgs.length ? msgs[msgs.length - 1].id : 0, j = await call('/api/chat', { open, after });
                 if (j.success) {
                     exists = j.exists; account = j.account;
-                    if (j.admin && opener) { opener.remove(); opener = badge = null; if (!open) tab('levelChatOpen', ''); } // адмін відповідає з програми
+                    if (j.admin && opener) forAdmin(j.waiting);
                     if (account && get(KEY)) put(KEY, ''); // переписка вже в акаунті
                     if (open) {
                         if (!exists && msgs.length) msgs = [];
@@ -105,8 +114,8 @@
         plan();
     }
     // Відкритий чат перевіряємо часто, щойно згорнутий — раз на 15 секунд (чекаємо відповідь), далі раз на хвилину
-    function plan() { clearTimeout(timer); if (isOpen()) timer = setTimeout(poll, 4000); else if (exists) timer = setTimeout(poll, Date.now() < busyTill ? 15000 : 60000); }
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && (exists || isOpen())) poll(); });
+    function plan() { clearTimeout(timer); if (isOpen()) timer = setTimeout(poll, 4000); else if (exists || admin) timer = setTimeout(poll, Date.now() < busyTill ? 15000 : 60000); }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && (exists || admin || isOpen())) poll(); });
 
     function draw(j, redraw) {
         state.textContent = j.status; state.className = j.online ? 'on' : '';

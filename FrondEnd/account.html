@@ -2741,6 +2741,9 @@
                 bView('list');
                 cView('list');
                 loadAdmin();
+                // Кнопка «Чати клієнтів» унизу сторінки
+                window.showAdminChats = () => { selectAdmTab('c'); cView('chat'); $('adm-c-views').scrollIntoView({ block: 'center' }); };
+                if (new URLSearchParams(location.search).get('chats')) showAdminChats();
             }
             // Нові бронювання з'являються самі, поки панель відкрита
             setInterval(() => { if (!$('acc-admin').hidden && !document.hidden && adm.bv === 'day' && !$('adm-b-panel').hidden && !document.querySelector('#adm-day .adm-form:not([hidden])')) loadDay(true); }, 60000);
