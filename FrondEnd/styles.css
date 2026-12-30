@@ -4797,3 +4797,8 @@ img, video, svg {
 /* День народження: підказки в полях видно, кнопки + і − зручні для пальця */
 .cyber-input::placeholder { color: #8a949c; }
 .calc-guests-input { min-height: 44px; }
+
+/* Підписи завантаження на телефоні й планшеті: врівень із лівим краєм карток */
+@media (max-width: 992px) {
+    .loading { margin-left: 16px; }
+}
