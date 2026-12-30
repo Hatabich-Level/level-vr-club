@@ -766,7 +766,7 @@ function validateBooking(b, publicForm = false) {
       price = perHour * duration - promo.off;
       if (promo.off) discount = promo.off;
     }
-    cart.push({ device, duration, persons: Number.isFinite(persons) ? persons : undefined, price, discount });
+    cart.push({ device, duration, persons: Number.isFinite(persons) ? persons : undefined, price, discount, place: placeOf({ device, place: it.place }) });
     total += price;
   }
   if (lateStartFail(startMin, cart)) return fail(lateStartFail(startMin, cart));
@@ -808,6 +808,10 @@ const toMin = (t) => {
 };
 
 // Яке обладнання займає позиція замовлення (за назвою, яку надсилає сайт)
+// Місце, яке обрав клієнт: лише для PS5 (їх три, №3 — та, до якої підʼєднано PS VR2). VIP і PS VR2 одні, Oculus однакові
+const placeOf = (i) => { const n = Number(i && i.place); return /^PlayStation 5/i.test(String((i && i.device) || '')) && Number.isInteger(n) && n >= 1 && n <= 3 ? n : undefined; };
+const devName = (i) => String((i && i.device) || '') + (placeOf(i) ? ` №${placeOf(i)}` : '');
+const anyPlace = (cart) => cart.map(({ place, ...i }) => i);
 function classifyItem(item) {
   const name = String((item && (item.device || item.name || item.title)) || '');
   const u = { ps5: 0, oculus: 0, vr2: 0, vrAny: 0, vip: 0 };
@@ -835,7 +839,7 @@ function itemIntervals(startMin, cart) {
     const units = classifyItem(it);
     if (!(units.ps5 || units.oculus || units.vr2 || units.vrAny || units.vip)) continue;
     const dur = Number(it && it.duration) > 0 ? Number(it.duration) * 60 : 60;
-    out.push({ start: startMin, end: startMin + dur, ...units });
+    out.push({ start: startMin, end: startMin + dur, ...units, pin: placeOf(it) });
   }
   return out;
 }
@@ -903,12 +907,41 @@ function windowFree(existing, from, to) {
   return min;
 }
 
+// Розсадка по місцях: кожен сидить на одному місці весь свій час. 0–2 — PS5 №1–3, 3–4 — Oculus, 5 — VIP.
+// Повертає номери місць у тому ж порядку або null, якщо так не розсадити
+const seatParts = (intervals, extra = {}) => intervals.flatMap((i) => ['vr2', 'oculus', 'vip', 'ps5', 'vrAny'].flatMap((kind) => Array.from({ length: i[kind] || 0 }, () => ({ kind, start: i.start, end: i.end, pin: kind === 'ps5' ? i.pin : undefined, ...extra }))));
+const seatLanes = (p) => (p.kind === 'vr2' ? [2] : p.kind === 'oculus' ? [3, 4] : p.kind === 'vip' ? [5] : p.kind === 'vrAny' ? [3, 4, 2] : p.pin ? [p.pin - 1] : [0, 1, 2]);
+function seat(parts) {
+  const idx = parts.map((_, i) => i).sort((a, b) => seatLanes(parts[a]).length - seatLanes(parts[b]).length || parts[a].start - parts[b].start);
+  const busy = [[], [], [], [], [], []], out = Array(parts.length).fill(-1);
+  let steps = 0;
+  const go = (k) => {
+    if (k === idx.length) return true;
+    if (++steps > 20000) return false;
+    const p = parts[idx[k]];
+    for (const l of seatLanes(p)) {
+      if (busy[l].some((q) => q.start < p.end && q.end > p.start)) continue;
+      busy[l].push(p); out[idx[k]] = l;
+      if (go(k + 1)) return true;
+      busy[l].pop();
+    }
+    return false;
+  };
+  return go(0) ? out : null;
+}
+// Коли хтось обрав конкретну PS5, мало порахувати вільні: інших теж треба розсадити так, щоб не пересідали посеред гри
+function seatable(existing, requested) {
+  const all = existing.concat(requested);
+  if (!all.some((i) => i.pin) || seat(seatParts(all))) return true;
+  return !requested.some((i) => i.pin) && !seat(seatParts(existing)); // уже було не розсадити (адмін записав понад місця) — нових через це не відмовляємо
+}
+
 function fits(existing, requested) {
   if (!requested.length) return true;
   const from = Math.min(...requested.map((r) => r.start));
   const to = Math.max(...requested.map((r) => r.end));
   const all = existing.concat(requested);
-  return checkpoints(all, from, to).every((t) => freeFromUsage(usageAt(all, t)).ok);
+  return checkpoints(all, from, to).every((t) => freeFromUsage(usageAt(all, t)).ok) && seatable(existing, requested);
 }
 
 function kyivToday() {
@@ -952,9 +985,14 @@ function shortageMessage(startMin, endMin, need, free, suggestions) {
 function evaluateRequest(existing, date, time, cart) {
   const start = toMin(time);
   const requested = itemIntervals(start, cart);
-  if (fits(existing, requested)) return { ok: true };
-
+  if (fits(existing, requested) && !requested.some((r) => r.pin && hallBusy(date, r.pin, r.start, r.end))) return { ok: true };
   const end = Math.max(...requested.map((r) => r.end));
+  // Місця є, але не саме те, яке обрав клієнт
+  if (requested.some((r) => r.pin) && fits(existing, itemIntervals(start, anyPlace(cart)))) {
+    const pins = [...new Set(requested.filter((r) => r.pin).map((r) => r.pin))], free = freePlaces(existing, date, start, end);
+    const list = pins.map((n) => '№' + n).join(', ');
+    return { ok: false, place: true, suggestions: [], message: `PS5 ${list} на ${hhmm(start)}–${hhmm(end)} ${pins.length > 1 ? 'разом не вийде' : 'вже зайнята'}.${free.length ? ` Можна обрати: ${free.map((n) => '№' + n).join(', ')} або будь-яке місце.` : ' Оберіть будь-яке місце.'}` };
+  }
   const free = windowFree(existing, start, end);
   const need = requested.reduce(
     (n, r) => ({ ps5: n.ps5 + r.ps5, oculus: n.oculus + r.oculus, vr2: n.vr2 + r.vr2, vrAny: n.vrAny + r.vrAny, vip: n.vip + r.vip }),
@@ -966,7 +1004,30 @@ function evaluateRequest(existing, date, time, cart) {
     const alt = suggestions && suggestions.length ? ` Вільний час: ${suggestions.slice(0, 3).join(', ')}.` : '';
     return { ok: false, free, suggestions, power: true, message: `З ${hhmm(off[0])} до ${hhmm(Math.min(off[1], 1439))} за графіком немає світла, тому цей час недоступний.${alt}` };
   }
+  const split = checkpoints(existing.concat(requested), start, end).every((t) => freeFromUsage(usageAt(existing.concat(requested), t)).ok);
+  if (split) return { ok: false, free, suggestions, message: `На весь цей час немає однієї вільної приставки: довелося б пересідати посеред гри.${suggestions.length ? ` Найближчий вільний час: ${suggestions.join(', ')}.` : ''}` };
   return { ok: false, free, suggestions, message: shortageMessage(start, end, need, free, suggestions) };
+}
+
+// Перенесення адміном: якщо обране клієнтом місце зайняте, а інше є — переносимо без місця
+function evaluateMove(existing, date, time, cart) {
+  const v = evaluateRequest(existing, date, time, cart);
+  return v.place ? { ok: true, cart: anyPlace(cart), lost: true } : { ...v, cart };
+}
+// Які PS5 можна обрати на весь цей час
+function freePlaces(existing, date, start, end) {
+  return [1, 2, 3].filter((n) => !hallBusy(date, n, start, end) && fits(existing, [{ start, end, ps5: 1, oculus: 0, vr2: 0, vrAny: 0, vip: 0, pin: n }]));
+}
+// Чи грають зараз саме на цій PS5 (номер — назва місця в програмі клубу: «1», «PS5 №2»)
+function hallBusy(date, n, start, end) {
+  const now = kyivToday();
+  if (date !== now.date || !clubHall.data || Date.now() - clubHall.at > CLUB_LIVE_TTL) return false;
+  return clubHall.data.places.some((p) => {
+    const m = /(\d+)\s*$/.exec(p.name);
+    if (!p.busy || !m || Number(m[1]) !== n || !/ps\s*5/i.test(p.group + ' ' + p.name) || /vip/i.test(p.group + p.name)) return false;
+    const till = now.min + (p.end > Date.now() ? Math.ceil((p.end - Date.now()) / 60000) : 60);
+    return start < till && end > now.min;
+  });
 }
 
 // Хто зараз грає в клубі без бронювання (присилає програма клубу кожну хвилину).
@@ -1084,7 +1145,8 @@ app.post('/api/availability', async (req, res) => {
     const cart = (Array.isArray(b.cart) ? b.cart : []).slice(0, 10).map((it) => ({
       device: String((it && it.device) || '').slice(0, 120),
       duration: Number(it && it.duration) > 0 && Number(it.duration) <= 12 ? Number(it.duration) : 1,
-      persons: Number(it && it.persons) || undefined
+      persons: Number(it && it.persons) || undefined,
+      place: placeOf(it)
     }));
     const hours = cart.length ? Math.max(...cart.map((i) => i.duration)) : (Number(b.hours) > 0 && Number(b.hours) <= 12 ? Number(b.hours) : 1);
 
@@ -1104,8 +1166,14 @@ app.post('/api/availability', async (req, res) => {
       }
     };
 
-    const verdict = cart.length ? evaluateRequest(existing, date, time, cart) : { ok: true };
+    let verdict = cart.length ? evaluateRequest(existing, date, time, cart) : { ok: true };
+    if (verdict.place) { out.placeNote = verdict.message; verdict = { ok: true }; } // місце є, лише не те: сторінка попросить обрати інше
     out.ok = verdict.ok;
+    // Для кожної PS5 у кошику — які номери вільні
+    if (verdict.ok) {
+      out.places = cart.map((it, i) => ({ i, n: classifyItem(it).ps5, dur: it.duration, bday: /^День народження/i.test(it.device) })).filter((x) => x.n === 1 && !x.bday)
+        .map((x) => ({ i: x.i, free: freePlaces(existing, date, start, start + x.dur * 60) }));
+    }
     if (!verdict.ok) {
       out.message = verdict.message; out.suggestions = verdict.suggestions;
       out.wait = canWait(date, time, cart); // чи є сенс чекати, доки звільниться
@@ -1472,7 +1540,7 @@ app.get('/api/me/bookings', async (req, res) => {
       let cart = b.cart_details;
       if (typeof cart === 'string') { try { cart = JSON.parse(cart); } catch { cart = []; } }
       const items = (Array.isArray(cart) ? cart : []).map((i) => ({
-        device: String(i.device || ''), duration: Number(i.duration) || 0, price: Number(i.price) || 0, persons: Number(i.persons) || undefined
+        device: String(i.device || ''), duration: Number(i.duration) || 0, price: Number(i.price) || 0, persons: Number(i.persons) || undefined, place: placeOf(i)
       }));
       const longest = Math.max(1, ...items.map((i) => i.duration));
       const endMin = (toMin(b.booking_time) || 0) + longest * 60;
@@ -1546,7 +1614,7 @@ app.post('/api/me/booking/move', async (req, res) => {
     const { date, time } = v.data;
     if (b.booking_date === date && b.booking_time === time) return bad(400, 'Це вже поточні дата й час.');
     // Знижка за акцією залежить від часу гри: перераховуємо її для нового часу, базова ціна та сама
-    const newCart = cart.map((i) => {
+    let newCart = cart.map((i) => {
       const full = i.price + (i.discount || 0), off = i.duration > 0 ? promoOff(i.device, date, time, i.duration, full / i.duration).off : 0;
       return { ...i, price: full - off, discount: off || undefined };
     });
@@ -1564,7 +1632,12 @@ app.post('/api/me/booking/move', async (req, res) => {
       const day = await loadDayRows(db, date, id);
       const gf = genRuleFail(date, time, cart);
       const verdict = gf ? { ok: false, message: gf, suggestions: [] } : evaluateRequest(dayIntervals(day.rows), date, time, cart);
-      if (!verdict.ok) {
+      if (verdict.place && body.agree !== true) {
+        await db.query('ROLLBACK');
+        return bad(409, `${verdict.message.split('.')[0]}. Інша приставка вільна. Перенести без вибору місця?`, { code: 'PLACE' });
+      }
+      if (verdict.place) newCart = anyPlace(newCart);
+      else if (!verdict.ok) {
         await db.query('ROLLBACK');
         return bad(409, verdict.message, { code: 'UNAVAILABLE', suggestions: verdict.suggestions || [] });
       }
@@ -1584,7 +1657,7 @@ app.post('/api/me/booking/move', async (req, res) => {
 
     const oldStr = `${fmtDate(b.booking_date)} ${b.booking_time}`, newStr = `${fmtDate(date)} ${time}`;
     bot.sendMessage(ADMIN_CHAT_ID,
-      `🔄 Клієнт сам переніс бронь #${id}\n\n👤 ${b.name}\n📞 ${b.phone}\n🛒 ${cart.map((i) => `${i.device}, ${i.duration} год`).join(' + ')}\n\n❌ Було: ${oldStr}\n✅ Тепер: ${newStr}${newTotal !== oldTotal ? `\n💰 ${oldTotal} → ${newTotal} грн (акція)` : ''}\n\n⏳ СТАТУС: ОЧІКУЄ ПІДТВЕРДЖЕННЯ`,
+      `🔄 Клієнт сам переніс бронь #${id}\n\n👤 ${b.name}\n📞 ${b.phone}\n🛒 ${newCart.map((i) => `${devName(i)}, ${i.duration} год`).join(' + ')}\n\n❌ Було: ${oldStr}\n✅ Тепер: ${newStr}${newTotal !== oldTotal ? `\n💰 ${oldTotal} → ${newTotal} грн (акція)` : ''}\n\n⏳ СТАТУС: ОЧІКУЄ ПІДТВЕРДЖЕННЯ`,
       { reply_markup: bookingKeyboard(id, false) }).catch((e) => console.error('me/move group:', e.message));
     pushToAdmins(`🔄 ${b.name} переніс бронь: ${oldStr.slice(0, 5)} ${b.booking_time} → ${newStr.slice(0, 5)} ${time}`);
     res.json({ success: true, date, time, total: newTotal });
@@ -1628,7 +1701,7 @@ app.post('/api/me/waitlist', async (req, res) => {
     const items = (Array.isArray(body.cart) ? body.cart : []).slice(0, 11).map((i) => ({ ...(i && typeof i === 'object' ? i : {}), price: 0 }));
     const v = validateBooking({ name: 'Клієнт', phone: '+380000000000', date: body.date, time: body.time, cart: items }, true);
     if (v.error) return res.status(400).json({ success: false, message: v.error });
-    const { date, time, cart } = v.data;
+    const { date, time } = v.data, cart = anyPlace(v.data.cart);
     if (isBirthdayCart(cart)) return res.status(400).json({ success: false, message: `Про день народження домовмося телефоном. ${CALL_US}` });
     if (!canWait(date, time, cart)) return res.status(400).json({ success: false, message: `На цей час чекати не вийде. ${CALL_US}` });
     // Є куди написати? Telegram або сповіщення застосунку
@@ -1977,7 +2050,7 @@ app.post('/api/book', bookBurstLimit, bookDailyLimit, async (req, res) => {
     tgMsg += `🛒 <b>ЗАМОВЛЕННЯ:</b>\n`;
 
     cart.forEach((item, idx) => {
-      tgMsg += `${idx + 1}. ${escapeHtml(item.device)} (${escapeHtml(item.duration)} год + 5 хв 🎁) — ${escapeHtml(item.price)} грн\n`;
+      tgMsg += `${idx + 1}. ${escapeHtml(devName(item))} (${escapeHtml(item.duration)} год + 5 хв 🎁) — ${escapeHtml(item.price)} грн\n`;
     });
 
     tgMsg += `\n💰 <b>ЗАГАЛОМ: ${escapeHtml(total)} грн</b>${promoNote(cart)}`;
@@ -1998,7 +2071,7 @@ app.post('/api/book', bookBurstLimit, bookDailyLimit, async (req, res) => {
       console.error(`Не вдалося сповістити адміна про замовлення #${newId}:`, e.message);
     }
 
-    pushToAdmins(`🆕 Нова бронь #${newId}: ${name}, ${fmtDate(date).slice(0, 5)} о ${time} · ${cart.map((i) => i.device).join(', ').slice(0, 60)}`);
+    pushToAdmins(`🆕 Нова бронь #${newId}: ${name}, ${fmtDate(date).slice(0, 5)} о ${time} · ${cart.map(devName).join(', ').slice(0, 60)}`);
     res.json({ success: true, orderId: newId, claimToken, botLinked: !!accountChatId, bonusUsed, toPay: total - bonusUsed, total });
   } catch (err) {
     console.error(err);
@@ -2269,7 +2342,8 @@ async function applyMove(adminChatId, id, rawInput, source) {
 
   // Години роботи й вільні місця (саме це бронювання з розрахунку виключаємо).
   // Блокування дня — те саме, що й при записі на сайті: двоє не займуть останнє місце.
-  const cart = parseCart(b.cart_details), startMin = toMin(newTime);
+  let cart = parseCart(b.cart_details), lost = false;
+  const startMin = toMin(newTime);
   const db = await pool.connect();
   let problem = null;
   try {
@@ -2279,11 +2353,12 @@ async function applyMove(adminChatId, id, rawInput, source) {
       if (startMin < OPEN_MIN || startMin > LAST_START_MIN) problem = 'Клуб працює з 10:00 до 22:00, останній початок — о 21:00.';
       else problem = closingFail(startMin, cart);
       if (!problem) {
-        const verdict = evaluateRequest(dayIntervals((await loadDayRows(db, newDate, id)).rows), newDate, newTime, cart);
+        const verdict = evaluateMove(dayIntervals((await loadDayRows(db, newDate, id)).rows), newDate, newTime, cart);
         if (!verdict.ok) problem = verdict.message;
+        else if (verdict.lost) { cart = verdict.cart; lost = true; }
       }
     }
-    if (!problem) await db.query('UPDATE bookings SET booking_date=$1, booking_time=$2 WHERE id=$3', [newDate, newTime, id]);
+    if (!problem) await db.query('UPDATE bookings SET booking_date=$1, booking_time=$2, cart_details=COALESCE($4::jsonb, cart_details) WHERE id=$3', [newDate, newTime, id, lost ? JSON.stringify(cart) : null]);
     await db.query(problem ? 'ROLLBACK' : 'COMMIT');
   } catch (e) {
     await db.query('ROLLBACK').catch(() => {});
@@ -3031,7 +3106,7 @@ cron.schedule('* * * * *', async () => {
         if (b.user_id) {
           let cart = b.cart_details;
           if (typeof cart === 'string') { try { cart = JSON.parse(cart); } catch { cart = []; } }
-          const what = (Array.isArray(cart) ? cart : []).map((i) => String(i.device || '')).filter(Boolean).slice(0, 2).join(', ');
+          const what = (Array.isArray(cart) ? cart : []).map(devName).filter(Boolean).slice(0, 2).join(', ');
           pushToUser(b.user_id, 'Через годину гра 🎮', `Ваша гра о ${b.booking_time}${what ? ' · ' + what : ''}. Чекаємо в LEVEL VR CLUB!`, '/app.html');
         }
       }
@@ -3436,7 +3511,7 @@ const parseCart = (cart) => {
   if (typeof cart === 'string') { try { cart = JSON.parse(cart); } catch { cart = []; } }
   return (Array.isArray(cart) ? cart : []).map((i) => ({
     device: String(i.device || ''), duration: Number(i.duration) || 0, price: Number(i.price) || 0,
-    persons: Number(i.persons) || undefined, discount: Number(i.discount) || undefined
+    persons: Number(i.persons) || undefined, discount: Number(i.discount) || undefined, place: placeOf(i)
   }));
 };
 // Каса в клубі рахує за своїми тарифами, тож про знижку з сайту адміну треба сказати
@@ -3556,7 +3631,7 @@ app.get('/api/club/bookings', async (req, res) => {
     res.json({
       success: true, date,
       bookings: [...r.rows.map(adminBooking), ...holds].sort((x, y) => (x.date + x.time < y.date + y.time ? -1 : x.date + x.time > y.date + y.time ? 1 : 0))
-        .map((b) => ({ ...b, items: b.items.map((i) => ({ ...i, kinds: clubItemKinds(i), units: classifyItem(i) })) }))
+        .map((b) => ({ ...b, items: b.items.map((i) => ({ ...i, device: devName(i), kinds: clubItemKinds(i), units: classifyItem(i) })) }))
     });
   } catch (e) {
     console.error('club/bookings:', e.message);
@@ -3810,7 +3885,7 @@ async function staffBooking(req, res, who, onSite) {
     }
     const bday = cart.some((it) => /день народження/i.test(it.device)), em = bday ? '🎂' : '📞';
     let msg = `<b>${em} БРОНЮВАННЯ ${onSite ? 'ВІД АДМІНА' : 'З КЛУБУ'} #${newId}</b>${admin ? ` (${escapeHtml(admin)})` : ''}\n\n👤 ${escapeHtml(name)}\n📞 <code>${escapeHtml(phone)}</code>\n📅 ${escapeHtml(fmtDate(date))} о ${escapeHtml(time)}\n\n`;
-    cart.forEach((it, i) => { msg += `${i + 1}. ${escapeHtml(it.device)} — ${escapeHtml(it.duration)} год — ${escapeHtml(it.price)} грн\n`; });
+    cart.forEach((it, i) => { msg += `${i + 1}. ${escapeHtml(devName(it))} — ${escapeHtml(it.duration)} год — ${escapeHtml(it.price)} грн\n`; });
     msg += `\n💰 <b>${escapeHtml(total)} грн</b>${promoNote(cart)}${deposit ? `\n💵 Завдаток: <b>${deposit} грн</b> · залишок ${total - deposit} грн` : ''}${comment ? `\n💬 <i>${escapeHtml(comment)}</i>` : ''}\n\n✅ <b>ПІДТВЕРДЖЕНО</b>`;
     bot.sendMessage(ADMIN_CHAT_ID, msg, { parse_mode: 'HTML', reply_markup: bookingKeyboard(newId, true) }).catch((e) => console.error('club booking tg:', e.message));
     pushToAdmins(`${em} Бронь ${onSite ? 'від адміна' : 'з клубу'} #${newId}: ${name}, ${fmtDate(date).slice(0, 5)} о ${time}`);
@@ -3841,9 +3916,9 @@ app.post('/api/club/booking/move', async (req, res) => {
       if (!old) { await db.query('ROLLBACK'); return res.status(404).json({ success: false, message: 'Бронювання не знайдено.' }); }
       await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`bookings:${date}`]);
       const cart = parseCart(old.cart_details);
-      const verdict = evaluateRequest(dayIntervals((await loadDayRows(db, date, id)).rows), date, time, cart);
+      const verdict = evaluateMove(dayIntervals((await loadDayRows(db, date, id)).rows), date, time, cart);
       if (!verdict.ok) { await db.query('ROLLBACK'); return res.status(409).json({ success: false, message: verdict.message, suggestions: verdict.suggestions }); }
-      await db.query('UPDATE bookings SET booking_date = $2, booking_time = $3 WHERE id = $1', [id, date, time]);
+      await db.query('UPDATE bookings SET booking_date = $2, booking_time = $3, cart_details = COALESCE($4::jsonb, cart_details) WHERE id = $1', [id, date, time, verdict.lost ? JSON.stringify(verdict.cart) : null]);
       await db.query('COMMIT');
     } catch (e) {
       try { await db.query('ROLLBACK'); } catch (_) { /* вже відкочено */ }
@@ -4047,16 +4122,15 @@ adminRoute('get', '/api/admin/day', async (req, res) => {
     ...clubLiveRows(date).map((l) => ({ row: l, type: 'live', id: 0, name: 'Грають зараз', confirmed: true }))];
   const parts = [];
   for (const x of src) {
-    for (const i of dayIntervals([x.row])) {
-      const add = (kind, n) => { for (let k = 0; k < n; k++) parts.push({ kind, start: i.start, end: i.end, type: x.type, id: x.id, name: x.name, confirmed: x.confirmed }); };
-      add('vr2', i.vr2); add('oculus', i.oculus); add('vip', i.vip); add('ps5', i.ps5); add('vrAny', i.vrAny);
-    }
+    parts.push(...seatParts(dayIntervals([x.row]), { type: x.type, id: x.id, name: x.name, confirmed: x.confirmed }));
   }
-  // PS VR2 має своє місце, тож ставимо його першим
+  // Якщо всіх розсадити не вдається (записали понад місця), ставимо спершу тих, у кого місце задане
+  const plan = seat(parts);
+  if (plan) parts.forEach((p, i) => { p.fixed = plan[i]; });
   const order = { vr2: 0, oculus: 1, vip: 1, ps5: 2, vrAny: 3 }, busy = LANES.map(() => []), blocks = [], extra = [];
-  parts.sort((a, b) => order[a.kind] - order[b.kind] || a.start - b.start);
+  parts.sort((a, b) => order[a.kind] - order[b.kind] || !!b.pin - !!a.pin || a.start - b.start);
   for (const p of parts) {
-    const can = p.kind === 'vr2' ? [2] : p.kind === 'oculus' ? [3, 4] : p.kind === 'vip' ? [5] : p.kind === 'ps5' ? [0, 1, 2] : [3, 4, 2];
+    const can = plan ? [p.fixed] : seatLanes(p);
     const lane = can.find((l) => busy[l].every((q) => q.end <= p.start || q.start >= p.end));
     if (lane === undefined) { extra.push(p); continue; }
     busy[lane].push(p);
@@ -4418,19 +4492,21 @@ app.post('/api/admin/booking/move', async (req, res) => {
       return res.status(400).json({ success: false, message: `Клуб працює з 10:00 до 22:00. Для ${longest} год найпізніший початок — ${22 - longest}:00.` });
     }
 
+    let kept = null;
     const db = await pool.connect();
     try {
       await db.query('BEGIN');
       await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`bookings:${date}`]);
       if (!body.force) {
         const day = await db.query('SELECT booking_time, cart_details FROM bookings WHERE booking_date = $1 AND id <> $2', [date, id]);
-        const verdict = evaluateRequest(dayIntervals(day.rows.concat(await eventHolds(db, date))), date, time, cart);
+        const verdict = evaluateMove(dayIntervals(day.rows.concat(await eventHolds(db, date))), date, time, cart);
+        if (verdict.lost) kept = JSON.stringify(verdict.cart);
         if (!verdict.ok) {
           await db.query('ROLLBACK');
           return res.status(409).json({ success: false, code: 'UNAVAILABLE', message: verdict.message, suggestions: verdict.suggestions || [] });
         }
       }
-      await db.query('UPDATE bookings SET booking_date = $1, booking_time = $2 WHERE id = $3', [date, time, id]);
+      await db.query('UPDATE bookings SET booking_date = $1, booking_time = $2, cart_details = COALESCE($4::jsonb, cart_details) WHERE id = $3', [date, time, id, kept]);
       await db.query('COMMIT');
     } catch (e) {
       try { await db.query('ROLLBACK'); } catch (_) { /* вже відкочено */ }
@@ -4615,7 +4691,7 @@ async function creditVisits() {
         continue;
       }
       const day = fmtDate(b.booking_date).slice(0, 5);
-      const items = parseCart(b.cart_details).map((i) => `${i.device}, ${i.duration} год`).join(' + ');
+      const items = parseCart(b.cart_details).map((i) => `${devName(i)}, ${i.duration} год`).join(' + ');
       const paid = Math.max(0, (Number(b.total_price) || 0) - (Number(b.bonus_used) || 0));
       const earn = Math.floor(paid * BONUS.percent / 100);
       let got = 0;

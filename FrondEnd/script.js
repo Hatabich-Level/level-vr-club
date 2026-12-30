@@ -199,8 +199,47 @@ function waitBox(data, items, mk) {
     return box;
 }
 
+// Назва гри з обраним місцем: «PlayStation 5 PRO №2»
+const itemName = (i) => `${i.device}${i.place ? ' №' + i.place : ''}`;
+
+// Вибір конкретної PS5. Не обрав — посадить адміністратор
+function placeBox(data, items, mk, onPlace) {
+    const box = mk('div', 'margin-top:12px;padding-top:12px;border-top:1px dashed rgba(0,240,255,.3)');
+    box.appendChild(mk('div', 'color:#00F0FF;font-weight:700', 'Оберіть місце (PS5):'));
+    if (data.placeNote) { const n = mk('div', 'margin-top:4px;color:#FFC857', data.placeNote); n.setAttribute('role', 'status'); box.appendChild(n); }
+    data.places.forEach((p, k) => {
+        const it = items[p.i];
+        const row = mk('div', 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center');
+        row.setAttribute('role', 'group');
+        row.setAttribute('aria-label', data.places.length > 1 ? `Місце для ${k + 1}-ї приставки` : 'Місце');
+        if (data.places.length > 1) row.appendChild(mk('span', 'flex:1 0 100%', `${k + 1}-ша приставка:`.replace('2-ша', '2-га').replace('3-ша', '3-тя')));
+        [0, 1, 2, 3].forEach((n) => {
+            const mine = (it.place || 0) === n;
+            const other = n > 0 && data.places.some((q) => q !== p && items[q.i].place === n);
+            const free = n === 0 || (p.free.includes(n) && !other);
+            const b = mk('button', `flex:1 1 auto;max-width:120px;min-height:44px;padding:0 10px;font:600 14px "Noto Sans",sans-serif;border:1px solid ${mine ? '#00F0FF' : free ? '#4a5a62' : '#333'};background:${mine ? '#00F0FF' : 'none'};color:${mine ? '#000' : free ? '#fff' : '#8a8a8a'};cursor:${free ? 'pointer' : 'default'};${free ? '' : 'text-decoration:line-through'}`,
+                n === 0 ? 'Будь-де' : `№${n}`);
+            if (n) b.setAttribute('aria-label', `PS5 №${n}`);
+            b.type = 'button';
+            b.disabled = !free;
+            if (!free) b.title = other ? 'Ви вже обрали її для іншої приставки' : 'Зайнята на цей час';
+            b.setAttribute('aria-pressed', String(mine));
+            b.addEventListener('click', () => onPlace(p.i, n || undefined));
+            row.appendChild(b);
+        });
+        box.appendChild(row);
+    });
+    return box;
+}
+// Обране місце вже зайняте на новий час: знімаємо вибір і кажемо про це
+function dropLostPlaces(data, items, store) {
+    if (!data || !data.placeNote) return;
+    const lost = (data.places || []).filter((p) => items[p.i].place && !p.free.includes(items[p.i].place));
+    (lost.length ? lost : data.places || []).forEach((p) => { items[p.i].place = undefined; store(p.i, undefined); });
+}
+
 // Малює у `box` скільки вільно/зайнято, а якщо обране не вміщається, пояснення і найближчий вільний час
-function renderAvailability(box, data, onPickTime, items) {
+function renderAvailability(box, data, onPickTime, items, onPlace) {
     box.textContent = '';
     if (!data || !data.success || !data.resources) return;
 
@@ -252,12 +291,13 @@ function renderAvailability(box, data, onPickTime, items) {
         if (data.wait && items && items.length) wrap.appendChild(waitBox(data, items, mk));
     } else if (data.ok === true && data.hasCart) {
         wrap.appendChild(mk('div', 'margin-top:8px;color:#00FF88', 'Для вашого замовлення місця є.'));
+        if (onPlace && data.places && data.places.length) wrap.appendChild(placeBox(data, items, mk, onPlace));
     }
     box.appendChild(wrap);
 }
 
 // Підключає перевірку до пари полів дата/час. Повертає функцію «перевірити зараз».
-function bindAvailability({ dateId, timeId, boxId, getCart, onData }) {
+function bindAvailability({ dateId, timeId, boxId, getCart, onData, setPlace }) {
     const dateEl = document.getElementById(dateId);
     const timeEl = document.getElementById(timeId);
     const box = document.getElementById(boxId);
@@ -276,7 +316,11 @@ function bindAvailability({ dateId, timeId, boxId, getCart, onData }) {
             const data = await fetchAvailability(date, time, items);
             if (mine !== seq) return; // відповідь застаріла: клієнт уже змінив вибір
             data.hasCart = items.length > 0;
-            renderAvailability(box, data, (t) => { timeEl.value = t; schedule(); }, items);
+            if (setPlace) dropLostPlaces(data, items, setPlace);
+            const draw = () => renderAvailability(box, data, (t) => { timeEl.value = t; schedule(); }, items, setPlace && ((i, n) => {
+                items[i].place = n; setPlace(i, n); data.placeNote = ''; draw(); schedule();
+            }));
+            draw();
             if (onData) onData(data);
         } catch (e) {
             if (mine === seq) box.textContent = '';
@@ -295,7 +339,8 @@ let promoOff = 0; // знижка за акцією на обраний час
 document.addEventListener('DOMContentLoaded', () => {
     refreshModalAvailability = bindAvailability({
         dateId: 'date', timeId: 'time', boxId: 'availability-box',
-        getCart: () => cart.map(i => ({ device: i.device, duration: i.duration, persons: i.persons })),
+        getCart: () => cart.map(i => ({ device: i.device, duration: i.duration, persons: i.persons, place: i.place })),
+        setPlace: (i, n) => { if (cart[i]) { cart[i].place = n; saveCart(); } },
         // Знижка залежить від часу гри
         onData: (d) => {
             const off = d && d.price && cart.length ? d.price.off : 0;
@@ -760,7 +805,7 @@ document.querySelectorAll(".card-v2").forEach(card => {
 // Власник змінив ціни: кошик рахуємо заново
 document.addEventListener('pricesupdated', () => {
   if (!cart.length) return;
-  cart = cart.map((i) => cartFromItems([i])[0] || i);
+  cart = cart.map((i) => ({ ...(cartFromItems([i])[0] || i), place: i.place }));
   totalPrice = cart.reduce((sum, i) => sum + i.price, 0);
   renderCart();
 });

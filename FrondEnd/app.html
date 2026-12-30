@@ -241,7 +241,7 @@ function dayLabel(t) {
 }
 const pad = (n) => String(n).padStart(2, '0');
 function untilTxt(ms) { const m = Math.max(0, Math.round(ms / 6e4)); if (m >= 48 * 60) return 'через ' + Math.round(m / 1440) + ' дн.'; return 'через ' + Math.floor(m / 60) + ':' + pad(m % 60); }
-const what = (b) => (b.items || []).map((i) => `${esc(i.device)}${i.duration ? ' · ' + i.duration + ' год' : ''}`).join(', ');
+const what = (b) => (b.items || []).map((i) => `${esc(i.device)}${i.place ? ' №' + Number(i.place) : ''}${i.duration ? ' · ' + i.duration + ' год' : ''}`).join(', ');
 
 function loginCard(text) {
   return `<div class="card"><div class="lbl">Вхід</div><p class="muted" style="font-size:14px">${text}</p><a class="btn c" style="width:100%;margin:10px 0 0" href="/account.html?src=app">Увійти через Telegram або Google</a></div>`;
@@ -308,7 +308,7 @@ async function moveGo(id, agree) {
   const g = $('myGo'); if (g.disabled) return; g.disabled = true; $('myM').textContent = ''; $('myS').innerHTML = '';
   try {
     const j = await api('/api/me/booking/move', { method: 'POST', body: { id, date: $('myD').value, time: $('myT').value, agree: agree === true } });
-    if (j.code === 'PRICE' && agree !== true) { g.disabled = false; if (confirm(j.message)) moveGo(id, true); return; }
+    if ((j.code === 'PRICE' || j.code === 'PLACE') && agree !== true) { g.disabled = false; if (confirm(j.message)) moveGo(id, true); return; }
     if (j.success) { closeSheet(); toast('Перенесено. Адміністратор підтвердить новий час'); await loadAll(); return; }
     $('myM').textContent = j.message || 'Не вдалося перенести';
     $('myS').innerHTML = (j.suggestions || []).map((t) => `<button class="b2" onclick="moveTo(${id},'${esc(t)}')">${esc(t)}</button>`).join('');

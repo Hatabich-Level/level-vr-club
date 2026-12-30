@@ -939,7 +939,7 @@
 
                 const info = el('div', 'acc-info');
                 const items = b.items || [];
-                info.appendChild(el('strong', '', items.map((i) => `${i.device} · ${i.duration} год`).join(' + ') || 'Бронювання'));
+                info.appendChild(el('strong', '', items.map((i) => `${itemName(i)} · ${i.duration} год`).join(' + ') || 'Бронювання'));
                 const t = String(b.time).split(':').map(Number);
                 const longest = Math.max(1, ...items.map((i) => Number(i.duration) || 0));
                 const day = DAYS[date.getDay()];
@@ -989,7 +989,7 @@
                     const go = async (agree) => {
                         sugg.textContent = '';
                         const bad = await send('/api/me/booking/move', { id: b.id, date: d.value, time: s.value, agree: agree === true }, msg, f, `Перенесено на ${d.value.split('-').reverse().slice(0, 2).join('.')} о ${s.value}. Адміністратор підтвердить новий час.`);
-                        if (bad && bad.code === 'PRICE') { sugg.appendChild(btn('adm-btn ok', 'Так, перенести', () => go(true))); return; }
+                        if (bad && (bad.code === 'PRICE' || bad.code === 'PLACE')) { sugg.appendChild(btn('adm-btn ok', 'Так, перенести', () => go(true))); return; }
                         ((bad && bad.suggestions) || []).forEach((t) => sugg.appendChild(btn('adm-btn', t, () => {
                             if (![...s.options].some((o) => o.value === t)) s.appendChild(el('option', '', t));
                             s.value = t; go();
@@ -1009,7 +1009,7 @@
             function waitCard(w) {
                 const row = el('div', 'rd-row'), info = el('div', 'rd-info');
                 info.appendChild(el('strong', '', (w.notified ? 'Місце звільнилося: ' : 'Чекаємо місце: ') + w.date.split('-').reverse().slice(0, 2).join('.') + ' о ' + w.time));
-                info.appendChild(el('span', '', w.items.map((i) => `${i.device} · ${i.duration} год`).join(' + ')));
+                info.appendChild(el('span', '', w.items.map((i) => `${itemName(i)} · ${i.duration} год`).join(' + ')));
                 row.appendChild(info);
                 if (w.notified) { const a = el('a', 'adm-btn ok', 'Забронювати'); a.href = 'index.html?wait=' + w.id; row.appendChild(a); }
                 const x = el('button', 'adm-btn', w.notified ? 'Прибрати' : 'Не чекати');
@@ -1470,7 +1470,7 @@
                 ph.href = telHref(b.phone);
                 head.appendChild(ph);
                 info.appendChild(head);
-                info.appendChild(el('span', '', items.map((i) => `${i.device} · ${i.duration} год`).join(' + ') || 'Бронювання'));
+                info.appendChild(el('span', '', items.map((i) => `${itemName(i)} · ${i.duration} год`).join(' + ') || 'Бронювання'));
                 if (b.comment) info.appendChild(el('span', 'adm-comment', '💬 ' + b.comment));
                 info.appendChild(el('span', 'acc-price', `#${b.id} · ${money(b.total)} грн`));
                 const cut = items.reduce((a, i) => a + (i.discount || 0), 0);
@@ -1615,7 +1615,8 @@
                 const av = el('div', 'adm-av'), total = el('span', 'adm-total'), msg = el('p', 'acc-msg');
                 msg.setAttribute('role', 'status');
                 const fMany = fld('Скільки місць', many), fPl = fld('Гравців на приставці', players);
-                const cart = () => Array.from({ length: what.value.startsWith('VIP') || what.value === 'PS VR2' ? 1 : Number(many.value) }, () => ({ device: what.value, duration: Number(hours.value), persons: what.value.startsWith('PlayStation') ? Number(players.value) : 1, price: 0 }));
+                const cart = () => Array.from({ length: what.value.startsWith('VIP') || what.value === 'PS VR2' ? 1 : Number(many.value) }, () => ({ device: what.value, duration: Number(hours.value), persons: what.value.startsWith('PlayStation') ? Number(players.value) : 1, price: 0 })).map((i, k) => ({ ...i, place: what.value.startsWith('PlayStation') ? picks[k] : undefined }));
+                const picks = slot && slot.place ? [slot.place] : [];
                 let timer = 0, seq = 0;
                 const check = () => {
                     const ps = what.value.startsWith('PlayStation'), one = what.value.startsWith('VIP') || what.value === 'PS VR2';
@@ -1632,7 +1633,9 @@
                             if (my !== seq) return;
                             r.hasCart = true; r.wait = false;
                             if (r.price) total.textContent = money(r.price.total) + ' грн';
-                            renderAvailability(av, r, (x) => { timeOptions(t, x); check(); });
+                            dropLostPlaces(r, items, (i, x) => { picks[i] = x; });
+                            const draw = () => renderAvailability(av, r, (x) => { timeOptions(t, x); check(); }, items, (i, x) => { items[i].place = x; picks[i] = x; r.placeNote = ''; draw(); check(); });
+                            draw();
                         } catch (e) { av.textContent = ''; }
                     }, 300);
                 };
@@ -1816,14 +1819,14 @@
                         c.style.gridRow = row; c.style.gridColumn = `${2 + (m - j.open) / Q} / span 2`;
                         if (c.tagName === 'BUTTON') {
                             c.type = 'button'; c.title = `${l.name}, ${hhmm(m)}: нова бронь`; c.setAttribute('aria-label', c.title);
-                            c.addEventListener('click', () => newBooking('', '', { date: j.date, time: hhmm(m), what: WHAT[l.kind] }));
+                            c.addEventListener('click', () => newBooking('', '', { date: j.date, time: hhmm(m), what: WHAT[l.kind], place: l.kind === 'ps5' ? li + 1 : 0 }));
                         }
                         g.appendChild(c);
                     }
                     mine.forEach((b) => {
                         const from = qs(b.start), to = Math.max(from + 1, Math.min(48, Math.ceil((b.end - j.open) / Q)));
-                        const x = mkBtn('dg-b ' + (b.type === 'booking' ? (b.confirmed ? '' : 'wait') : b.type), b.name, () => open(b, x));
-                        x.dataset.id = b.id; x.title = `${b.name}, ${hhmm(b.start)}–${hhmm(b.end)}${b.type === 'booking' && !b.confirmed ? ', чекає підтвердження' : ''}`;
+                        const x = mkBtn('dg-b ' + (b.type === 'booking' ? (b.confirmed ? '' : 'wait') : b.type), (b.pin ? '✓ ' : '') + b.name, () => open(b, x));
+                        x.dataset.id = b.id; x.title = `${b.name}, ${hhmm(b.start)}–${hhmm(b.end)}${b.pin ? ', сам обрав це місце' : ''}${b.type === 'booking' && !b.confirmed ? ', чекає підтвердження' : ''}`;
                         x.style.gridRow = row; x.style.gridColumn = `${2 + from} / ${2 + to}`;
                         if (b.type === 'live') x.disabled = true;
                         g.appendChild(x);
@@ -1835,7 +1838,7 @@
                 [['var(--b)', 'підтверджено'], ['#FFC857', 'чекає'], ['var(--r)', 'турнір чи подія'], ['#4a4f52', 'грають без броні']].forEach(([c, t]) => { const s = el('span', '', t); s.style.setProperty('--k', c); lg.appendChild(s); });
                 box.append(wrap, lg);
                 if (j.extra.length) box.appendChild(el('p', 'acc-hint ns', 'Не вмістилися в таблицю, місць на цей час забагато: ' + j.extra.map((x) => `${x.name} ${hhmm(x.start)}–${hhmm(x.end)}`).join(', ')));
-                box.append(el('p', 'acc-hint', 'Натисніть на порожню клітинку, щоб записати клієнта. Номер приставки умовний: точне місце вибираєте в програмі клубу.'), under);
+                box.append(el('p', 'acc-hint', 'Натисніть на порожню клітинку, щоб записати клієнта. Галочка біля імені означає, що клієнт сам обрав цю приставку. Без галочки номер умовний, можна посадити деінде.'), under);
                 const again = adm.pick && j.blocks.find((b) => b.type === 'booking' && b.id === adm.pick);
                 if (again) open(again);
                 if (j.date === j.today && wrap.scrollWidth > wrap.clientWidth) wrap.scrollLeft = Math.max(0, (qs(j.now) - 6) * 12);
@@ -1849,7 +1852,7 @@
                     j.list.forEach((w) => {
                         const row = el('article', 'acc-booking' + (w.notified ? '' : ' wait')), d = el('div', 'acc-date adm-time'), info = el('div', 'acc-info');
                         d.append(el('b', '', w.time), el('span', '', ddmm(w.date)));
-                        info.append(el('strong', '', w.name || 'Без імені'), el('span', '', w.items.map((i) => `${i.device} · ${i.duration} год`).join(' + ')));
+                        info.append(el('strong', '', w.name || 'Без імені'), el('span', '', w.items.map((i) => `${itemName(i)} · ${i.duration} год`).join(' + ')));
                         row.append(d, info, el('span', 'acc-chip ' + (w.notified ? 'ok' : 'wait'), w.notified ? 'Місце є, написали' : 'Чекає'));
                         const acts = el('div', 'adm-acts');
                         const i0 = w.items[0] || {}, pl = PLACES.find(([v]) => v.slice(0, 5).toLowerCase() === String(i0.device || '').slice(0, 5).toLowerCase());
@@ -2339,7 +2342,7 @@
                     const hist = el('div', 'adm-hist');
                     list.slice(0, 12).forEach((b) => {
                         const d = el('div');
-                        d.appendChild(el('span', '', `${ddmm(b.date)} ${b.time} · ${(b.items || []).map((i) => `${i.device}, ${i.duration} год`).join(' + ')}${b.date > adm.today || (b.date === adm.today && !past.includes(b)) ? ' (заплановано)' : ''}`));
+                        d.appendChild(el('span', '', `${ddmm(b.date)} ${b.time} · ${(b.items || []).map((i) => `${itemName(i)}, ${i.duration} год`).join(' + ')}${b.date > adm.today || (b.date === adm.today && !past.includes(b)) ? ' (заплановано)' : ''}`));
                         d.appendChild(el('em', '', `${money(b.total)} грн`));
                         hist.appendChild(d);
                     });
