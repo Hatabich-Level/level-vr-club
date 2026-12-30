@@ -1,4 +1,4 @@
-/* Фон сайту «Мікросхема»: доріжки, якими біжать вогники. Малюється в #particles-js */
+/* Фон сайту «Кнопки геймпада»: трикутники, кола, хрестики й квадрати пливуть угору. Малюється в #particles-js */
 (() => {
   const box = document.getElementById('particles-js');
   if (!box) return;
@@ -9,66 +9,50 @@
   const x = canvas.getContext('2d');
   if (!x) return;
 
-  const BLUE = '66,191,221', RED = '187,21,82';
+  const BLUE = '66,191,221', RED = '187,21,82', CREAM = '252,234,214';
+  const COLORS = [BLUE, RED, CREAM, BLUE]; // трикутник, коло, хрестик, квадрат
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const rnd = (a, b) => a + Math.random() * (b - a);
-  let W = 0, H = 0, D = 1, tracks = [];
+  let W = 0, H = 0, D = 1, shapes = [];
 
   function build() {
-    const n = W < 700 ? 12 : 26;
-    tracks = Array.from({ length: n }, (_, i) => {
-      // Доріжка: пряма, скіс, пряма. Кожна друга йде справа наліво
-      const y = (i + 0.5) * H / n, a = rnd(0.05, 0.45) * W;
-      const k = (Math.random() < 0.5 ? -1 : 1) * rnd(25, 80), b = a + Math.abs(k);
-      const p = [[-10, y], [a, y], [b, y + k], [rnd(b + W * 0.15, W * 1.1), y + k]];
-      if (i % 2) p.forEach((q) => { q[0] = W - q[0]; });
-      const at = [0];
-      for (let j = 1; j < 4; j++) at.push(at[j - 1] + Math.hypot(p[j][0] - p[j - 1][0], p[j][1] - p[j - 1][1]));
-      return { p, at, len: at[3], color: i % 4 === 1 ? RED : BLUE, shift: rnd(0, 9), speed: rnd(90, 190) };
-    });
+    // Ділимо екран на смуги, щоб фігури не збивалися в одному місці
+    const n = W < 700 ? 16 : 34;
+    shapes = Array.from({ length: n }, (_, i) => ({
+      kind: i % 4, x: ((i * 7) % n + rnd(0.1, 0.9)) * W / n, y: (i + rnd(0, 1)) * (H + 120) / n,
+      speed: rnd(10, 28), size: rnd(12, 34), alpha: rnd(0.25, 0.65), phase: rnd(0, 6), spin: rnd(-0.3, 0.3)
+    }));
   }
 
-  function point(t, d) {
-    d = Math.max(0, Math.min(t.len, d));
-    let j = 1;
-    while (j < 3 && t.at[j] < d) j++;
-    const f = (d - t.at[j - 1]) / (t.at[j] - t.at[j - 1]), a = t.p[j - 1], b = t.p[j];
-    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  function glow(cx, cy, r, color, a) {
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, `rgba(${color},${a})`);
+    g.addColorStop(1, `rgba(${color},0)`);
+    x.fillStyle = g;
+    x.fillRect(0, 0, W, H);
   }
 
   function draw(time) {
     x.setTransform(D, 0, 0, D, 0, 0);
     x.clearRect(0, 0, W, H);
-    for (const t of tracks) {
-      x.lineWidth = 1.2;
-      x.strokeStyle = `rgba(${t.color},.28)`;
+    const r = Math.max(W, H) * 0.4, span = H + 120;
+    glow(W * 0.1, H, r, BLUE, 0.16);
+    glow(W * 0.95, H * 0.5, r, RED, 0.18);
+    x.lineWidth = 2.5;
+    x.lineJoin = 'round';
+    for (const p of shapes) {
+      const s = p.size, y = ((p.y - p.speed * time) % span + span) % span - 60;
+      x.save();
+      x.translate(p.x + 14 * Math.sin(time * 0.4 + p.phase), y);
+      x.rotate(0.35 * Math.sin(time * p.spin + p.phase));
+      x.strokeStyle = `rgba(${COLORS[p.kind]},${p.alpha})`;
       x.beginPath();
-      t.p.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1])));
+      if (p.kind === 0) { x.moveTo(0, -s * 0.7); x.lineTo(s * 0.75, s * 0.6); x.lineTo(-s * 0.75, s * 0.6); x.closePath(); }
+      else if (p.kind === 1) x.arc(0, 0, s * 0.65, 0, 7);
+      else if (p.kind === 2) { x.moveTo(-s * 0.55, -s * 0.55); x.lineTo(s * 0.55, s * 0.55); x.moveTo(s * 0.55, -s * 0.55); x.lineTo(-s * 0.55, s * 0.55); }
+      else x.rect(-s * 0.6, -s * 0.6, s * 1.2, s * 1.2);
       x.stroke();
-      x.beginPath();
-      x.arc(t.p[3][0], t.p[3][1], 4, 0, 7);
-      x.stroke();
-      if (still) continue;
-
-      const head = ((time + t.shift) * t.speed) % (t.len + 500);
-      x.lineWidth = 2.4;
-      for (let k = 0; k < 10; k++) {
-        const from = head - k * 12, to = from - 12;
-        if (from <= 0 || to > t.len) continue;
-        x.strokeStyle = `rgba(${t.color},${0.95 * (1 - k / 10)})`;
-        x.beginPath();
-        x.moveTo(...point(t, from));
-        for (const s of t.at) if (s < from && s > to) x.lineTo(...point(t, s));
-        x.lineTo(...point(t, to));
-        x.stroke();
-      }
-      if (head < t.len) {
-        const [cx, cy] = point(t, head), g = x.createRadialGradient(cx, cy, 0, cx, cy, 16);
-        g.addColorStop(0, `rgba(${t.color},.7)`);
-        g.addColorStop(1, `rgba(${t.color},0)`);
-        x.fillStyle = g;
-        x.fillRect(cx - 16, cy - 16, 32, 32);
-      }
+      x.restore();
     }
   }
 

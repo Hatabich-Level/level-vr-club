@@ -516,7 +516,7 @@ clip-path: polygon(
     width: 100%;
     height: 100%;
     z-index: -1; /* Частинки позаду контенту */
-    background-color: #000; /* Фон під доріжками */
+    background-color: #000; /* Фон під фігурами */
 }
 
 #pricing h2 {
