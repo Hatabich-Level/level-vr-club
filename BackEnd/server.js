@@ -3856,7 +3856,7 @@ const envInt = (name, def, min, max) => {
   return Number.isFinite(n) && n >= min && n <= max ? Math.floor(n) : def;
 };
 const BONUS = {
-  percent: envInt('BONUS_PERCENT', 3, 0, 50),         // % від суми, сплаченої грошима
+  percent: envInt('BONUS_PERCENT', 15, 0, 50),        // % від суми, сплаченої грошима
   maxShare: envInt('BONUS_MAX_SHARE', 50, 0, 100),     // скільки % гри можна оплатити балами
   referral: envInt('BONUS_REFERRAL', 50, 0, 10000),   // за друга — і другу, і тому, хто запросив
   welcome: envInt('BONUS_WELCOME', 50, 0, 10000),     // за першу гру
