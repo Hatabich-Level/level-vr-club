@@ -3869,7 +3869,7 @@ const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const REWARDS = [
   { kind: 'ps5_1', label: '1 година PS5 · 1 гравець', short: 'PS5', device: 'PS5', joy: 1, minutes: 60, points: envInt('REWARD_PS5_1', 500, 1, 100000) },
   { kind: 'ps5_2', label: '1 година PS5 · 2 гравці', short: 'PS5', device: 'PS5', joy: 2, minutes: 60, points: envInt('REWARD_PS5_2', 600, 1, 100000) },
-  { kind: 'vr', label: '1 година VR', short: 'VR', device: 'VR', joy: 2, minutes: 60, points: envInt('REWARD_VR', 800, 1, 100000) },
+  { kind: 'vr', label: '1 година VR', short: 'VR', device: 'VR', joy: 2, minutes: 60, points: envInt('REWARD_VR', 650, 1, 100000) },
   { kind: 'vip', label: '1 година VIP', short: 'VIP', device: 'VIP', joy: 4, minutes: 60, points: envInt('REWARD_VIP', 1200, 1, 100000) }
 ];
 const VOUCHER_DAYS = 90;
