@@ -3578,12 +3578,12 @@ app.post('/api/club/bonus', async (req, res) => {
     if (ref.length < 4) return res.status(400).json({ success: false, message: 'Немає номера сеансу.' });
 
     const db = await pool.connect();
-    let u; let balance; let spent = 0; let got = 0; let repeated = false; let voucherUsed = null;
+    let u; let balance; let spent = 0; let got = 0; let repeated = false; let voucherUsed = null; const notes = [];
     try {
       await db.query('BEGIN');
       u = await clubFindUser(db, b.phone);
       if (!u) { await db.query('ROLLBACK'); return res.json({ success: true, found: false }); }
-      await db.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [u.id]);
+      u = (await db.query('SELECT * FROM users WHERE id = $1 FOR UPDATE', [u.id])).rows[0] || u;
       const tag = `[club:${ref}]`;
       const done = await db.query(`SELECT 1 FROM bonus_tx WHERE user_id = $1 AND note LIKE $2 LIMIT 1`, [u.id, '%' + tag]);
       if (done.rows.length) {
@@ -3629,6 +3629,7 @@ app.post('/api/club/bonus', async (req, res) => {
             await addBonusTx(db, u.id, BONUS.welcome, 'welcome', null, `Вітальні — за першу гру в клубі ${tag}`);
             got += BONUS.welcome;
           }
+          if (paid > 0) got += await creditReferral(db, u, b.phone, siteId, notes, tag);
         }
       }
       await db.query('COMMIT');
@@ -3639,6 +3640,7 @@ app.post('/api/club/bonus', async (req, res) => {
     } finally {
       db.release();
     }
+    for (const [user, text] of notes) tellUser(user, text).catch((e) => console.error('ref notify:', e.message));
     if (!repeated && b.paid > 0) scheduleReview(u, note).catch((e) => console.error('review schedule:', e.message));
     if (!repeated && (got > 0 || voucherUsed)) {
       tellUser(u, `🎮 LEVEL VR CLUB: ${voucherUsed ? `використано «${voucherUsed.label}»` : ''}${voucherUsed && got ? ', ' : ''}${got ? `нараховано +${got} балів` : ''}. На рахунку: ${balance} балів.`);
@@ -3946,6 +3948,28 @@ async function refundBookingBonus(b) {
   }
 }
 
+// Запрошений друг прийшов уперше: бали і йому, і тому, хто запросив. Викликати в транзакції, із заблокованим рядком друга.
+// Стан 'pending' змінюється лише раз, тож неважливо, хто порахував гру — сайт чи програма клубу: двічі не нарахується.
+// Повертає, скільки балів отримав друг; повідомлення тому, хто запросив, додає в notes.
+async function creditReferral(db, u, phone, bookingId, notes, tag = '') {
+  if (!u.referred_by || u.referral_state !== 'pending') return 0;
+  // Другом вважаємо лише новий номер: якщо з нього бронювали ще до реєстрації, винагороди немає
+  const before = await db.query(
+    `SELECT 1 FROM bookings WHERE ${PHONE_TAIL_SQL} = $1 AND created_at < $2 AND id <> $3 LIMIT 1`, [phoneTail(phone), u.created_at, bookingId || 0]);
+  const inviter = (await db.query('SELECT * FROM users WHERE id = $1', [u.referred_by])).rows[0];
+  const ok = !before.rows.length && !!inviter;
+  await db.query('UPDATE users SET referral_state = $2 WHERE id = $1', [u.id, ok ? 'rewarded' : 'rejected']);
+  if (!ok || !(BONUS.referral > 0)) return 0;
+  await addBonusTx(db, u.id, BONUS.referral, 'ref_friend', bookingId || null, `Бонус за запрошення від ${firstName(inviter.name)}${tag ? ' ' + tag : ''}`);
+  const month = await db.query(
+    `SELECT COUNT(*)::int AS n FROM bonus_tx WHERE user_id = $1 AND kind = 'ref_inviter' AND created_at > NOW() - INTERVAL '30 days'`, [inviter.id]);
+  if (month.rows[0].n < BONUS.refMonthly) {
+    await addBonusTx(db, inviter.id, BONUS.referral, 'ref_inviter', bookingId || null, `Друг ${firstName(u.name)} прийшов на першу гру`);
+    notes.push([inviter, `🎉 Ваш друг ${firstName(u.name)} прийшов у LEVEL VR CLUB! Вам нараховано ${BONUS.referral} балів.`]);
+  }
+  return BONUS.referral;
+}
+
 // Нарахування за ігри, які відбулися. Адмін може до обіду наступного дня позначити «Не прийшов».
 async function creditVisits() {
   const now = kyivToday();
@@ -3994,29 +4018,7 @@ async function creditVisits() {
         got += BONUS.welcome;
       }
 
-      // Запрошений друг прийшов уперше
-      if (u.referred_by && u.referral_state === 'pending') {
-        // Другом вважаємо лише новий номер: якщо з нього бронювали ще до реєстрації, винагороди немає
-        const tail = phoneTail(b.phone);
-        const before = await db.query(
-          `SELECT 1 FROM bookings WHERE ${PHONE_TAIL_SQL} = $1 AND created_at < $2 AND id <> $3 LIMIT 1`, [tail, u.created_at, id]);
-        const inviter = (await db.query('SELECT * FROM users WHERE id = $1', [u.referred_by])).rows[0];
-        if (before.rows.length || !inviter) {
-          await db.query(`UPDATE users SET referral_state = 'rejected' WHERE id = $1`, [u.id]);
-        } else {
-          await db.query(`UPDATE users SET referral_state = 'rewarded' WHERE id = $1`, [u.id]);
-          if (BONUS.referral > 0) {
-            await addBonusTx(db, u.id, BONUS.referral, 'ref_friend', id, `Бонус за запрошення від ${firstName(inviter.name)}`);
-            got += BONUS.referral;
-            const month = await db.query(
-              `SELECT COUNT(*)::int AS n FROM bonus_tx WHERE user_id = $1 AND kind = 'ref_inviter' AND created_at > NOW() - INTERVAL '30 days'`, [inviter.id]);
-            if (month.rows[0].n < BONUS.refMonthly) {
-              await addBonusTx(db, inviter.id, BONUS.referral, 'ref_inviter', id, `Друг ${firstName(u.name)} прийшов на першу гру`);
-              notes.push([inviter, `🎉 Ваш друг ${firstName(u.name)} прийшов у LEVEL VR CLUB! Вам нараховано ${BONUS.referral} балів.`]);
-            }
-          }
-        }
-      }
+      got += await creditReferral(db, u, b.phone, id, notes);
       await db.query('COMMIT');
       if (got > 0) {
         const bal = await bonusBalance(pool, u.id);
