@@ -242,6 +242,16 @@ const pool = new Pool({
   await client.query(`CREATE TABLE IF NOT EXISTS event_awards (id SERIAL PRIMARY KEY, event_id INTEGER NOT NULL, place SMALLINT NOT NULL, user_id INTEGER NOT NULL, title TEXT NOT NULL,
     hours INTEGER NOT NULL DEFAULT 0, points INTEGER NOT NULL DEFAULT 0, given_by TEXT, created_at TIMESTAMP DEFAULT NOW(), expires_at TIMESTAMP NOT NULL, UNIQUE (event_id, place), UNIQUE (event_id, user_id))`);
   await client.query(`CREATE INDEX IF NOT EXISTS idx_users_referred_by ON users (referred_by)`);
+  // День народження (лише день і місяць, 'MM-DD'), участь у рейтингу, скільки разів клієнт сам переносив бронь
+  await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS birthday TEXT`);
+  await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS birthday_set_at TIMESTAMP`);
+  await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS in_rating BOOLEAN NOT NULL DEFAULT FALSE`);
+  await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS moves INTEGER NOT NULL DEFAULT 0`);
+  // Переможці рейтингу: один рядок на місяць, щоб приз не видати двічі
+  await client.query(`CREATE TABLE IF NOT EXISTS rating_prizes (month TEXT PRIMARY KEY, user_id INTEGER, points INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMP DEFAULT NOW())`);
+  // Лист очікування: клієнт просить написати, коли на цей час звільниться місце
+  await client.query(`CREATE TABLE IF NOT EXISTS waitlist (id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    wait_date TEXT NOT NULL, wait_time TEXT NOT NULL, cart JSONB NOT NULL, created_at TIMESTAMP DEFAULT NOW(), notified_at TIMESTAMP, UNIQUE (user_id, wait_date, wait_time))`);
   // Нотатки адміна про клієнта (клієнт = останні 9 цифр телефону)
   await client.query(`
     CREATE TABLE IF NOT EXISTS client_notes (
@@ -1041,7 +1051,10 @@ app.post('/api/availability', async (req, res) => {
 
     const verdict = cart.length ? evaluateRequest(existing, date, time, cart) : { ok: true };
     out.ok = verdict.ok;
-    if (!verdict.ok) { out.message = verdict.message; out.suggestions = verdict.suggestions; }
+    if (!verdict.ok) {
+      out.message = verdict.message; out.suggestions = verdict.suggestions;
+      out.wait = canWait(date, time, cart); // чи є сенс чекати, доки звільниться
+    }
     else {
       const hoursFail = lateStartFail(start, cart) || closingFail(start, cart);
       const gf = hoursFail || genRuleFail(date, time, cart);
@@ -1077,6 +1090,8 @@ const publicUser = (u) => ({
   hasTelegram: !!u.telegram_id,
   hasGoogle: !!u.google_sub,
   isAdmin: isSiteAdmin(u),
+  birthday: u.birthday || '',
+  inRating: !!u.in_rating,
   offUntil: isSiteAdmin(u) && u.off_until && new Date(u.off_until) > new Date() ? u.off_until : null
 });
 
@@ -1394,7 +1409,7 @@ app.get('/api/me/bookings', async (req, res) => {
       let cart = b.cart_details;
       if (typeof cart === 'string') { try { cart = JSON.parse(cart); } catch { cart = []; } }
       const items = (Array.isArray(cart) ? cart : []).map((i) => ({
-        device: String(i.device || ''), duration: Number(i.duration) || 0, price: Number(i.price) || 0
+        device: String(i.device || ''), duration: Number(i.duration) || 0, price: Number(i.price) || 0, persons: Number(i.persons) || undefined
       }));
       const longest = Math.max(1, ...items.map((i) => i.duration));
       const endMin = (toMin(b.booking_time) || 0) + longest * 60;
@@ -1438,6 +1453,238 @@ app.post('/api/me/booking/cancel', async (req, res) => {
     res.json({ success: true });
   } catch (e) {
     console.error('me/cancel:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+// Клієнт сам переносить бронь: ті самі правила, що й для нової, не пізніше ніж за 2 години і не більше 3 разів
+const MOVE_MAX = 3;
+app.post('/api/me/booking/move', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    const account = await requireAccount(req, res);
+    if (!account) return;
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const bad = (code, message, more) => res.status(code).json({ success: false, message, ...more });
+    const id = bookingIdFrom(body);
+    if (!id) return bad(400, 'Некоректне бронювання.');
+    const b = (await pool.query('SELECT * FROM bookings WHERE id = $1 AND user_id = $2', [id, account.user.id])).rows[0];
+    if (!b) return bad(404, 'Бронювання не знайдено.');
+    if (isBirthdayCart(b.cart_details)) return bad(400, `День народження переносимо лише за телефоном. ${CALL_US}`);
+    const now = kyivToday();
+    const minsLeft = b.booking_date > now.date ? 1e9 : (b.booking_date < now.date ? -1 : toMin(b.booking_time) - now.min);
+    if (minsLeft < 120) return bad(400, `Перенести онлайн можна не пізніше ніж за 2 години до гри. ${CALL_US}`);
+    if ((Number(b.moves) || 0) >= MOVE_MAX) return bad(400, `Цю бронь уже переносили ${MOVE_MAX} рази. ${CALL_US}`);
+
+    const cart = parseCart(b.cart_details);
+    // Ціну не чіпаємо, перевіряємо лише дату, час і тривалість
+    const v = validateBooking({ name: 'Клієнт', phone: '+380000000000', date: body.date, time: body.time, cart });
+    if (v.error) return bad(400, v.error);
+    const { date, time } = v.data;
+    if (b.booking_date === date && b.booking_time === time) return bad(400, 'Це вже поточні дата й час.');
+
+    const db = await pool.connect();
+    let moved;
+    try {
+      await db.query('BEGIN');
+      await db.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`bookings:${date}`]);
+      const day = await loadDayRows(db, date, id);
+      const gf = genRuleFail(date, time, cart);
+      const verdict = gf ? { ok: false, message: gf, suggestions: [] } : evaluateRequest(dayIntervals(day.rows), date, time, cart);
+      if (!verdict.ok) {
+        await db.query('ROLLBACK');
+        return bad(409, verdict.message, { code: 'UNAVAILABLE', suggestions: verdict.suggestions || [] });
+      }
+      // Новий час адмін підтверджує заново; стара дата в умові — щоб два запити одночасно не перенесли двічі
+      moved = (await db.query(
+        `UPDATE bookings SET booking_date = $1, booking_time = $2, confirmed = FALSE, moves = moves + 1
+          WHERE id = $3 AND user_id = $4 AND booking_date = $5 AND booking_time = $6 RETURNING *`,
+        [date, time, id, account.user.id, b.booking_date, b.booking_time])).rows[0];
+      await db.query(moved ? 'COMMIT' : 'ROLLBACK');
+    } catch (e) {
+      try { await db.query('ROLLBACK'); } catch (_) { /* вже відкочено */ }
+      throw e;
+    } finally {
+      db.release();
+    }
+    if (!moved) return bad(409, 'Бронювання щойно змінилося. Оновіть сторінку.');
+
+    const oldStr = `${fmtDate(b.booking_date)} ${b.booking_time}`, newStr = `${fmtDate(date)} ${time}`;
+    bot.sendMessage(ADMIN_CHAT_ID,
+      `🔄 Клієнт сам переніс бронь #${id}\n\n👤 ${b.name}\n📞 ${b.phone}\n🛒 ${cart.map((i) => `${i.device}, ${i.duration} год`).join(' + ')}\n\n❌ Було: ${oldStr}\n✅ Тепер: ${newStr}\n\n⏳ СТАТУС: ОЧІКУЄ ПІДТВЕРДЖЕННЯ`,
+      { reply_markup: bookingKeyboard(id, false) }).catch((e) => console.error('me/move group:', e.message));
+    pushToAdmins(`🔄 ${b.name} переніс бронь: ${oldStr.slice(0, 5)} ${b.booking_time} → ${newStr.slice(0, 5)} ${time}`);
+    res.json({ success: true, date, time });
+  } catch (e) {
+    console.error('me/move:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+/* ---------- Лист очікування ---------- */
+const WAIT_MAX = 5;
+// Чекати є сенс, лише якщо в порожньому залі замовлення вмістилося б, а гра ще попереду і в робочі години
+function canWait(date, time, cart) {
+  const now = kyivToday(), start = toMin(time);
+  return !isBirthdayCart(cart) && date <= shiftDate(now.date, 365) && (date > now.date || (date === now.date && start - now.min >= 30))
+    && start >= OPEN_MIN && start <= LAST_START_MIN && !lateStartFail(start, cart) && !closingFail(start, cart)
+    && evaluateRequest([], date, time, cart).ok;
+}
+const waitOut = (w) => ({ id: w.id, date: w.wait_date, time: w.wait_time, items: parseCart(w.cart), notified: !!w.notified_at });
+
+app.get('/api/me/waitlist', async (req, res) => {
+  try {
+    const account = await requireAccount(req, res);
+    if (!account) return;
+    const r = await pool.query('SELECT * FROM waitlist WHERE user_id = $1 AND wait_date >= $2 ORDER BY wait_date, wait_time', [account.user.id, kyivToday().date]);
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, list: r.rows.map(waitOut) });
+  } catch (e) {
+    console.error('waitlist:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+app.post('/api/me/waitlist', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    const account = await requireAccount(req, res);
+    if (!account) return;
+    const u = account.user;
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const items = (Array.isArray(body.cart) ? body.cart : []).slice(0, 11).map((i) => ({ ...(i && typeof i === 'object' ? i : {}), price: 0 }));
+    const v = validateBooking({ name: 'Клієнт', phone: '+380000000000', date: body.date, time: body.time, cart: items }, true);
+    if (v.error) return res.status(400).json({ success: false, message: v.error });
+    const { date, time, cart } = v.data;
+    if (isBirthdayCart(cart)) return res.status(400).json({ success: false, message: `Про день народження домовмося телефоном. ${CALL_US}` });
+    if (!canWait(date, time, cart)) return res.status(400).json({ success: false, message: `На цей час чекати не вийде. ${CALL_US}` });
+    // Є куди написати? Telegram або сповіщення застосунку
+    if (!u.telegram_id && !(await pool.query('SELECT 1 FROM push_subs WHERE user_id = $1 LIMIT 1', [u.id])).rows.length) {
+      return res.status(400).json({ success: false, code: 'NO_CHANNEL', message: 'Нам нікуди вам написати. Увійдіть через Telegram або увімкніть сповіщення в застосунку.' });
+    }
+    const day = await loadDayRows(pool, date);
+    if (!genRuleFail(date, time, cart) && evaluateRequest(dayIntervals(day.rows), date, time, cart).ok) {
+      return res.json({ success: true, free: true, message: 'Місце вже вільне, можна бронювати.' });
+    }
+    const n = await pool.query('SELECT COUNT(*)::int AS n FROM waitlist WHERE user_id = $1 AND wait_date >= $2 AND notified_at IS NULL AND NOT (wait_date = $3 AND wait_time = $4)',
+      [u.id, kyivToday().date, date, time]);
+    if (n.rows[0].n >= WAIT_MAX) return res.status(400).json({ success: false, message: `Можна чекати не більше ${WAIT_MAX} місць одночасно.` });
+    await pool.query(`INSERT INTO waitlist (user_id, wait_date, wait_time, cart) VALUES ($1, $2, $3, $4)
+      ON CONFLICT (user_id, wait_date, wait_time) DO UPDATE SET cart = EXCLUDED.cart, notified_at = NULL, created_at = NOW()`, [u.id, date, time, JSON.stringify(cart)]);
+    res.json({ success: true, message: `Напишемо${u.telegram_id ? ' у Telegram' : ''}, щойно звільниться місце на ${fmtDate(date).slice(0, 5)} о ${time}.` });
+  } catch (e) {
+    console.error('waitlist add:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+app.post('/api/me/waitlist/remove', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    const account = await requireAccount(req, res);
+    if (!account) return;
+    const id = bookingIdFrom(req.body);
+    if (id) await pool.query('DELETE FROM waitlist WHERE id = $1 AND user_id = $2', [id, account.user.id]);
+    res.json({ success: true });
+  } catch (e) {
+    console.error('waitlist remove:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+// Щохвилини дивимось, чи не звільнилося місце. Пишемо всім, хто чекає: хто перший забронює, того й місце
+let waitJobRunning = false;
+async function waitJob() {
+  if (waitJobRunning) return;
+  waitJobRunning = true;
+  try {
+    const now = kyivToday();
+    await pool.query('DELETE FROM waitlist WHERE wait_date < $1', [now.date]);
+    // клієнт уже має бронь на цей час — чекати нічого
+    await pool.query('DELETE FROM waitlist w USING bookings b WHERE b.user_id = w.user_id AND b.booking_date = w.wait_date AND b.booking_time = w.wait_time');
+    const r = await pool.query(`SELECT w.*, u.telegram_id FROM waitlist w JOIN users u ON u.id = w.user_id WHERE w.notified_at IS NULL ORDER BY w.wait_date, w.created_at LIMIT 300`);
+    const days = new Map();
+    for (const w of r.rows) {
+      const date = w.wait_date, time = w.wait_time, cart = parseCart(w.cart);
+      if (date === now.date) {
+        if (toMin(time) - now.min < 30) continue; // вже не встигне
+        if (process.uptime() < 180) continue;     // після перезапуску чекаємо, доки програма клубу скаже, хто грає
+      }
+      if (!days.has(date)) days.set(date, dayIntervals((await loadDayRows(pool, date)).rows));
+      if (genRuleFail(date, time, cart) || !evaluateRequest(days.get(date), date, time, cart).ok) continue;
+      const upd = await pool.query('UPDATE waitlist SET notified_at = NOW() WHERE id = $1 AND notified_at IS NULL RETURNING id', [w.id]);
+      if (!upd.rows[0]) continue;
+      const text = `🔔 Звільнилося місце в LEVEL VR CLUB: ${fmtDate(date).slice(0, 5)} о ${time}, ${cart.map((i) => i.device).join(', ')}. Забронюйте, поки вільно.`;
+      const url = `/index.html?wait=${w.id}`;
+      pushToUser(w.user_id, 'Звільнилося місце', text.replace(/^🔔 /, ''), url);
+      if (w.telegram_id) {
+        bot.sendMessage(w.telegram_id, text, { reply_markup: { inline_keyboard: [[{ text: 'Забронювати', url: `${String(SITE_URL || 'https://level-vr-club.vn.ua').replace(/\/+$/, '')}${url}` }]] } })
+          .catch((e) => console.error('waitlist tg:', e.message));
+      }
+    }
+  } catch (e) {
+    console.error('waitlist job:', e.message);
+  } finally {
+    waitJobRunning = false;
+  }
+}
+cron.schedule('* * * * *', waitJob);
+
+/* ---------- День народження і участь у рейтингу ---------- */
+app.post('/api/me/birthday', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    const account = await requireAccount(req, res);
+    if (!account) return;
+    const d = Number(req.body && req.body.day), m = Number(req.body && req.body.month);
+    const clear = !d && !m;
+    // 2024 — високосний: 29 лютого теж дозволяємо
+    const t = new Date(Date.UTC(2024, m - 1, d));
+    if (!clear && !(Number.isInteger(d) && Number.isInteger(m) && m >= 1 && m <= 12 && t.getUTCMonth() === m - 1 && t.getUTCDate() === d)) {
+      return res.status(400).json({ success: false, message: 'Вкажіть день і місяць народження.' });
+    }
+    const val = clear ? null : t.toISOString().slice(5, 10);
+    const u = await pool.query(
+      `UPDATE users SET birthday_set_at = CASE WHEN birthday IS DISTINCT FROM $2 THEN NOW() ELSE birthday_set_at END, birthday = $2 WHERE id = $1 RETURNING *`, [account.user.id, val]);
+    res.json({ success: true, user: publicUser(u.rows[0]) });
+  } catch (e) {
+    console.error('me/birthday:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+app.post('/api/me/rating', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    const account = await requireAccount(req, res);
+    if (!account) return;
+    await pool.query('UPDATE users SET in_rating = $2 WHERE id = $1', [account.user.id, !!(req.body && req.body.on)]);
+    res.json({ success: true, inRating: !!(req.body && req.body.on) });
+  } catch (e) {
+    console.error('me/rating:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
+app.get('/api/rating', async (req, res) => {
+  try {
+    const account = await requireAccount(req, res);
+    if (!account) return;
+    const month = kyivToday().date.slice(0, 7);
+    const all = await ratingRows(month);
+    const mine = all.find((x) => x.id === account.user.id);
+    const list = all.filter((x) => x.in_rating && !isSiteAdmin(x));
+    const place = list.findIndex((x) => x.id === account.user.id) + 1;
+    const last = (await pool.query(`SELECT r.month, u.name FROM rating_prizes r JOIN users u ON u.id = r.user_id AND u.in_rating ORDER BY r.month DESC LIMIT 1`)).rows[0];
+    res.set('Cache-Control', 'no-store');
+    res.json({
+      success: true, month, joined: !!account.user.in_rating, prizeHours: RATING.hours, minPlayers: RATING.min,
+      top: list.slice(0, 10).map((x, i) => ({ place: i + 1, name: firstName(x.name), points: x.points, me: x.id === account.user.id })),
+      me: { points: mine ? mine.points : 0, place: place || null },
+      winner: last ? { month: last.month, name: firstName(last.name) } : null
+    });
+  } catch (e) {
+    console.error('rating:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
   }
 });
@@ -1491,6 +1738,7 @@ app.post('/api/me/delete', async (req, res) => {
     await client.query('DELETE FROM bonus_tx WHERE user_id = $1', [uid]);
     await client.query('DELETE FROM bonus_vouchers WHERE user_id = $1', [uid]);
     await client.query('DELETE FROM event_awards WHERE user_id = $1', [uid]);
+    await client.query('UPDATE rating_prizes SET user_id = NULL WHERE user_id = $1', [uid]);
     await client.query('UPDATE users SET referred_by = NULL WHERE referred_by = $1', [uid]);
     await client.query('DELETE FROM push_subs WHERE user_id = $1', [uid]);
     await client.query('DELETE FROM sessions WHERE user_id = $1', [uid]);
@@ -3863,9 +4111,15 @@ const BONUS = {
   referral: envInt('BONUS_REFERRAL', 50, 0, 10000),   // за друга — і другу, і тому, хто запросив
   welcome: envInt('BONUS_WELCOME', 50, 0, 10000),     // за першу гру
   expireDays: envInt('BONUS_EXPIRE_DAYS', 365, 30, 3650), // згорають, якщо стільки днів не було візитів
+  streak: envInt('BONUS_STREAK', 100, 0, 10000),      // за 4 тижні з грою поспіль
+  streakWeeks: 4,
+  birthday: envInt('BONUS_BIRTHDAY', 100, 0, 10000),  // подарунок на день народження
+  birthdayDays: 7,                                     // скільки днів діє подарунок
   warnDays: 30,                                        // за скільки днів попередити
   refMonthly: 10                                       // скільки друзів на місяць винагороджуємо
 };
+// Рейтинг місяця: приз (годин PS5) за перше місце; якщо учасників з іграми менше ніж min, приз не видаємо
+const RATING = { hours: envInt('RATING_PRIZE_HOURS', 1, 0, 3), min: 3 };
 const REF_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 // Що можна отримати за бали: лише цілі години гри (часткової оплати балами більше немає)
 const REWARDS = [
@@ -3920,7 +4174,7 @@ function addBonusTx(q, userId, amount, kind, bookingId, note) {
   return q.query('INSERT INTO bonus_tx (user_id, amount, kind, booking_id, note) VALUES ($1, $2, $3, $4, $5)',
     [userId, Math.trunc(amount), kind, bookingId || null, String(note || '').slice(0, 200)]);
 }
-const txOut = (t) => ({ amount: t.amount, kind: t.kind, note: String(t.note || '').replace(/\s*\[(?:club|undo):[\w-]+\]/g, ''), at: t.created_at });
+const txOut = (t) => ({ amount: t.amount, kind: t.kind, note: String(t.note || '').replace(/\s*\[(?:club|undo|week):[\w-]+\]/g, ''), at: t.created_at });
 const tellUser = (user, text) => {
   if (user && user.id) pushToUser(user.id, 'Level VR Club', String(text).replace(/^🎮 LEVEL VR CLUB:\s*/, ''), '/app.html#bonus');
   return user && user.telegram_id ? bot.sendMessage(user.telegram_id, text).catch(() => {}) : Promise.resolve();
@@ -4040,7 +4294,7 @@ async function creditVisits() {
 async function refundExpiredVouchers() {
   const r = await pool.query(`UPDATE bonus_vouchers SET refunded = TRUE WHERE used_at IS NULL AND NOT refunded AND expires_at <= NOW() RETURNING *`);
   for (const v of r.rows) {
-    if (v.kind === 'prize') continue; // призова година згоріла: балів за неї не списували, тож і повертати нічого
+    if (v.kind === 'prize' || !(v.points > 0)) continue; // призова година згоріла: балів за неї не списували, тож і повертати нічого
     const rr = rewardOf(v.kind);
     const lbl = rr ? rewardLabel(rr, Math.max(1, Number(v.hours) || 1)) : v.kind;
     await addBonusTx(pool, v.user_id, v.points, 'refund', null, `Повернення: «${lbl}» не використали за ${VOUCHER_DAYS} днів`);
@@ -4050,7 +4304,7 @@ async function expireBonuses() {
   const r = await pool.query(
     `WITH s AS (
        SELECT user_id, SUM(amount)::int AS bal,
-              MAX(created_at) FILTER (WHERE amount > 0 AND kind <> 'refund') AS last_act
+              MAX(created_at) FILTER (WHERE amount > 0 AND kind NOT IN ('refund', 'bday')) AS last_act
          FROM bonus_tx GROUP BY user_id
      )
      SELECT s.*, u.telegram_id, u.bonus_warned_at FROM s JOIN users u ON u.id = s.user_id
@@ -4068,6 +4322,124 @@ async function expireBonuses() {
   }
 }
 
+/* ---------- Серія тижнів, день народження, рейтинг місяця ---------- */
+// Оплачені ігри: день гри (для броні із сайту — її дата, бо бали приходять наступного дня) і бали за неї.
+// Скасована в клубі оплата ([undo:...]) віднімається.
+const PLAYS_SQL = `
+  SELECT t.user_id, t.amount + COALESCE(x.amount, 0) AS points,
+         COALESCE(b.booking_date, to_char(t.created_at::timestamptz AT TIME ZONE 'Europe/Kyiv', 'YYYY-MM-DD')) AS day
+    FROM bonus_tx t
+    LEFT JOIN bookings b ON b.id = t.booking_id AND b.created_at <= t.created_at
+    LEFT JOIN bonus_tx x ON x.user_id = t.user_id AND x.amount < 0 AND t.note LIKE '%[club:%'
+         AND x.note LIKE '%[undo:' || substring(t.note from '\\[club:([A-Za-z0-9_-]+)\\]') || ']%'
+   WHERE t.kind = 'earn' AND t.amount > 0 AND t.created_at > NOW() - INTERVAL '100 days'`;
+const mondayOf = (date) => {
+  const [y, m, d] = date.split('-').map(Number);
+  return shiftDate(date, -((new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7));
+};
+// Скільки тижнів поспіль людина грає. Тижні, за які бонус уже дали, вдруге не рахуються
+async function streakOf(q, userId) {
+  const p = await q.query(`SELECT DISTINCT day FROM (${PLAYS_SQL}) p WHERE user_id = $1 AND points > 0`, [userId]);
+  const weeks = new Set(p.rows.map((x) => mondayOf(x.day)));
+  const last = (await q.query(`SELECT substring(note from '\\[week:([0-9-]+)\\]') AS w FROM bonus_tx WHERE user_id = $1 AND kind = 'streak' ORDER BY id DESC LIMIT 1`, [userId])).rows[0];
+  const now = mondayOf(kyivToday().date);
+  const end = weeks.has(now) ? now : shiftDate(now, -7);
+  let n = 0;
+  for (let w = end; weeks.has(w) && (!last || !last.w || w > last.w); w = shiftDate(w, -7)) n++;
+  return { weeks: n, end, thisWeek: weeks.has(now) };
+}
+// Кожному — окрема транзакція із заблокованим рядком клієнта; fn повертає текст повідомлення або нічого
+async function withUser(id, fn) {
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    const u = (await db.query('SELECT * FROM users WHERE id = $1 FOR UPDATE', [id])).rows[0];
+    const text = u ? await fn(db, u) : null;
+    await db.query('COMMIT');
+    if (text) await tellUser(u, text);
+  } catch (e) {
+    try { await db.query('ROLLBACK'); } catch (_) { /* вже відкочено */ }
+    throw e;
+  } finally {
+    db.release();
+  }
+}
+async function creditStreaks() {
+  if (!(BONUS.streak > 0)) return;
+  const r = await pool.query(`SELECT DISTINCT user_id FROM bonus_tx WHERE kind = 'earn' AND created_at > NOW() - INTERVAL '15 days'`);
+  for (const { user_id } of r.rows) {
+    if ((await streakOf(pool, user_id)).weeks < BONUS.streakWeeks) continue;
+    await withUser(user_id, async (db) => {
+      const s = await streakOf(db, user_id);
+      if (s.weeks < BONUS.streakWeeks) return null;
+      await addBonusTx(db, user_id, BONUS.streak, 'streak', null, `Серія: ${BONUS.streakWeeks} тижні поспіль [week:${s.end}]`);
+      return `🔥 ${BONUS.streakWeeks} тижні поспіль у LEVEL VR CLUB! Вам нараховано ${BONUS.streak} балів. На рахунку: ${await bonusBalance(db, user_id)}.`;
+    });
+  }
+}
+async function birthdayGifts() {
+  // Невикористаний подарунок через тиждень зникає; витрачене після нього вважаємо витраченим спершу з подарунка
+  const old = await pool.query(`SELECT t.* FROM bonus_tx t WHERE t.kind = 'bday' AND t.created_at < NOW() - make_interval(days => $1)
+      AND NOT EXISTS (SELECT 1 FROM bonus_tx e WHERE e.user_id = t.user_id AND e.kind = 'bday_end' AND e.id > t.id)`, [BONUS.birthdayDays]);
+  for (const t of old.rows) {
+    await withUser(t.user_id, async (db) => {
+      const done = await db.query(`SELECT 1 FROM bonus_tx WHERE user_id = $1 AND kind = 'bday_end' AND id > $2`, [t.user_id, t.id]);
+      if (done.rows.length) return null;
+      const spent = Number((await db.query(`SELECT COALESCE(-SUM(amount), 0) AS s FROM bonus_tx WHERE user_id = $1 AND kind = 'redeem' AND id > $2`, [t.user_id, t.id])).rows[0].s);
+      const left = Math.max(0, Math.min(t.amount - spent, await bonusBalance(db, t.user_id)));
+      await addBonusTx(db, t.user_id, -left, 'bday_end', null, left ? 'Подарунок на день народження закінчився' : 'Подарунок на день народження використано');
+      return null;
+    });
+  }
+
+  if (!(BONUS.birthday > 0) || kyivNow().getHours() < 10) return;
+  // Два попередні дні — на випадок, якщо сервер не працював. 29 лютого у звичайний рік вітаємо 28-го
+  const today = kyivToday().date, days = new Set();
+  for (let k = 0; k <= 2; k++) {
+    const d = shiftDate(today, -k);
+    days.add(d.slice(5));
+    if (d.endsWith('-02-28') && shiftDate(d, 1).endsWith('-03-01')) days.add('02-29');
+  }
+  // Дату треба вказати хоча б за тиждень і вже мати оплачену гру, інакше бали можна було б набирати новими акаунтами
+  const r = await pool.query(`SELECT id FROM users u WHERE birthday = ANY($1::text[]) AND birthday_set_at < NOW() - INTERVAL '7 days'
+      AND EXISTS (SELECT 1 FROM bonus_tx t WHERE t.user_id = u.id AND t.kind = 'earn')`, [[...days]]);
+  for (const { id } of r.rows) {
+    await withUser(id, async (db, u) => {
+      const had = await db.query(`SELECT 1 FROM bonus_tx WHERE user_id = $1 AND kind = 'bday' AND created_at > NOW() - INTERVAL '330 days' LIMIT 1`, [id]);
+      if (had.rows.length) return null;
+      const till = fmtDate(shiftDate(today, BONUS.birthdayDays)).slice(0, 5);
+      await addBonusTx(db, id, BONUS.birthday, 'bday', null, `Подарунок на день народження, діє до ${till}`);
+      return `🎂 ${u.name ? firstName(u.name).split(' ')[0] + ', в' : 'В'}ітаємо з днем народження! Даруємо ${BONUS.birthday} балів у LEVEL VR CLUB, вони діють до ${till}. На рахунку: ${await bonusBalance(db, id)}.`;
+    });
+  }
+}
+// Рейтинг місяця 'YYYY-MM': усі, хто грав, від найбільшого
+async function ratingRows(month) {
+  const r = await pool.query(`SELECT u.id, u.name, u.in_rating, u.telegram_id, u.google_sub, u.email, SUM(p.points)::int AS points
+      FROM (${PLAYS_SQL}) p JOIN users u ON u.id = p.user_id WHERE p.day LIKE $1 || '-%' GROUP BY u.id HAVING SUM(p.points) > 0 ORDER BY points DESC, u.id`, [month]);
+  return r.rows;
+}
+// Приз за минулий місяць: 1-го числа після 14:00, коли вже нараховано бали за ігри останнього дня
+async function ratingPrize() {
+  const now = kyivNow();
+  if (now.getDate() > 7 || (now.getDate() === 1 && now.getHours() < 14)) return;
+  const month = shiftDate(kyivToday().date.slice(0, 7) + '-01', -1).slice(0, 7);
+  if ((await pool.query('SELECT 1 FROM rating_prizes WHERE month = $1', [month])).rows.length) return;
+  const list = (await ratingRows(month)).filter((x) => x.in_rating && !isSiteAdmin(x));
+  const win = RATING.hours > 0 && list.length >= RATING.min ? list[0] : null;
+  const mark = (db) => db.query('INSERT INTO rating_prizes (month, user_id, points) VALUES ($1, $2, $3) ON CONFLICT (month) DO NOTHING RETURNING month', [month, win ? win.id : null, win ? win.points : 0]);
+  if (!win) { await mark(pool); return; }
+  let given = false;
+  await withUser(win.id, async (db) => {
+    if (!(await mark(db)).rows.length) return null;
+    const code = await freeVoucherCode(db);
+    await db.query(`INSERT INTO bonus_vouchers (user_id, kind, points, code, expires_at, hours) VALUES ($1, 'ps5_1', 0, $2, NOW() + ($3 || ' days')::interval, $4)`, [win.id, code, String(VOUCHER_DAYS), RATING.hours]);
+    given = true;
+    return `🏆 Ви перші в рейтингу LEVEL VR CLUB за минулий місяць! Приз: ${hoursWord(RATING.hours)} PS5. Код ${code}, діє ${VOUCHER_DAYS} днів. Покажіть його або назвіть телефон адміністратору.`;
+  });
+  if (given) tellGroup(`🏆 Рейтинг за ${month.split('-').reverse().join('.')}: перше місце — ${win.name || 'клієнт'}, ${win.points} балів за ігри. Приз (${hoursWord(RATING.hours)} PS5) вже в його акаунті.`);
+}
+
 let bonusJobRunning = false;
 async function bonusJob() {
   if (bonusJobRunning) return;
@@ -4076,6 +4448,9 @@ async function bonusJob() {
     await creditVisits();
     await refundExpiredVouchers().catch((e) => console.error('vouchers refund:', e.message));
     await expireBonuses();
+    for (const [name, job] of [['streak', creditStreaks], ['birthday', birthdayGifts], ['rating', ratingPrize]]) {
+      await job().catch((e) => console.error(`${name}:`, e.message));
+    }
   } catch (e) {
     console.error('Бонуси (щогодини):', e.message);
   } finally {
@@ -4172,7 +4547,7 @@ app.get('/api/bonus', async (req, res) => {
       bonusBalance(pool, u.id),
       pool.query('SELECT amount, kind, note, created_at FROM bonus_tx WHERE user_id = $1 ORDER BY id DESC LIMIT 50', [u.id]),
       pool.query('SELECT name, referral_state, created_at FROM users WHERE referred_by = $1 ORDER BY id DESC LIMIT 50', [u.id]),
-      pool.query(`SELECT MAX(created_at) AS t FROM bonus_tx WHERE user_id = $1 AND amount > 0 AND kind <> 'refund'`, [u.id])
+      pool.query(`SELECT MAX(created_at) AS t FROM bonus_tx WHERE user_id = $1 AND amount > 0 AND kind NOT IN ('refund', 'bday')`, [u.id])
     ]);
     const lastAct = last.rows[0].t;
     res.set('Cache-Control', 'no-store');
@@ -4183,6 +4558,8 @@ app.get('/api/bonus', async (req, res) => {
       rewards: REWARDS.map(({ kind, label, short, points }) => ({ kind, label, short, points })),
       vouchers: (await activeVouchers(pool, u.id)).filter((v) => v.kind !== 'prize'),
       awards: await userAwards(u.id),
+      streak: { ...(await streakOf(pool, u.id)), need: BONUS.streakWeeks, points: BONUS.streak },
+      birthday: { date: u.birthday || '', points: BONUS.birthday, days: BONUS.birthdayDays },
       expiresAt: bal > 0 && lastAct ? new Date(new Date(lastAct).getTime() + BONUS.expireDays * 86400000) : null,
       history: tx.rows.map(txOut),
       refCode: code,

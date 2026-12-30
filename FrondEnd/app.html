@@ -217,7 +217,7 @@ const getToken = () => { try { return localStorage.getItem('levelAuthToken') || 
 const money = (n) => (Math.round(+n || 0)).toLocaleString('uk-UA') + ' ₴';
 const DOW = ['неділя', 'понеділок', 'вівторок', 'середа', 'четвер', "п'ятниця", 'субота'];
 const MON = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
-let ME = null, BK = null, BON = null;
+let ME = null, BK = null, BON = null, WL = [], RT = null;
 
 function toast(t) { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => { e.style.display = 'none'; }, 3200); }
 async function api(path, opt) {
@@ -276,14 +276,41 @@ function renderBook() {
   if (!ME) { $('bookList').innerHTML = loginCard('Увійдіть, щоб бачити свої бронювання.'); return; }
   if (!BK) { $('bookList').innerHTML = '<div class="card"><div class="sk"></div><div class="sk" style="width:60%"></div></div>'; return; }
   const up = BK.upcoming || [], past = (BK.past || []).slice(0, 15);
-  let h = `<div class="card"><div class="lbl">Майбутні</div>${up.length ? up.map((b) => {
+  let h = WL.length ? `<div class="card"><div class="lbl">Чекаю на місце</div>${WL.map((w) => `<div class="bk"><div class="row"><b>${dayLabel(bkTime(w))}, ${esc(w.time)}</b>${w.notified ? '<span class="tag">звільнилося</span>' : '<span class="tag w">чекаємо</span>'}</div><div class="muted">${what(w)}</div>
+      ${w.notified ? `<a class="b2" href="/index.html?src=app&wait=${w.id}">Забронювати</a>` : ''}<button class="b2 r" onclick="waitOff(${w.id})">${w.notified ? 'Прибрати' : 'Не чекати'}</button></div>`).join('')}</div>` : '';
+  h += `<div class="card"><div class="lbl">Майбутні</div>${up.length ? up.map((b) => {
     const t = bkTime(b), canCancel = t - Date.now() >= 2 * 36e5;
     return `<div class="bk"><div class="row"><b>${dayLabel(t)}, ${esc(b.time)}</b>${b.confirmed ? '<span class="tag">підтверджено</span>' : '<span class="tag w">чекає</span>'}</div>
       <div class="muted">${what(b)}${b.total ? ' · ' + money(b.total) : ''}${b.bonusUsed ? ' (балами ' + b.bonusUsed + ')' : ''}</div>
-      ${canCancel ? `<button class="b2 r" onclick="cancelBk(${b.id})">Скасувати</button>` : '<div class="muted" style="font-size:12px;margin-top:6px">Скасувати чи перенести — за телефоном 098 589 73 88</div>'}</div>`;
+      ${canCancel ? `${isBd(b) ? '' : `<button class="b2" onclick="moveBk(${b.id})">Перенести</button>`}<button class="b2 r" onclick="cancelBk(${b.id})">Скасувати</button>` : '<div class="muted" style="font-size:12px;margin-top:6px">Скасувати чи перенести — за телефоном 098 589 73 88</div>'}</div>`;
   }).join('') : '<div class="empty">Немає майбутніх бронювань</div>'}</div>`;
-  if (past.length) h += `<div class="card" style="border-color:#1d4d4d;box-shadow:none"><div class="lbl" style="color:#6aa">Минулі</div>${past.map((b) => `<div class="bk"><div class="row"><span>${esc(b.date.split('-').reverse().join('.'))}, ${esc(b.time)}</span><span class="muted">${b.total ? money(b.total) : ''}</span></div><div class="muted">${what(b)}</div></div>`).join('')}</div>`;
+  if (past.length) h += `<div class="card" style="border-color:#1d4d4d;box-shadow:none"><div class="lbl" style="color:#6aa">Минулі</div>${past.map((b) => `<div class="bk"><div class="row"><span>${esc(b.date.split('-').reverse().join('.'))}, ${esc(b.time)}</span><span class="muted">${b.total ? money(b.total) : ''}</span></div><div class="muted">${what(b)}</div>${(b.items || []).length && !isBd(b) ? `<a class="b2" href="/index.html?src=app&again=${b.id}">Повторити гру</a>` : ''}</div>`).join('')}</div>`;
   $('bookList').innerHTML = h;
+}
+const isBd = (b) => (b.items || []).some((i) => /^День народження/i.test(i.device));
+async function waitOff(id) {
+  try { await api('/api/me/waitlist/remove', { method: 'POST', body: { id } }); WL = WL.filter((w) => w.id !== id); renderBook(); } catch (e) { toast('Немає зв\'язку'); }
+}
+function moveBk(id) {
+  const b = ((BK && BK.upcoming) || []).find((x) => x.id === id); if (!b) return;
+  const T = []; for (let m = 600; m <= 1260; m += 30) T.push(pad(Math.floor(m / 60)) + ':' + pad(m % 60));
+  if (!T.includes(b.time)) T.unshift(b.time);
+  openSheet(`<div class="lbl">Перенести бронювання</div><div class="muted" style="margin:6px 0 10px">Зараз: ${esc(dayLabel(bkTime(b)))}, ${esc(b.time)} · ${what(b)}</div>
+    <input class="inp" type="date" id="myD" style="color-scheme:dark" aria-label="Нова дата" value="${esc(b.date)}" min="${new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' })}">
+    <select class="inp" id="myT" aria-label="Новий час" style="margin-top:8px">${T.map((t) => `<option${t === b.time ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+    <p class="muted" id="myM" role="status" style="color:#ff6b9d;margin:10px 0 0"></p><div id="myS"></div>
+    <button class="btn" id="myGo" style="width:100%;margin:12px 0 0" onclick="moveGo(${id})">Перенести</button><button class="btn c" style="width:100%;margin:8px 0 0" onclick="closeSheet()">Назад</button>`);
+}
+function moveTo(id, t) { const s = $('myT'); if (![...s.options].some((o) => o.value === t)) s.add(new Option(t, t)); s.value = t; moveGo(id); }
+async function moveGo(id) {
+  const g = $('myGo'); if (g.disabled) return; g.disabled = true; $('myM').textContent = ''; $('myS').innerHTML = '';
+  try {
+    const j = await api('/api/me/booking/move', { method: 'POST', body: { id, date: $('myD').value, time: $('myT').value } });
+    if (j.success) { closeSheet(); toast('Перенесено. Адміністратор підтвердить новий час'); await loadAll(); return; }
+    $('myM').textContent = j.message || 'Не вдалося перенести';
+    $('myS').innerHTML = (j.suggestions || []).map((t) => `<button class="b2" onclick="moveTo(${id},'${esc(t)}')">${esc(t)}</button>`).join('');
+  } catch (e) { $('myM').textContent = e.auth ? 'Увійдіть знову' : 'Немає зв\'язку'; }
+  g.disabled = false;
 }
 async function cancelBk(id) {
   if (!confirm('Скасувати це бронювання? Списані бали повернуться.')) return;
@@ -304,10 +331,27 @@ function renderBonus() {
    ${awardList()}
    ${RW.length ? `<h2 class="h2s">Обміняти на гру</h2><div class="rw">${RW.map((r) => `<div class="rc"><div class="ic">${esc(r.short)}</div><div class="t"><b>${esc(r.label)}</b><div class="pts">${r.points} балів</div></div>${r.points <= bal ? `<button onclick="redeemAsk('${esc(r.kind)}')">Обміняти</button>` : `<button disabled>Ще ${r.points - bal}</button>`}</div>`).join('')}</div>` : ''}
    ${(BON.vouchers || []).length ? `<h2 class="h2s">Мої години</h2>${BON.vouchers.map((v) => `<div class="vch"><div class="lbl">${esc(v.label)} · до ${new Date(v.expiresAt).toLocaleDateString('uk-UA')}</div><div class="code">${esc(v.code)}</div><div class="muted">Назвіть адміністратору свій телефон або покажіть код — годину спишуть при оплаті гри. Якщо не використаєте вчасно, бали повернуться.</div></div>`).join('')}` : ''}
+   ${streakCard()}${ratingCard()}
    <div class="card"><div class="lbl">Запроси друга — отримай +${R.referral}</div><p class="muted" style="margin:8px 0">Друг реєструється за вашим посиланням і приходить грати — вам обом нараховуються бали.</p>
      <div class="row"><code style="color:var(--c);font-size:13px;word-break:break-all">${esc(BON.refLink)}</code></div>
      <button class="b2" onclick="shareRef()">Поділитися</button><button class="b2" onclick="copyRef()">Копіювати</button></div>
    <div class="card"><div class="lbl">Історія</div>${(BON.history || []).length ? BON.history.slice(0, 30).map((t) => `<div class="tx"><span>${esc(t.note || t.kind)}<br><span class="muted" style="font-size:12px">${new Date(t.at || t.created_at).toLocaleDateString('uk-UA')}</span></span><b class="${t.amount > 0 ? 'p' : 'm'}">${t.amount === 0 ? '✓' : (t.amount > 0 ? '+' : '') + t.amount}</b></div>`).join('') : '<div class="empty">Ще немає операцій</div>'}</div>`;
+}
+const wkW = (n) => n + (n === 1 ? ' тиждень' : n > 0 && n < 5 ? ' тижні' : ' тижнів');
+function streakCard() {
+  const s = BON.streak; if (!s || !(s.points > 0)) return '';
+  return `<div class="card"><div class="row"><span class="lbl">Серія тижнів</span><span class="tag" style="margin:0">+${s.points} балів</span></div><div style="display:grid;grid-template-columns:repeat(${s.need},1fr);gap:6px;margin:12px 0 8px">${Array.from({ length: s.need }, (_, i) => `<i style="height:8px;border-radius:4px;background:${i < s.weeks ? 'var(--c)' : 'rgba(255,255,255,.1)'}"></i>`).join('')}</div>
+    <div class="muted">${s.weeks && !s.thisWeek ? `Уже ${wkW(s.weeks)}. Пограйте цього тижня, щоб серія не перервалась.` : `${s.weeks ? `Уже ${wkW(s.weeks)}. ` : ''}Грайте ${wkW(s.need)} поспіль і отримайте ${s.points} балів.`}</div></div>`;
+}
+function ratingCard() {
+  if (!RT) return '';
+  return `<div class="card"><div class="lbl">Рейтинг місяця</div><p class="muted" style="margin:8px 0">${RT.prizeHours ? `Перше місце отримує ${RT.prizeHours === 1 ? 'годину' : RT.prizeHours + ' години'} PS5 (потрібно щонайменше ${RT.minPlayers} учасники). ` : ''}Рахуємо бали за оплачені ігри.</p>
+    ${RT.top.map((x) => `<div class="tx"><span${x.me ? ' style="color:var(--c);font-weight:700"' : ''}>${x.place}. ${esc(x.name)}${x.me ? ' (ви)' : ''}</span><b class="p">${x.points}</b></div>`).join('') || '<div class="empty">Цього місяця ще нікого немає</div>'}
+    ${RT.winner ? `<p class="muted" style="margin:8px 0 0">Переможець минулого рейтингу: ${esc(RT.winner.name)}</p>` : ''}
+    ${RT.joined ? '<button class="b2" onclick="ratingJoin(false)">Вийти з рейтингу</button>' : '<button class="b2 pk" onclick="ratingJoin(true)">Беру участь</button><p class="muted" style="font-size:12px;margin:8px 0 0">Інші гравці побачать ваше ім\'я і першу літеру прізвища.</p>'}</div>`;
+}
+async function ratingJoin(on) {
+  try { await api('/api/me/rating', { method: 'POST', body: { on } }); const r = await api('/api/rating'); if (r.success) RT = r; renderBonus(); } catch (e) { toast('Немає зв\'язку'); }
 }
 let RDM = null;
 function redeemAsk(kind) {
@@ -334,6 +378,7 @@ function shareRef() { const u = BON && BON.refLink; if (!u) return; if (navigato
 function copyRef() { const u = BON && BON.refLink; if (!u) return; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Посилання скопійовано')).catch(() => toast(u)); }
 function renderMe() {
   $('meBox').innerHTML = ME ? `<div class="card"><div class="lbl">Акаунт</div><div class="big" style="font-size:22px">${esc(ME.name || '')}</div><div class="muted">${esc(ME.phone || 'телефон не вказано')}</div>
+     ${!ME.birthday && BON && BON.birthday && BON.birthday.points > 0 ? `<div class="muted" style="margin-top:8px">Вкажіть день народження в «Мої дані», і ми подаруємо ${BON.birthday.points} балів.</div>` : ''}
      <a class="b2" href="/account.html?src=app">Мої дані</a><button class="b2 r" onclick="logout()">Вийти</button>
      <div style="margin-top:14px"><a href="#" onclick="event.preventDefault();delAccount()" class="muted" style="font-size:13px">Видалити акаунт</a></div></div>` : loginCard('Увійдіть, щоб отримувати нагадування і бачити бали.');
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -820,7 +865,8 @@ async function loadAll() {
   try {
     const me = await api('/api/me'); ME = me.success ? me.user : null; renderAll();
     if (!ME) return;
-    const [b, bo] = await Promise.all([api('/api/me/bookings').catch(() => null), api('/api/bonus').catch(() => null)]);
+    const [b, bo, wl, rt] = await Promise.all(['/api/me/bookings', '/api/bonus', '/api/me/waitlist', '/api/rating'].map((p) => api(p).catch(() => null)));
+    WL = (wl && wl.list) || []; RT = rt && rt.success ? rt : null;
     BK = b && b.success ? b : { upcoming: [], past: [] }; BON = bo && bo.success ? bo : null;
   } catch (e) { if (!e.auth) toast('Немає зв\'язку — показуємо останні дані'); }
   renderAll();

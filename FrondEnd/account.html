@@ -274,6 +274,14 @@
             .rd-info strong{font-size:15px;color:#fff}.rd-info span{font-size:13px;line-height:1.45;color:#A9B4BC}
             .rd-row select{min-height:44px;padding:0 10px;background:#070A0D;border:1px solid #2A3A42;color:#fff;font:16px 'Noto Sans',sans-serif;color-scheme:dark}
             .rd-row .acc-save{margin:0;padding:0 24px}
+            .bk-acts{display:flex;gap:8px;flex-wrap:wrap;flex:1 1 100%}
+            .sr-weeks{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;flex:1 1 100%}
+            .sr-weeks i{height:8px;background:#1B2A30}.sr-weeks i.on{background:#00F0FF;box-shadow:0 0 10px rgba(0,240,255,.5)}
+            .rt-row{display:flex;align-items:center;gap:14px;background:#0B1216;border:1px solid #1B2A30;padding:12px 16px;font-size:15px;color:#fff}
+            .rt-row b{flex:0 0 28px;font-size:18px;color:#A9B4BC}.rt-row span{flex:1 1 auto;min-width:0;overflow-wrap:anywhere}.rt-row em{font-style:normal;color:#00F0FF;white-space:nowrap}
+            .rt-row.first{border-color:#FFC857}.rt-row.first b{color:#FFC857}.rt-row.me{background:rgba(0,240,255,.08);border-color:#00F0FF}
+            .acc-box select{min-height:44px;flex:1 1 0;min-width:0;padding:0 10px;background:#070A0D;border:1px solid #2A3A42;color:#fff;font:16px 'Noto Sans',sans-serif;color-scheme:dark}
+            .acc-box .bd-row{display:flex;gap:8px}
             .rd-need{font-size:14px;color:#A9B4BC}
             .rd-code{font:700 22px ui-monospace,'Roboto Mono',monospace;letter-spacing:3px;color:#00FF88}
             /* --- кабінет клієнта: у стилі головного екрана (коса лінія, зрізані кути, малинові кнопки) --- */
@@ -421,6 +429,10 @@
                         <p class="acc-msg" id="rd-msg" role="status" aria-live="polite" style="text-align:left"></p>
                         <div class="bn-sub" id="vc-title" hidden>Мої години</div>
                         <div class="rd-list" id="vc-list"></div>
+                        <div class="bn-sub" id="sr-title" hidden>Серія тижнів</div>
+                        <div class="rd-row" id="sr-box" hidden></div>
+                        <div class="bn-sub" id="rt-title" hidden>Рейтинг місяця</div>
+                        <div class="rd-list" id="rt-list"></div>
                         <div class="bn-sub">Як працюють бонуси</div>
                         <div class="bn-rules">
                             <div><b id="bn-r-percent">15%</b><span>від суми, сплаченої грошима, повертається балами</span></div>
@@ -456,6 +468,9 @@
                         <input type="text" id="acc-name" autocomplete="name" maxlength="60">
                         <label for="acc-phone">Телефон</label>
                         <input type="tel" id="acc-phone" placeholder="+380..." autocomplete="tel" inputmode="tel" maxlength="25">
+                        <label for="acc-bd-day">День народження</label>
+                        <div class="bd-row"><select id="acc-bd-day" aria-label="День"></select><select id="acc-bd-month" aria-label="Місяць"></select></div>
+                        <p class="acc-hint" id="acc-bd-hint"></p>
                         <button type="button" class="acc-save" id="acc-save">Зберегти</button>
                         <p class="acc-msg" id="acc-profile-msg" role="status" aria-live="polite"></p>
                     </section>
@@ -806,8 +821,76 @@
                     (b.bonusUsed > 0 ? ` · ${b.bonusUsed} балами → до сплати ${b.total - b.bonusUsed} грн` : '')));
                 row.appendChild(info);
 
+                const bday = items.some((i) => /^День народження/i.test(i.device));
+                const acts = el('div', 'bk-acts');
+                if (past && items.length && !bday) {
+                    const again = el('a', 'adm-btn', 'Повторити гру');
+                    again.href = 'index.html?again=' + b.id;
+                    acts.appendChild(again);
+                }
+                if (!past && date.getTime() + (t[0] * 60 + t[1]) * 6e4 - Date.now() >= 2 * 36e5) bookingActs(b, row, acts, bday);
                 if (past) row.appendChild(el('span', 'acc-chip done', 'Завершено'));
                 else row.appendChild(el('span', 'acc-chip ' + (b.confirmed ? 'ok' : 'wait'), b.confirmed ? 'Підтверджено' : 'Очікує підтвердження'));
+                if (acts.children.length) row.appendChild(acts);
+                return row;
+            }
+
+            // Перенести або скасувати свою бронь (не пізніше ніж за 2 години до гри)
+            function bookingActs(b, row, acts, bday) {
+                const btn = (cls, text, fn) => { const x = el('button', cls, text); x.type = 'button'; x.addEventListener('click', fn); return x; };
+                const send = async (path, body, msg, box, done) => {
+                    box.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+                    msg.textContent = '';
+                    try {
+                        const r = await api(path, { method: 'POST', body });
+                        if (r.data.success) { await loadBookings(done); return null; }
+                        msg.textContent = r.data.message || 'Не вдалося. Спробуйте ще раз.';
+                        return r.data;
+                    } catch (e) { msg.textContent = NO_NET; return null; }
+                    finally { box.querySelectorAll('button').forEach((x) => { x.disabled = false; }); }
+                };
+                const open = (make) => { const old = row.querySelector('.adm-form'); if (old) old.remove(); const f = el('div', 'adm-form'); make(f); row.appendChild(f); };
+                const newMsg = () => { const m = el('p', 'acc-msg'); m.setAttribute('role', 'status'); return m; };
+                if (!bday) acts.appendChild(btn('adm-btn', 'Перенести', () => open((f) => {
+                    const d = el('input'); d.type = 'date'; d.value = b.date; d.setAttribute('aria-label', 'Нова дата');
+                    d.min = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
+                    const s = el('select'); s.setAttribute('aria-label', 'Новий час');
+                    for (let m = 600; m <= 1260; m += 30) s.appendChild(el('option', '', hhmm(m)));
+                    if (![...s.options].some((o) => o.value === b.time)) s.prepend(el('option', '', b.time));
+                    s.value = b.time;
+                    const msg = newMsg(), sugg = el('div', 'adm-sugg');
+                    const go = async () => {
+                        sugg.textContent = '';
+                        const bad = await send('/api/me/booking/move', { id: b.id, date: d.value, time: s.value }, msg, f, `Перенесено на ${d.value.split('-').reverse().slice(0, 2).join('.')} о ${s.value}. Адміністратор підтвердить новий час.`);
+                        ((bad && bad.suggestions) || []).forEach((t) => sugg.appendChild(btn('adm-btn', t, () => {
+                            if (![...s.options].some((o) => o.value === t)) s.appendChild(el('option', '', t));
+                            s.value = t; go();
+                        })));
+                    };
+                    f.append(d, s, btn('adm-btn ok', 'Перенести', go), btn('adm-btn', 'Закрити', () => f.remove()), msg, sugg);
+                })));
+                acts.appendChild(btn('adm-btn no', 'Скасувати', () => open((f) => {
+                    const msg = newMsg();
+                    f.append(el('span', '', 'Точно скасувати це бронювання?'),
+                        btn('adm-btn no', 'Так, скасувати', () => send('/api/me/booking/cancel', { id: b.id }, msg, f, 'Бронювання скасовано.')),
+                        btn('adm-btn', 'Ні', () => f.remove()), msg);
+                })));
+            }
+
+            // Час, на який клієнт чекає місце
+            function waitCard(w) {
+                const row = el('div', 'rd-row'), info = el('div', 'rd-info');
+                info.appendChild(el('strong', '', (w.notified ? 'Місце звільнилося: ' : 'Чекаємо місце: ') + w.date.split('-').reverse().slice(0, 2).join('.') + ' о ' + w.time));
+                info.appendChild(el('span', '', w.items.map((i) => `${i.device} · ${i.duration} год`).join(' + ')));
+                row.appendChild(info);
+                if (w.notified) { const a = el('a', 'adm-btn ok', 'Забронювати'); a.href = 'index.html?wait=' + w.id; row.appendChild(a); }
+                const x = el('button', 'adm-btn', w.notified ? 'Прибрати' : 'Не чекати');
+                x.type = 'button';
+                x.addEventListener('click', async () => {
+                    x.disabled = true;
+                    try { await api('/api/me/waitlist/remove', { method: 'POST', body: { id: w.id } }); row.remove(); } catch (e) { x.disabled = false; }
+                });
+                row.appendChild(x);
                 return row;
             }
 
@@ -821,7 +904,7 @@
             $('acc-tab-past').addEventListener('click', () => selectTab('past'));
             $('acc-tab-bonus').addEventListener('click', () => selectTab('bonus'));
 
-            async function loadBookings() {
+            async function loadBookings(note) {
                 const up = $('acc-upcoming');
                 const past = $('acc-past');
                 up.textContent = '';
@@ -832,7 +915,11 @@
                     if (r.status === 401) { LevelAuth.setToken(''); return showLogin('Сесія закінчилась. Увійдіть ще раз.'); }
                     if (!r.data.success) throw new Error('server');
 
+                    let waits = [];
+                    try { const w = await api('/api/me/waitlist'); waits = (w.data && w.data.list) || []; } catch (e) { /* без листа очікування кабінет теж працює */ }
                     up.textContent = '';
+                    if (typeof note === 'string') { const m = el('p', 'acc-msg ok', note); m.setAttribute('role', 'status'); m.style.cssText = 'margin:0;text-align:left;color:#00FF88'; up.appendChild(m); }
+                    waits.forEach((w) => up.appendChild(waitCard(w)));
                     if (!r.data.upcoming.length) up.appendChild(el('p', 'acc-empty', 'Майбутніх бронювань поки немає.'));
                     r.data.upcoming.forEach((b) => up.appendChild(bookingCard(b, false)));
 
@@ -876,12 +963,14 @@
                 }
                 $('acc-name').value = user.name || '';
                 $('acc-phone').value = user.phone || '';
+                fillBirthday(user);
                 $('acc-count').textContent = '0';
                 $('acc-count-sub').textContent = '';
                 selectTab(location.hash === '#bonus' ? 'bonus' : 'up');
                 setMsg('acc-profile-msg', user.phone ? '' : 'Додайте телефон, і він сам підставлятиметься у бронювання.');
                 loadBookings();
                 loadBonus();
+                loadRating();
                 loadEvents();
             }
 
@@ -898,6 +987,12 @@
                         $('acc-name').value = r.data.user.name;
                         $('acc-phone').value = r.data.user.phone;
                         fillHero(r.data.user);
+                        const bd = bdValue();
+                        if (bd !== bdSaved) {
+                            const q = await api('/api/me/birthday', { method: 'POST', body: { day: Number($('acc-bd-day').value) || 0, month: Number($('acc-bd-month').value) || 0 } });
+                            if (!q.data.success) return setMsg('acc-profile-msg', q.data.message || 'Не вдалося зберегти дату.');
+                            bdSaved = bd;
+                        }
                         setMsg('acc-profile-msg', 'Збережено.', true);
                     } else {
                         setMsg('acc-profile-msg', r.data.message || 'Не вдалося зберегти.');
@@ -1024,6 +1119,67 @@
                 });
             }
 
+            const weeksWord = (n) => n + (n === 1 ? ' тиждень' : n < 5 && n > 0 ? ' тижні' : ' тижнів');
+            function renderStreak(s) {
+                const on = !!(s && s.points > 0), box = $('sr-box');
+                show('sr-title', on); show('sr-box', on);
+                if (!on) return;
+                box.textContent = '';
+                const info = el('div', 'rd-info');
+                info.appendChild(el('strong', '', s.weeks ? `${weeksWord(s.weeks)} поспіль` : `Грай ${weeksWord(s.need)} поспіль`));
+                info.appendChild(el('span', '', s.weeks && !s.thisWeek ? 'Пограй цього тижня, щоб серія не перервалась.' : `Хоча б одна гра щотижня — і за ${weeksWord(s.need)} ще ${s.points} балів.`));
+                box.append(info, el('span', 'rd-need', `+${s.points} балів`));
+                const w = el('div', 'sr-weeks');
+                for (let i = 0; i < s.need; i++) w.appendChild(el('i', i < s.weeks ? 'on' : ''));
+                box.appendChild(w);
+            }
+
+            async function loadRating() {
+                try {
+                    const r = await api('/api/rating');
+                    if (!r.data || !r.data.success) return;
+                    const d = r.data, box = $('rt-list');
+                    show('rt-title', true);
+                    box.textContent = '';
+                    const join = el('div', 'rd-row'), info = el('div', 'rd-info');
+                    info.appendChild(el('strong', '', d.joined ? (d.me.place ? `Ти на ${d.me.place} місці` : 'Зіграй цього місяця, щоб потрапити в рейтинг') : 'Візьми участь у рейтингу'));
+                    info.appendChild(el('span', '', (d.prizeHours ? `Перше місце за місяць отримує ${d.prizeHours === 1 ? 'годину' : d.prizeHours + ' години'} PS5 (потрібно щонайменше ${d.minPlayers} учасники). ` : '') +
+                        'Рахуємо бали за оплачені ігри. ' + (d.joined ? 'Інші бачать лише ім\'я і першу літеру прізвища.' : 'Твоє ім\'я побачать інші гравці, прізвище — лише першу літеру.')));
+                    const b = el('button', d.joined ? 'adm-btn' : 'acc-save', d.joined ? 'Вийти з рейтингу' : 'Беру участь');
+                    b.type = 'button';
+                    b.addEventListener('click', async () => {
+                        b.disabled = true;
+                        try { await api('/api/me/rating', { method: 'POST', body: { on: !d.joined } }); await loadRating(); } catch (e) { b.disabled = false; }
+                    });
+                    join.append(info, b);
+                    box.appendChild(join);
+                    d.top.forEach((x) => {
+                        const row = el('div', 'rt-row' + (x.place === 1 ? ' first' : '') + (x.me ? ' me' : ''));
+                        row.append(el('b', '', String(x.place)), el('span', '', x.name + (x.me ? ' (ти)' : '')), el('em', '', x.points + ' балів'));
+                        box.appendChild(row);
+                    });
+                    if (!d.top.length) box.appendChild(el('p', 'acc-hint', 'Цього місяця в рейтингу ще нікого немає.'));
+                    if (d.winner) box.appendChild(el('p', 'acc-hint', `Переможець минулого рейтингу: ${d.winner.name}.`));
+                } catch (e) { /* рейтинг не головне: без нього кабінет працює */ }
+            }
+
+            // День народження: лише день і місяць
+            (() => {
+                const d = $('acc-bd-day'), m = $('acc-bd-month');
+                const add = (s, v, t) => { const o = el('option', '', t); o.value = v; s.appendChild(o); };
+                add(d, '', 'День'); for (let i = 1; i <= 31; i++) add(d, i, i);
+                add(m, '', 'Місяць');
+                ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'].forEach((t, i) => add(m, i + 1, t));
+            })();
+            const bdValue = () => ($('acc-bd-day').value || $('acc-bd-month').value ? [$('acc-bd-month').value, $('acc-bd-day').value].map((x) => String(x).padStart(2, '0')).join('-') : '');
+            let bdSaved = '';
+            function fillBirthday(user) {
+                bdSaved = user.birthday || '';
+                const p = bdSaved.split('-').map(Number);
+                $('acc-bd-month').value = p[0] || '';
+                $('acc-bd-day').value = p[1] || '';
+            }
+
             async function loadBonus() {
                 try {
                     const r = await api('/api/bonus');
@@ -1049,6 +1205,8 @@
                     });
                     aw.hidden = !aw.children.length;
                     renderRewards(d);
+                    renderStreak(d.streak);
+                    $('acc-bd-hint').textContent = d.birthday && d.birthday.points > 0 ? `У цей день подаруємо ${d.birthday.points} балів, вони діють ${d.birthday.days} днів. Вкажи дату хоча б за тиждень; подарунок — для тих, хто вже грав у клубі.` : '';
                     renderTxList($('bn-history'), d.history, 'Поки що руху балів немає. Перші бали прийдуть після гри.');
 
                     $('bn-ref-text').textContent = '';

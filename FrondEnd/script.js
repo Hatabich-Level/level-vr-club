@@ -144,8 +144,42 @@ async function fetchAvailability(date, time, items) {
     return res.json();
 }
 
+// Лист очікування: час зайнятий — напишемо клієнту, коли місце звільниться
+function waitBox(data, items, mk) {
+    const box = mk('div', 'margin-top:12px;padding-top:12px;border-top:1px dashed rgba(0,240,255,.3)');
+    const token = LevelAuth.getToken();
+    box.appendChild(mk('div', 'margin-bottom:8px', `Потрібен саме ${data.time}? Напишемо вам, якщо місце звільниться.`));
+    const b = mk(token ? 'button' : 'a', 'display:inline-flex;align-items:center;min-height:44px;padding:0 18px;background:none;border:1px solid #FFC857;color:#FFC857;font:600 14px "Noto Sans",sans-serif;cursor:pointer;text-decoration:none',
+        token ? 'Повідомити мене' : 'Увійти, щоб отримати повідомлення');
+    box.appendChild(b);
+    if (!token) { b.href = 'account.html'; return box; }
+    b.type = 'button';
+    const msg = mk('div', 'margin-top:8px;color:#FF6A9A');
+    msg.setAttribute('role', 'status');
+    box.appendChild(msg);
+    b.addEventListener('click', async () => {
+        b.disabled = true;
+        msg.textContent = '';
+        try {
+            const res = await fetch(`${BOOKING_API}/api/me/waitlist`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ date: data.date, time: data.time, cart: items })
+            });
+            const j = await res.json();
+            if (j.success) { b.remove(); msg.style.color = '#00FF88'; }
+            else b.disabled = false;
+            msg.textContent = j.message || 'Не вдалося. Спробуйте ще раз.';
+        } catch (e) {
+            b.disabled = false;
+            msg.textContent = 'Немає зв\'язку. Спробуйте ще раз.';
+        }
+    });
+    return box;
+}
+
 // Малює у `box` скільки вільно/зайнято, а якщо обране не вміщається, пояснення і найближчий вільний час
-function renderAvailability(box, data, onPickTime) {
+function renderAvailability(box, data, onPickTime, items) {
     box.textContent = '';
     if (!data || !data.success || !data.resources) return;
 
@@ -191,6 +225,7 @@ function renderAvailability(box, data, onPickTime) {
             }
             wrap.appendChild(row);
         }
+        if (data.wait && items && items.length) wrap.appendChild(waitBox(data, items, mk));
     } else if (data.ok === true && data.hasCart) {
         wrap.appendChild(mk('div', 'margin-top:8px;color:#00FF88', 'Для вашого замовлення місця є.'));
     }
@@ -217,7 +252,7 @@ function bindAvailability({ dateId, timeId, boxId, getCart }) {
             const data = await fetchAvailability(date, time, items);
             if (mine !== seq) return; // відповідь застаріла: клієнт уже змінив вибір
             data.hasCart = items.length > 0;
-            renderAvailability(box, data, (t) => { timeEl.value = t; schedule(); });
+            renderAvailability(box, data, (t) => { timeEl.value = t; schedule(); }, items);
         } catch (e) {
             if (mine === seq) box.textContent = '';
         }
@@ -954,6 +989,48 @@ document.addEventListener('DOMContentLoaded', () => {
     jobs.get(e.target)();
   }), { rootMargin: '0px 0px -12% 0px' });
   jobs.forEach((_, el) => seen.observe(el));
+});
+
+// «Повторити гру» з кабінету (?again=номер) і «Забронювати» з листа очікування (?wait=номер):
+// кладемо ті самі послуги в кошик за нинішніми цінами і відкриваємо вікно бронювання
+function cartFromItems(items) {
+  const P = CLUB_PRICES;
+  return (items || []).map((i) => {
+    const device = String(i.device || ''), persons = Number(i.persons) >= 2 ? 2 : 1;
+    const duration = Math.min(12, Math.max(1, Math.round(Number(i.duration) || 1)));
+    const hour = /^VIP/i.test(device) ? P.vip : /^Oculus/i.test(device) ? P.oculus : /^PS\s*VR/i.test(device) ? P.psvr2
+      : /^PlayStation 5/i.test(device) ? (persons === 1 ? P.ps5.one : P.ps5.two) : null;
+    return hour === null ? null : { device, duration, persons, price: hour * duration };
+  }).filter(Boolean);
+}
+window.addEventListener('load', async () => {
+  const url = new URL(location.href);
+  const again = Number(url.searchParams.get('again')), wait = Number(url.searchParams.get('wait'));
+  if (!(again || wait) || !document.getElementById('dateTimeModal')) return;
+  url.searchParams.delete('again');
+  url.searchParams.delete('wait');
+  history.replaceState(null, '', url);
+  const fail = (t) => showNotification(t, 'warning');
+  const token = LevelAuth.getToken();
+  if (!token) return fail('Увійдіть у кабінет, щоб продовжити бронювання.');
+  try {
+    const res = await fetch(`${BOOKING_API}${again ? '/api/me/bookings' : '/api/me/waitlist'}`, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+    const j = await res.json();
+    const src = again ? [...(j.past || []), ...(j.upcoming || [])].find((b) => b.id === again) : (j.list || []).find((w) => w.id === wait);
+    const items = src ? cartFromItems(src.items) : [];
+    if (!items.length) return fail('Не вдалося знайти це замовлення. Оберіть гру на сторінці.');
+    cart = items;
+    totalPrice = cart.reduce((sum, i) => sum + i.price, 0);
+    renderCart();
+    if (wait) {
+      const d = document.getElementById('date'), t = document.getElementById('time');
+      if (d) d.value = src.date;
+      if (t) t.value = src.time;
+    }
+    openModal();
+  } catch (e) {
+    fail('Немає зв\'язку. Спробуйте ще раз.');
+  }
 });
 
 // Перехід із кошика іншої сторінки (index.html?book=1): одразу відкриваємо вікно бронювання
