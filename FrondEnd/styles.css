@@ -4802,3 +4802,25 @@ img, video, svg {
 @media (max-width: 992px) {
     .loading { margin-left: 16px; }
 }
+
+/* Картки ігор: зрізані кути, як у карток тарифів. Рамка — бірюзове тло під вмістом, бо border на зрізі зникає */
+.final-card, .vr-card {
+    --cut: 16px;
+    box-sizing: border-box;
+    padding: 2px;
+    border: 0;
+    border-radius: 0;
+    background: #00F0FF;
+    box-shadow: none;
+    clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+}
+.final-card img, .vr-card img {
+    border-radius: 0;
+    clip-path: polygon(calc(var(--cut) - 1px) 0, 100% 0, 100% 100%, 0 100%, 0 calc(var(--cut) - 1px));
+}
+.final-card h3, .vr-card h3 {
+    border-radius: 0;
+    box-sizing: border-box;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, 0 100%);
+}
+.my-swiper-container .swiper-slide, .vr-swiper-container .swiper-slide { filter: drop-shadow(0 0 7px rgba(0, 240, 255, 0.25)); }
