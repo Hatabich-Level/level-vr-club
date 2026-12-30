@@ -1,5 +1,6 @@
 // =============================================
-// 💰 ЄДИНЕ ДЖЕРЕЛО ЦІН — редагуй тільки тут!
+// 💰 ПОЧАТКОВІ ЦІНИ. Чинні ціни власник міняє в адмін-панелі
+// (вкладка «Ціни»), сайт бере їх із сервера: /api/prices.
 // Ці ціни автоматично використовуються на головній
 // сторінці (картки тарифів) і в калькуляторі бронювання
 // дня народження, щоб не було розсинхрону.
@@ -11,6 +12,26 @@ const CLUB_PRICES = {
     oculus: 200,                 // Oculus 2, грн/год з особи
     vr: 200                      // Загальна ціна VR-окулярів з особи (калькулятор ДН)
 };
+let CLUB_PROMOS = []; // чинні акції на тихі години
+
+function applyPrices(d) {
+    const p = d && d.prices;
+    if (!p || !p.ps5 || ![p.ps5.one, p.ps5.two, p.vip, p.psvr2, p.oculus, p.vr].every((x) => Number(x) > 0)) return false;
+    Object.assign(CLUB_PRICES, p);
+    CLUB_PROMOS = Array.isArray(d.promos) ? d.promos : [];
+    return true;
+}
+// Спершу останні відомі ціни (сервер може прокидатися хвилину), потім — чинні
+try { applyPrices(JSON.parse(localStorage.getItem('levelPrices'))); } catch (e) { /* приватний режим */ }
+async function loadPrices() {
+    try {
+        const d = await (await fetch('https://level-vr-club.onrender.com/api/prices', { cache: 'no-store' })).json();
+        if (!d.success || !applyPrices(d)) return;
+        try { localStorage.setItem('levelPrices', JSON.stringify({ prices: d.prices, promos: d.promos })); } catch (e) { /* приватний режим */ }
+        document.dispatchEvent(new Event('pricesupdated'));
+    } catch (e) { /* лишаються останні відомі */ }
+}
+document.addEventListener('DOMContentLoaded', loadPrices);
 
 
 // =============================================
@@ -213,6 +234,9 @@ function renderAvailability(box, data, onPickTime, items) {
     if (data.power && !data.power.block && !data.gen) {
         wrap.appendChild(mk('div', 'margin-top:8px;color:#FFC857', `⚡ За графіком з ${data.power.from} до ${data.power.to} можливе відключення світла. Бронювати можна: якщо світло все ж вимкнуть, час без світла не рахується.`));
     }
+    if (data.price && data.price.off > 0) {
+        wrap.appendChild(mk('div', 'margin-top:8px;color:#FFC857;font-weight:700', `Акція «${data.price.promo}»: −${data.price.off} грн. До сплати ${data.price.total} грн замість ${data.price.full} грн.`));
+    }
     if (data.ok === false && data.message) {
         wrap.appendChild(mk('div', 'margin-top:8px;color:#FF6A9A', data.message));
         if (data.suggestions && data.suggestions.length && onPickTime) {
@@ -233,7 +257,7 @@ function renderAvailability(box, data, onPickTime, items) {
 }
 
 // Підключає перевірку до пари полів дата/час. Повертає функцію «перевірити зараз».
-function bindAvailability({ dateId, timeId, boxId, getCart }) {
+function bindAvailability({ dateId, timeId, boxId, getCart, onData }) {
     const dateEl = document.getElementById(dateId);
     const timeEl = document.getElementById(timeId);
     const box = document.getElementById(boxId);
@@ -245,7 +269,7 @@ function bindAvailability({ dateId, timeId, boxId, getCart }) {
     const run = async () => {
         const date = dateEl.value;
         const time = timeEl.value;
-        if (!date || !time) { box.textContent = ''; return; }
+        if (!date || !time) { box.textContent = ''; if (onData) onData(null); return; }
         const mine = ++seq;
         try {
             const items = getCart();
@@ -253,6 +277,7 @@ function bindAvailability({ dateId, timeId, boxId, getCart }) {
             if (mine !== seq) return; // відповідь застаріла: клієнт уже змінив вибір
             data.hasCart = items.length > 0;
             renderAvailability(box, data, (t) => { timeEl.value = t; schedule(); }, items);
+            if (onData) onData(data);
         } catch (e) {
             if (mine === seq) box.textContent = '';
         }
@@ -266,10 +291,16 @@ function bindAvailability({ dateId, timeId, boxId, getCart }) {
 
 // Головна сторінка: вікно бронювання з кошика
 let refreshModalAvailability = () => {};
+let promoOff = 0; // знижка за акцією на обраний час
 document.addEventListener('DOMContentLoaded', () => {
     refreshModalAvailability = bindAvailability({
         dateId: 'date', timeId: 'time', boxId: 'availability-box',
-        getCart: () => cart.map(i => ({ device: i.device, duration: i.duration, persons: i.persons }))
+        getCart: () => cart.map(i => ({ device: i.device, duration: i.duration, persons: i.persons })),
+        // Знижка залежить від часу гри
+        onData: (d) => {
+            const off = d && d.price && cart.length ? d.price.off : 0;
+            if (off !== promoOff) { promoOff = off; refreshBonusBox(); }
+        }
     });
 });
 
@@ -664,7 +695,7 @@ document.querySelectorAll(".card-v2").forEach(card => {
   // Якщо картки немає в CLUB_PRICES (напр. нова картка) — використовуємо
   // data-one / data-two як запасний варіант.
   let baseOne, baseTwo;
-  switch (card.id) {
+  const readPrices = () => { switch (card.id) {
     case 'ps5-card':
       baseOne = CLUB_PRICES.ps5.one;
       baseTwo = CLUB_PRICES.ps5.two;
@@ -684,7 +715,9 @@ document.querySelectorAll(".card-v2").forEach(card => {
     default:
       baseOne = +priceSpan.dataset.one || 0;
       baseTwo = +priceSpan.dataset.two || baseOne;
-  }
+  } };
+  readPrices();
+  document.addEventListener('pricesupdated', () => { readPrices(); updateCardPrice(); });
 
   priceSpan.innerText = baseOne;
 
@@ -724,6 +757,41 @@ document.querySelectorAll(".card-v2").forEach(card => {
   }
 });
 
+// Власник змінив ціни: кошик рахуємо заново
+document.addEventListener('pricesupdated', () => {
+  if (!cart.length) return;
+  cart = cart.map((i) => cartFromItems([i])[0] || i);
+  totalPrice = cart.reduce((sum, i) => sum + i.price, 0);
+  renderCart();
+});
+
+// Акції на тихі години — над прайсом
+function promoText(p) {
+  const N = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'нд'], d = p.days.slice().sort((a, b) => a - b);
+  const row = d.length > 2 && d[d.length - 1] - d[0] === d.length - 1;
+  const days = d.length === 7 ? 'щодня' : row ? `${N[d[0] - 1]}–${N[d[d.length - 1] - 1]}` : d.map((x) => N[x - 1]).join(', ');
+  const what = { all: 'на всі ігри', ps5: 'на PS5', vr: 'на VR', vip: 'на VIP кімнату' }[p.what] || '';
+  return `${days}, ${p.from}–${p.to}, ${what}` + (p.until ? ` · до ${p.until.split('-').reverse().slice(0, 2).join('.')}` : '');
+}
+function renderPromos() {
+  const at = document.querySelector('#pricing .cards-container');
+  if (!at) return;
+  const old = document.getElementById('promo-list');
+  if (old) old.remove();
+  if (!CLUB_PROMOS.length) return;
+  const box = document.createElement('div');
+  box.id = 'promo-list';
+  CLUB_PROMOS.forEach((p) => {
+    const row = document.createElement('div'), b = document.createElement('b'), t = document.createElement('strong'), s = document.createElement('span');
+    b.textContent = `−${p.percent}%`; t.textContent = p.name; s.textContent = promoText(p);
+    row.append(b, t, s);
+    box.appendChild(row);
+  });
+  at.before(box);
+}
+document.addEventListener('DOMContentLoaded', renderPromos);
+document.addEventListener('pricesupdated', renderPromos);
+
 // === Оплата балами (лише для клієнтів, які увійшли) ===
 let bonusInfo = null; // { balance, maxShare, percent } — береться з сервера при відкритті форми
 async function refreshBonusBox(force) {
@@ -743,7 +811,7 @@ async function refreshBonusBox(force) {
     }
   } catch (e) { return hide(); }
 
-  const total = Number(totalPrice) || 0;
+  const total = Math.max(0, (Number(totalPrice) || 0) - promoOff);
   const pts = (n) => { const a = Math.abs(n) % 100, b = a % 10; return `${n} ${a > 10 && a < 20 ? 'балів' : b === 1 ? 'бал' : b >= 2 && b <= 4 ? 'бали' : 'балів'}`; };
   const canUse = Math.max(0, Math.min(bonusInfo.balance, Math.floor(total * bonusInfo.maxShare / 100)));
   const prev = document.getElementById('bonus-use');
@@ -898,7 +966,7 @@ const data = await response.json();
       const botUsername = "priwetabot"; 
       const orderId = data.orderId;
 
-      const paidNote = data.bonusUsed > 0 ? ` Оплачено балами: ${data.bonusUsed} грн, до сплати в клубі: ${data.toPay} грн.` : '';
+      const paidNote = data.bonusUsed > 0 ? ` Оплачено балами: ${data.bonusUsed} грн, до сплати в клубі: ${data.toPay} грн.` : Number(data.total) < totalPrice ? ` З акцією до сплати ${data.total} грн.` : '';
       bonusInfo = null;
       if (data.botLinked) {
         // Клієнт увійшов через Telegram: бот уже знає, кому писати

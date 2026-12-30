@@ -180,6 +180,8 @@ h1{font-family:var(--font);font-weight:800;text-transform:none;letter-spacing:0;
       <div class="row"><div><b>Нагадування на телефон</b><div class="muted" id="pushNote">За годину до гри, підтвердження броні і нараховані бали.</div></div>
         <label class="sw"><input type="checkbox" id="pushSw" onchange="togglePush(this.checked)"><i></i></label></div>
     </div>
+ <div class="card" id="newsCard" style="display:none"><div class="row"><div><b>Новини клубу</b><div class="muted">Турніри й акції, не часто. Вимкнути можна будь-коли.</div></div>
+        <label class="sw"><input type="checkbox" id="newsSw" onchange="setNews(this)"><i></i></label></div></div>
     <div class="card" id="installCard" style="display:none"></div>
     <div class="card" id="admPushHint" style="display:none"></div>
     <div class="card" style="padding:12px 16px"><div class="row"><span class="muted">Питання? Телефонуйте:</span><a class="b2" style="margin:0" href="tel:+380985897388">098 589 73 88</a></div></div>
@@ -302,10 +304,11 @@ function moveBk(id) {
     <button class="btn" id="myGo" style="width:100%;margin:12px 0 0" onclick="moveGo(${id})">Перенести</button><button class="btn c" style="width:100%;margin:8px 0 0" onclick="closeSheet()">Назад</button>`);
 }
 function moveTo(id, t) { const s = $('myT'); if (![...s.options].some((o) => o.value === t)) s.add(new Option(t, t)); s.value = t; moveGo(id); }
-async function moveGo(id) {
+async function moveGo(id, agree) {
   const g = $('myGo'); if (g.disabled) return; g.disabled = true; $('myM').textContent = ''; $('myS').innerHTML = '';
   try {
-    const j = await api('/api/me/booking/move', { method: 'POST', body: { id, date: $('myD').value, time: $('myT').value } });
+    const j = await api('/api/me/booking/move', { method: 'POST', body: { id, date: $('myD').value, time: $('myT').value, agree: agree === true } });
+    if (j.code === 'PRICE' && agree !== true) { g.disabled = false; if (confirm(j.message)) moveGo(id, true); return; }
     if (j.success) { closeSheet(); toast('Перенесено. Адміністратор підтвердить новий час'); await loadAll(); return; }
     $('myM').textContent = j.message || 'Не вдалося перенести';
     $('myS').innerHTML = (j.suggestions || []).map((t) => `<button class="b2" onclick="moveTo(${id},'${esc(t)}')">${esc(t)}</button>`).join('');
@@ -376,7 +379,14 @@ async function redeemGo(btn) {
 }
 function shareRef() { const u = BON && BON.refLink; if (!u) return; if (navigator.share) navigator.share({ title: 'Level VR Club', text: 'Приходь грати в Level VR Club — за моїм посиланням отримаєш бонуси!', url: u }).catch(() => {}); else copyRef(); }
 function copyRef() { const u = BON && BON.refLink; if (!u) return; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(() => toast('Посилання скопійовано')).catch(() => toast(u)); }
+async function setNews(el) {
+  const on = el.checked; el.disabled = true;
+  try { const j = await api('/api/me/news', { method: 'POST', body: { on } }); if (j.success) { ME.newsOk = on; toast(on ? 'Новини ввімкнено' : 'Новини вимкнено'); } else { el.checked = !on; toast(j.message || 'Не вдалося'); } }
+  catch (e) { el.checked = !on; toast('Немає зв\'язку'); }
+  el.disabled = false;
+}
 function renderMe() {
+  $('newsCard').style.display = ME ? '' : 'none'; $('newsSw').checked = !!(ME && ME.newsOk);
   $('meBox').innerHTML = ME ? `<div class="card"><div class="lbl">Акаунт</div><div class="big" style="font-size:22px">${esc(ME.name || '')}</div><div class="muted">${esc(ME.phone || 'телефон не вказано')}</div>
      ${!ME.birthday && BON && BON.birthday && BON.birthday.points > 0 ? `<div class="muted" style="margin-top:8px">Вкажіть день народження в «Мої дані», і ми подаруємо ${BON.birthday.points} балів.</div>` : ''}
      <a class="b2" href="/account.html?src=app">Мої дані</a><button class="b2 r" onclick="logout()">Вийти</button>

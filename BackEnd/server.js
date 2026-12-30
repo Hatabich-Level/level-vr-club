@@ -247,6 +247,26 @@ const pool = new Pool({
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS birthday_set_at TIMESTAMP`);
   await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS in_rating BOOLEAN NOT NULL DEFAULT FALSE`);
   await client.query(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS moves INTEGER NOT NULL DEFAULT 0`);
+  // Налаштування, які власник міняє з адмін-панелі (ціни, акції)
+  await client.query(`CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value JSONB NOT NULL, updated_at TIMESTAMPTZ DEFAULT NOW())`);
+  await loadSettings(client);
+  // Хто не прийшов: окремо від бронювань, бо програма клубу таку бронь видаляє
+  await client.query(`CREATE TABLE IF NOT EXISTS noshows (id SERIAL PRIMARY KEY, tail TEXT NOT NULL, booking_id INTEGER, game_date TEXT, created_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE (booking_id, game_date, tail))`);
+  await client.query(`CREATE INDEX IF NOT EXISTS idx_noshows_tail ON noshows (tail)`);
+  const nsSeed = await client.query(`INSERT INTO site_settings (key, value) VALUES ('noshows_seeded', 'true') ON CONFLICT (key) DO NOTHING RETURNING key`);
+  if (nsSeed.rows.length) {
+    await client.query(`INSERT INTO noshows (tail, booking_id, game_date) SELECT ${PHONE_TAIL_SQL}, id, booking_date FROM bookings
+      WHERE bonus_state = 'noshow' AND LENGTH(${PHONE_TAIL_SQL}) = 9 ON CONFLICT DO NOTHING`);
+  }
+  // Що й коли просили в листі очікування (без імен): видно, де бракує місць
+  await client.query(`CREATE TABLE IF NOT EXISTS wait_log (id SERIAL PRIMARY KEY, wait_date TEXT NOT NULL, wait_time TEXT NOT NULL, what TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW())`);
+  // Подарункові сертифікати: value — годин або гривень, left_value — скільки лишилося
+  await client.query(`CREATE TABLE IF NOT EXISTS gift_certs (id SERIAL PRIMARY KEY, code TEXT NOT NULL UNIQUE, kind TEXT NOT NULL, value INTEGER NOT NULL, left_value INTEGER NOT NULL,
+    note TEXT, created_by TEXT, created_at TIMESTAMPTZ DEFAULT NOW(), expires_at TIMESTAMPTZ NOT NULL, voided BOOLEAN NOT NULL DEFAULT FALSE)`);
+  await client.query(`CREATE TABLE IF NOT EXISTS cert_uses (id SERIAL PRIMARY KEY, cert_id INTEGER NOT NULL REFERENCES gift_certs(id) ON DELETE CASCADE, value INTEGER NOT NULL, by_name TEXT, used_at TIMESTAMPTZ DEFAULT NOW())`);
+  // Новини й акції в Telegram — лише тим, хто сам погодився
+  await client.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS news_ok BOOLEAN NOT NULL DEFAULT FALSE`);
+  await client.query(`CREATE TABLE IF NOT EXISTS broadcasts (id SERIAL PRIMARY KEY, body TEXT NOT NULL, by_name TEXT, total INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0, done BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ DEFAULT NOW())`);
   // Переможці рейтингу: один рядок на місяць, щоб приз не видати двічі
   await client.query(`CREATE TABLE IF NOT EXISTS rating_prizes (month TEXT PRIMARY KEY, user_id INTEGER, points INTEGER NOT NULL DEFAULT 0, created_at TIMESTAMP DEFAULT NOW())`);
   // Лист очікування: клієнт просить написати, коли на цей час звільниться місце
@@ -629,8 +649,8 @@ function checkFormToken(token) {
 }
 
 // Перевірка й очищення даних бронювання (клієнтським перевіркам довіряти не можна)
-// Ціни рахує сервер, а не браузер. Джерело одне — CLUB_PRICES у FrondEnd/script.js.
-const CLUB_PRICES = (() => {
+// Ціни рахує сервер, а не браузер. Початкові — CLUB_PRICES у FrondEnd/script.js; власник міняє їх в адмін-панелі (site_settings).
+let CLUB_PRICES = (() => {
   try {
     const src = require('fs').readFileSync(path.join(__dirname, '../FrondEnd/script.js'), 'utf8');
     const m = /const CLUB_PRICES = (\{[\s\S]*?\n\});/.exec(src);
@@ -642,6 +662,32 @@ const CLUB_PRICES = (() => {
     return null;
   }
 })();
+let PROMOS = []; // акції на тихі години: { id, name, percent, days: [1..7], from, to, until, what: 'all'|'ps5'|'vr'|'vip', on }
+async function loadSettings(q) {
+  try {
+    const rows = (await q.query(`SELECT key, value FROM site_settings WHERE key IN ('prices', 'promos')`)).rows;
+    const pr = rows.find((x) => x.key === 'prices'), pm = rows.find((x) => x.key === 'promos');
+    if (pr) CLUB_PRICES = pr.value;
+    if (pm && Array.isArray(pm.value)) PROMOS = pm.value;
+  } catch (e) { console.error('Налаштування не прочитано:', e.message); }
+}
+const saveSetting = (key, value) => pool.query(`INSERT INTO site_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, [key, JSON.stringify(value)]);
+const promoLive = (p, today) => p.on && (!p.until || p.until >= today);
+// Знижка для однієї позиції: діє лише на той час гри, що потрапляє в години акції. Кілька акцій не додаються — беремо вигіднішу
+function promoOff(device, date, time, duration, perHour) {
+  const kind = /^VIP/i.test(device) ? 'vip' : /^(Oculus|PS\s*VR)/i.test(device) ? 'vr' : /^PlayStation 5/i.test(device) ? 'ps5' : null;
+  const start = toMin(time);
+  let best = { off: 0, name: '' };
+  if (!kind || start === null) return best;
+  const [y, m, d] = String(date).split('-').map(Number), wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay() || 7, end = start + duration * 60;
+  for (const p of PROMOS) {
+    if (!promoLive(p, date) || !p.days.includes(wd) || (p.what !== 'all' && p.what !== kind)) continue;
+    const mins = Math.min(end, toMin(p.to)) - Math.max(start, toMin(p.from));
+    const off = mins > 0 ? Math.round(perHour * (mins / 60) * (p.percent / 100)) : 0;
+    if (off > best.off) best = { off, name: p.name };
+  }
+  return best;
+}
 // Ціна за годину для позиції з сайту; null — такої послуги немає
 function sitePricePerHour(device, persons) {
   const P = CLUB_PRICES;
@@ -708,7 +754,7 @@ function validateBooking(b, publicForm = false) {
     if (!it || typeof it !== 'object') return fail('Некоректні дані замовлення.');
     const device = clean(it.device || it.name || it.title, 120);
     const duration = Number(it.duration);
-    let price = Number(it.price);
+    let price = Number(it.price), discount;
     const persons = Number(it.persons);
     if (!device || !(duration > 0 && duration <= 12) || !(price >= 0 && price <= 50000)) {
       return fail('Некоректні дані замовлення.');
@@ -716,9 +762,11 @@ function validateBooking(b, publicForm = false) {
     if (publicForm && CLUB_PRICES) {
       const perHour = Number.isInteger(duration) ? sitePricePerHour(device, persons) : null;
       if (perHour === null) return fail('Некоректні дані замовлення. Оновіть сторінку й спробуйте ще раз.');
-      price = perHour * duration;
+      const promo = promoOff(device, date, time, duration, perHour);
+      price = perHour * duration - promo.off;
+      if (promo.off) discount = promo.off;
     }
-    cart.push({ device, duration, persons: Number.isFinite(persons) ? persons : undefined, price });
+    cart.push({ device, duration, persons: Number.isFinite(persons) ? persons : undefined, price, discount });
     total += price;
   }
   if (lateStartFail(startMin, cart)) return fail(lateStartFail(startMin, cart));
@@ -1016,6 +1064,13 @@ async function holdCheck(db, { date, start, end, ps5, vip, eventId }) {
 }
 
 // Для сайту: скільки вільно на обраний час і чи пройде обраний набір (без створення бронювання)
+// Ціни й чинні акції для сайту
+const promoOut = (p) => ({ name: p.name, percent: p.percent, days: p.days, from: p.from, to: p.to, until: p.until || '', what: p.what });
+app.get('/api/prices', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const today = kyivToday().date;
+  res.json({ success: !!CLUB_PRICES, prices: CLUB_PRICES, promos: PROMOS.filter((p) => promoLive(p, today)).map(promoOut) });
+});
 app.post('/api/availability', async (req, res) => {
   try {
     if (!isAllowedOrigin(req.headers.origin)) return res.status(403).json({ success: false, message: 'Заборонено.' });
@@ -1062,6 +1117,13 @@ app.post('/api/availability', async (req, res) => {
     }
     const pn = powerNote(date, start, start + hours * 60);
     if (pn) out.power = pn;
+    if (cart.length && CLUB_PRICES && !isBirthdayCart(cart)) {
+      const items = cart.map((i) => { const h = Number.isInteger(i.duration) ? sitePricePerHour(i.device, i.persons) : null; return h === null ? null : { full: h * i.duration, ...promoOff(i.device, date, time, i.duration, h) }; });
+      if (items.every(Boolean)) {
+        const sum = (k) => items.reduce((a, i) => a + i[k], 0);
+        out.price = { full: sum('full'), off: sum('off'), total: sum('full') - sum('off'), promo: (items.find((i) => i.off) || {}).name || '' };
+      }
+    }
 
     res.set('Cache-Control', 'no-store');
     res.json(out);
@@ -1092,6 +1154,7 @@ const publicUser = (u) => ({
   isAdmin: isSiteAdmin(u),
   birthday: u.birthday || '',
   inRating: !!u.in_rating,
+  newsOk: !!u.news_ok,
   offUntil: isSiteAdmin(u) && u.off_until && new Date(u.off_until) > new Date() ? u.off_until : null
 });
 
@@ -1482,6 +1545,16 @@ app.post('/api/me/booking/move', async (req, res) => {
     if (v.error) return bad(400, v.error);
     const { date, time } = v.data;
     if (b.booking_date === date && b.booking_time === time) return bad(400, 'Це вже поточні дата й час.');
+    // Знижка за акцією залежить від часу гри: перераховуємо її для нового часу, базова ціна та сама
+    const newCart = cart.map((i) => {
+      const full = i.price + (i.discount || 0), off = i.duration > 0 ? promoOff(i.device, date, time, i.duration, full / i.duration).off : 0;
+      return { ...i, price: full - off, discount: off || undefined };
+    });
+    const sumOf = (c) => c.reduce((a, i) => a + i.price, 0);
+    const oldTotal = Number(b.total_price) || 0, newTotal = Math.max(0, oldTotal - sumOf(cart) + sumOf(newCart));
+    if (newTotal > oldTotal && body.agree !== true) {
+      return bad(409, `На цей час акція не діє, тому гра коштуватиме ${newTotal} грн замість ${oldTotal} грн. Перенести?`, { code: 'PRICE', total: newTotal });
+    }
 
     const db = await pool.connect();
     let moved;
@@ -1497,9 +1570,9 @@ app.post('/api/me/booking/move', async (req, res) => {
       }
       // Новий час адмін підтверджує заново; стара дата в умові — щоб два запити одночасно не перенесли двічі
       moved = (await db.query(
-        `UPDATE bookings SET booking_date = $1, booking_time = $2, confirmed = FALSE, moves = moves + 1
+        `UPDATE bookings SET booking_date = $1, booking_time = $2, confirmed = FALSE, moves = moves + 1, cart_details = $7, total_price = $8
           WHERE id = $3 AND user_id = $4 AND booking_date = $5 AND booking_time = $6 RETURNING *`,
-        [date, time, id, account.user.id, b.booking_date, b.booking_time])).rows[0];
+        [date, time, id, account.user.id, b.booking_date, b.booking_time, JSON.stringify(newCart), newTotal])).rows[0];
       await db.query(moved ? 'COMMIT' : 'ROLLBACK');
     } catch (e) {
       try { await db.query('ROLLBACK'); } catch (_) { /* вже відкочено */ }
@@ -1511,10 +1584,10 @@ app.post('/api/me/booking/move', async (req, res) => {
 
     const oldStr = `${fmtDate(b.booking_date)} ${b.booking_time}`, newStr = `${fmtDate(date)} ${time}`;
     bot.sendMessage(ADMIN_CHAT_ID,
-      `🔄 Клієнт сам переніс бронь #${id}\n\n👤 ${b.name}\n📞 ${b.phone}\n🛒 ${cart.map((i) => `${i.device}, ${i.duration} год`).join(' + ')}\n\n❌ Було: ${oldStr}\n✅ Тепер: ${newStr}\n\n⏳ СТАТУС: ОЧІКУЄ ПІДТВЕРДЖЕННЯ`,
+      `🔄 Клієнт сам переніс бронь #${id}\n\n👤 ${b.name}\n📞 ${b.phone}\n🛒 ${cart.map((i) => `${i.device}, ${i.duration} год`).join(' + ')}\n\n❌ Було: ${oldStr}\n✅ Тепер: ${newStr}${newTotal !== oldTotal ? `\n💰 ${oldTotal} → ${newTotal} грн (акція)` : ''}\n\n⏳ СТАТУС: ОЧІКУЄ ПІДТВЕРДЖЕННЯ`,
       { reply_markup: bookingKeyboard(id, false) }).catch((e) => console.error('me/move group:', e.message));
     pushToAdmins(`🔄 ${b.name} переніс бронь: ${oldStr.slice(0, 5)} ${b.booking_time} → ${newStr.slice(0, 5)} ${time}`);
-    res.json({ success: true, date, time });
+    res.json({ success: true, date, time, total: newTotal });
   } catch (e) {
     console.error('me/move:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
@@ -1569,8 +1642,9 @@ app.post('/api/me/waitlist', async (req, res) => {
     const n = await pool.query('SELECT COUNT(*)::int AS n FROM waitlist WHERE user_id = $1 AND wait_date >= $2 AND notified_at IS NULL AND NOT (wait_date = $3 AND wait_time = $4)',
       [u.id, kyivToday().date, date, time]);
     if (n.rows[0].n >= WAIT_MAX) return res.status(400).json({ success: false, message: `Можна чекати не більше ${WAIT_MAX} місць одночасно.` });
-    await pool.query(`INSERT INTO waitlist (user_id, wait_date, wait_time, cart) VALUES ($1, $2, $3, $4)
-      ON CONFLICT (user_id, wait_date, wait_time) DO UPDATE SET cart = EXCLUDED.cart, notified_at = NULL, created_at = NOW()`, [u.id, date, time, JSON.stringify(cart)]);
+    const added = await pool.query(`INSERT INTO waitlist (user_id, wait_date, wait_time, cart) VALUES ($1, $2, $3, $4)
+      ON CONFLICT (user_id, wait_date, wait_time) DO UPDATE SET cart = EXCLUDED.cart, notified_at = NULL, created_at = NOW() RETURNING (xmax = 0) AS fresh`, [u.id, date, time, JSON.stringify(cart)]);
+    if (added.rows[0] && added.rows[0].fresh) pool.query('INSERT INTO wait_log (wait_date, wait_time, what) VALUES ($1, $2, $3)', [date, time, cart.map((i) => i.device).join(', ').slice(0, 200)]).catch(() => {});
     res.json({ success: true, message: `Напишемо${u.telegram_id ? ' у Telegram' : ''}, щойно звільниться місце на ${fmtDate(date).slice(0, 5)} о ${time}.` });
   } catch (e) {
     console.error('waitlist add:', e.message);
@@ -1666,6 +1740,20 @@ app.post('/api/me/rating', async (req, res) => {
   }
 });
 
+app.post('/api/me/news', async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    const account = await requireAccount(req, res);
+    if (!account) return;
+    const on = !!(req.body && req.body.on);
+    await pool.query('UPDATE users SET news_ok = $2 WHERE id = $1', [account.user.id, on]);
+    res.json({ success: true, newsOk: on });
+  } catch (e) {
+    console.error('me/news:', e.message);
+    res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
 app.get('/api/rating', async (req, res) => {
   try {
     const account = await requireAccount(req, res);
@@ -1733,6 +1821,7 @@ app.post('/api/me/delete', async (req, res) => {
     client = await pool.connect();
     await client.query('BEGIN');
     // минулі бронювання знеособлюємо повністю; майбутні лишаємо з контактом, щоб клуб міг звʼязатись щодо вже заброньованої гри
+    await client.query('DELETE FROM noshows WHERE tail = $1', [phoneTail(account.user.phone)]);
     await client.query(`UPDATE bookings SET name = 'Видалений акаунт', phone = '—' WHERE user_id = $1 AND booking_date < $2`, [uid, kyivToday().date]);
     await client.query('UPDATE bookings SET user_id = NULL, client_chat_id = NULL WHERE user_id = $1', [uid]);
     await client.query('DELETE FROM bonus_tx WHERE user_id = $1', [uid]);
@@ -1891,7 +1980,9 @@ app.post('/api/book', bookBurstLimit, bookDailyLimit, async (req, res) => {
       tgMsg += `${idx + 1}. ${escapeHtml(item.device)} (${escapeHtml(item.duration)} год + 5 хв 🎁) — ${escapeHtml(item.price)} грн\n`;
     });
 
-    tgMsg += `\n💰 <b>ЗАГАЛОМ: ${escapeHtml(total)} грн</b>`;
+    tgMsg += `\n💰 <b>ЗАГАЛОМ: ${escapeHtml(total)} грн</b>${promoNote(cart)}`;
+    const missed = await noshowCount(phone);
+    if (missed) tgMsg += `\n⚠️ <b>Раніше не прийшов: ${timesWord(missed)}</b>`;
     if (bonusUsed > 0) tgMsg += `\n🎁 <b>Оплачено балами:</b> ${bonusUsed} грн\n💵 <b>До сплати в клубі: ${total - bonusUsed} грн</b>`;
     if (comment !== 'Немає') tgMsg += `\n\n💬 <b>Коментар:</b> <i>${escapeHtml(comment)}</i>`;
     tgMsg += `\n\n⏳ <b>СТАТУС: ОЧІКУЄ ПІДТВЕРДЖЕННЯ</b>`;
@@ -1908,7 +1999,7 @@ app.post('/api/book', bookBurstLimit, bookDailyLimit, async (req, res) => {
     }
 
     pushToAdmins(`🆕 Нова бронь #${newId}: ${name}, ${fmtDate(date).slice(0, 5)} о ${time} · ${cart.map((i) => i.device).join(', ').slice(0, 60)}`);
-    res.json({ success: true, orderId: newId, claimToken, botLinked: !!accountChatId, bonusUsed, toPay: total - bonusUsed });
+    res.json({ success: true, orderId: newId, claimToken, botLinked: !!accountChatId, bonusUsed, toPay: total - bonusUsed, total });
   } catch (err) {
     console.error(err);
     res.status(500).json({ success: false, message: `Помилка сервера. Спробуйте пізніше. ${CALL_US}` });
@@ -1932,6 +2023,12 @@ bot.on('callback_query', async (query) => {
     return bot.answerCallbackQuery(query.id).catch(() => {});
   }
 
+  // «Більше не надсилати» під новиною
+  if (query.data === 'news:off') {
+    const chat = String((query.from && query.from.id) || '');
+    await pool.query('UPDATE users SET news_ok = FALSE WHERE telegram_id::text = $1', [chat]).catch((e) => console.error('news off:', e.message));
+    return bot.answerCallbackQuery(query.id, { text: 'Готово. Новин більше не буде, нагадування про бронювання лишаться.', show_alert: true }).catch(() => {});
+  }
   if (typeof query.data === 'string' && query.data.startsWith('rv:')) {
     try { await handleReviewCallback(query); } catch (e) { console.error('review cb:', e.message); }
     return bot.answerCallbackQuery(query.id).catch(() => {});
@@ -3339,9 +3436,15 @@ const parseCart = (cart) => {
   if (typeof cart === 'string') { try { cart = JSON.parse(cart); } catch { cart = []; } }
   return (Array.isArray(cart) ? cart : []).map((i) => ({
     device: String(i.device || ''), duration: Number(i.duration) || 0, price: Number(i.price) || 0,
-    persons: Number(i.persons) || undefined
+    persons: Number(i.persons) || undefined, discount: Number(i.discount) || undefined
   }));
 };
+// Каса в клубі рахує за своїми тарифами, тож про знижку з сайту адміну треба сказати
+const promoNote = (cart) => { const off = cart.reduce((a, i) => a + (Number(i.discount) || 0), 0); return off ? `\n🏷 Акція: знижку −${off} грн уже враховано, у касі зробіть її вручну` : ''; };
+const timesWord = (n) => `${n} ${n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? 'рази' : n % 10 === 1 && n % 100 !== 11 ? 'раз' : 'разів'}`;
+const addNoshow = (b) => { const t = phoneTail(b.phone); return t.length === 9 && !b.is_test ? pool.query('INSERT INTO noshows (tail, booking_id, game_date) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [t, b.id, b.booking_date]).catch((e) => console.error('noshow:', e.message)) : null; };
+const noshowCount = async (phone) => { try { return (await pool.query('SELECT COUNT(*)::int AS n FROM noshows WHERE tail = $1', [phoneTail(phone)])).rows[0].n; } catch (e) { return 0; } };
+const NS_SQL = () => `(SELECT COUNT(*) FROM noshows z WHERE z.tail = ${PHONE_TAIL_SQL.replace('phone', 'b.phone')})::int AS ns`;
 const phoneTail = (phone) => String(phone || '').replace(/\D/g, '').slice(-9);
 const adminWho = (account) => account.user.name || (account.user.username ? '@' + account.user.username : 'адмін');
 
@@ -3362,7 +3465,7 @@ function adminBooking(b) {
     items: parseCart(b.cart_details), botLinked: !!b.client_chat_id,
     username: b.username || '', source: b.telegram_id ? 'tg' : (b.google_sub ? 'google' : ''),
     bonusUsed: Number(b.bonus_used) || 0, deposit: Number(b.deposit) || 0, bonusState: b.bonus_state || '', hasAccount: !!b.user_id,
-    isTest: !!b.is_test
+    isTest: !!b.is_test, noshows: Number(b.ns) || 0
   };
 }
 
@@ -3374,7 +3477,7 @@ app.get('/api/admin/overview', async (req, res) => {
     const [list, stats] = await Promise.all([
       // + вчорашні підтверджені ігри клієнтів з акаунтом: до нарахування балів ще можна позначити «Не прийшов»
       pool.query(
-        `SELECT b.*, u.username, u.telegram_id, u.google_sub
+        `SELECT b.*, u.username, u.telegram_id, u.google_sub, ${NS_SQL()}
            FROM bookings b LEFT JOIN users u ON u.id = b.user_id
           WHERE b.booking_date >= $1
              OR (b.booking_date = $2 AND b.user_id IS NOT NULL AND b.bonus_state = 'new' AND COALESCE(b.confirmed, FALSE))
@@ -3708,7 +3811,7 @@ async function staffBooking(req, res, who, onSite) {
     const bday = cart.some((it) => /день народження/i.test(it.device)), em = bday ? '🎂' : '📞';
     let msg = `<b>${em} БРОНЮВАННЯ ${onSite ? 'ВІД АДМІНА' : 'З КЛУБУ'} #${newId}</b>${admin ? ` (${escapeHtml(admin)})` : ''}\n\n👤 ${escapeHtml(name)}\n📞 <code>${escapeHtml(phone)}</code>\n📅 ${escapeHtml(fmtDate(date))} о ${escapeHtml(time)}\n\n`;
     cart.forEach((it, i) => { msg += `${i + 1}. ${escapeHtml(it.device)} — ${escapeHtml(it.duration)} год — ${escapeHtml(it.price)} грн\n`; });
-    msg += `\n💰 <b>${escapeHtml(total)} грн</b>${deposit ? `\n💵 Завдаток: <b>${deposit} грн</b> · залишок ${total - deposit} грн` : ''}${comment ? `\n💬 <i>${escapeHtml(comment)}</i>` : ''}\n\n✅ <b>ПІДТВЕРДЖЕНО</b>`;
+    msg += `\n💰 <b>${escapeHtml(total)} грн</b>${promoNote(cart)}${deposit ? `\n💵 Завдаток: <b>${deposit} грн</b> · залишок ${total - deposit} грн` : ''}${comment ? `\n💬 <i>${escapeHtml(comment)}</i>` : ''}\n\n✅ <b>ПІДТВЕРДЖЕНО</b>`;
     bot.sendMessage(ADMIN_CHAT_ID, msg, { parse_mode: 'HTML', reply_markup: bookingKeyboard(newId, true) }).catch((e) => console.error('club booking tg:', e.message));
     pushToAdmins(`${em} Бронь ${onSite ? 'від адміна' : 'з клубу'} #${newId}: ${name}, ${fmtDate(date).slice(0, 5)} о ${time}`);
     if (u && u.telegram_id) bot.sendMessage(u.telegram_id, `🎮 LEVEL VR CLUB: ваше бронювання #${newId} на ${fmtDate(date)} о ${time} підтверджено. Чекаємо на вас!`).catch(() => {});
@@ -3787,6 +3890,7 @@ app.post('/api/club/booking/noshow', async (req, res) => {
     } finally {
       db.release();
     }
+    await addNoshow(b);
     await refundBookingBonus(b);
     const when = `${fmtDate(b.booking_date).slice(0, 5)} о ${String(b.booking_time).slice(0, 5)}`;
     const text = `Ви не прийшли на гру ${when}, тому ваше бронювання #${id} скасовано.`;
@@ -3915,6 +4019,241 @@ app.post('/api/club/bonus', async (req, res) => {
   }
 });
 
+/* ================= АДМІН-ПАНЕЛЬ: ШАХІВНИЦЯ, ЦІНИ, АКЦІЇ, СТАТИСТИКА, СЕРТИФІКАТИ, НОВИНИ ================= */
+// Обгортка: вхід адміна, перевірка джерела і спільна обробка помилок
+const adminRoute = (method, url, fn) => app[method](url, async (req, res) => {
+  try {
+    if (method === 'post' && !authOrigin(req, res)) return;
+    const account = await requireSiteAdmin(req, res);
+    if (!account) return;
+    await fn(req, res, account, req.body && typeof req.body === 'object' ? req.body : {});
+  } catch (e) {
+    console.error(url + ':', e.message);
+    if (!res.headersSent) res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+const cleanText = (v, n) => String(v ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, n);
+const isDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T00:00:00Z')) && new Date(d + 'T00:00:00Z').toISOString().slice(0, 10) === d;
+
+// Шахівниця дня: місця × час. Номер приставки умовний — у броні його немає, розкладаємо по вільних рядах
+const LANES = [['ps5', 'PS5 №1'], ['ps5', 'PS5 №2'], ['ps5', 'PS5 №3 / PS VR2'], ['oculus', 'Oculus №1'], ['oculus', 'Oculus №2'], ['vip', 'VIP кімната']];
+adminRoute('get', '/api/admin/day', async (req, res) => {
+  const date = isDate(String(req.query.date || '')) ? String(req.query.date) : kyivToday().date;
+  const list = (await pool.query(`SELECT b.*, u.username, u.telegram_id, u.google_sub, ${NS_SQL()} FROM bookings b LEFT JOIN users u ON u.id = b.user_id
+     WHERE b.booking_date = $1 AND NOT COALESCE(b.is_test, FALSE) ORDER BY b.booking_time, b.id`, [date])).rows;
+  const holds = await eventHolds(pool, date);
+  const src = [...list.filter((b) => b.bonus_state !== 'noshow').map((b) => ({ row: b, type: 'booking', id: b.id, name: b.name || 'Без імені', confirmed: !!b.confirmed })),
+    ...holds.map((h) => ({ row: h, type: 'event', id: h.id, name: h.title, confirmed: true })),
+    ...clubLiveRows(date).map((l) => ({ row: l, type: 'live', id: 0, name: 'Грають зараз', confirmed: true }))];
+  const parts = [];
+  for (const x of src) {
+    for (const i of dayIntervals([x.row])) {
+      const add = (kind, n) => { for (let k = 0; k < n; k++) parts.push({ kind, start: i.start, end: i.end, type: x.type, id: x.id, name: x.name, confirmed: x.confirmed }); };
+      add('vr2', i.vr2); add('oculus', i.oculus); add('vip', i.vip); add('ps5', i.ps5); add('vrAny', i.vrAny);
+    }
+  }
+  // PS VR2 має своє місце, тож ставимо його першим
+  const order = { vr2: 0, oculus: 1, vip: 1, ps5: 2, vrAny: 3 }, busy = LANES.map(() => []), blocks = [], extra = [];
+  parts.sort((a, b) => order[a.kind] - order[b.kind] || a.start - b.start);
+  for (const p of parts) {
+    const can = p.kind === 'vr2' ? [2] : p.kind === 'oculus' ? [3, 4] : p.kind === 'vip' ? [5] : p.kind === 'ps5' ? [0, 1, 2] : [3, 4, 2];
+    const lane = can.find((l) => busy[l].every((q) => q.end <= p.start || q.start >= p.end));
+    if (lane === undefined) { extra.push(p); continue; }
+    busy[lane].push(p);
+    blocks.push({ ...p, lane });
+  }
+  res.json({ success: true, date, today: kyivToday().date, now: kyivToday().min, open: OPEN_MIN, close: CLOSE_MIN, lanes: LANES.map(([kind, name]) => ({ kind, name })), blocks, extra,
+    bookings: list.map(adminBooking), power: powerWindows(date).map(([a, b]) => [hhmm(a), b >= 1440 ? '24:00' : hhmm(b)]) });
+});
+
+// Зняти позначки «не приходив»: клієнт насправді був або пояснив
+adminRoute('post', '/api/admin/noshow/clear', async (req, res, account, b) => {
+  const tail = String(b.tail || '');
+  if (!/^\d{9}$/.test(tail)) return res.status(400).json({ success: false, message: 'Некоректний клієнт.' });
+  await pool.query('DELETE FROM noshows WHERE tail = $1', [tail]);
+  res.json({ success: true });
+});
+
+/* --- ціни й акції --- */
+adminRoute('get', '/api/admin/prices', async (req, res) => { res.json({ success: true, prices: CLUB_PRICES, promos: PROMOS, today: kyivToday().date }); });
+adminRoute('post', '/api/admin/prices', async (req, res, account, b) => {
+  const n = (v) => { const x = Number(v); return Number.isInteger(x) && x >= 10 && x <= 5000 ? x : null; };
+  const p = { ps5: { one: n(b.ps5_1), two: n(b.ps5_2) }, vip: n(b.vip), psvr2: n(b.psvr2), oculus: n(b.oculus), vr: n(b.vr) };
+  if ([p.ps5.one, p.ps5.two, p.vip, p.psvr2, p.oculus, p.vr].some((x) => x === null)) return res.status(400).json({ success: false, message: 'Кожна ціна — ціле число від 10 до 5000 грн.' });
+  const old = CLUB_PRICES;
+  await saveSetting('prices', p);
+  CLUB_PRICES = p;
+  const L = [['PS5, 1 гравець', (x) => x.ps5.one], ['PS5, 2 гравці', (x) => x.ps5.two], ['VIP', (x) => x.vip], ['PS VR2', (x) => x.psvr2], ['Oculus', (x) => x.oculus], ['VR на день народження', (x) => x.vr]];
+  const diff = L.filter(([, f]) => !old || f(old) !== f(p)).map(([t, f]) => `${t}: ${old ? f(old) + ' → ' : ''}${f(p)} грн`);
+  if (diff.length) tellGroup(`💰 ${adminWho(account)} змінив(ла) ціни на сайті:\n${diff.join('\n')}\n\nУ програмі клубу тарифи міняються окремо.`);
+  res.json({ success: true, prices: CLUB_PRICES });
+});
+adminRoute('post', '/api/admin/promo/save', async (req, res, account, b) => {
+  const bad = (m) => res.status(400).json({ success: false, message: m });
+  const percent = Number(b.percent), days = [...new Set((Array.isArray(b.days) ? b.days : []).map(Number))].filter((d) => d >= 1 && d <= 7 && Number.isInteger(d)).sort();
+  const from = String(b.from || ''), to = String(b.to || ''), until = String(b.until || ''), tm = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (!Number.isInteger(percent) || percent < 1 || percent > 90) return bad('Знижка — від 1 до 90 відсотків.');
+  if (!days.length) return bad('Оберіть хоча б один день.');
+  if (!tm.test(from) || !tm.test(to) || toMin(to) <= toMin(from)) return bad('Час закінчення має бути пізніше за початок.');
+  if (until && (!isDate(until) || until < kyivToday().date)) return bad('Дата закінчення вже минула.');
+  const p = { id: Number(b.id) || Date.now(), name: cleanText(b.name, 40) || 'Тихі години', percent, days, from, to, until, what: ['all', 'ps5', 'vr', 'vip'].includes(b.what) ? b.what : 'all', on: b.on !== false };
+  const list = PROMOS.some((x) => x.id === p.id) ? PROMOS.map((x) => (x.id === p.id ? p : x)) : [...PROMOS, p];
+  if (list.length > 10) return bad('Не більше 10 акцій. Видаліть старі.');
+  await saveSetting('promos', list);
+  PROMOS = list;
+  if (p.on) tellGroup(`🏷 ${adminWho(account)}: акція «${p.name}» −${p.percent}%, ${p.from}–${p.to}. Діє на сайті; у касі клубу знижку роблять вручну.`);
+  res.json({ success: true, promos: PROMOS });
+});
+adminRoute('post', '/api/admin/promo/delete', async (req, res, account, b) => {
+  const list = PROMOS.filter((x) => x.id !== Number(b.id));
+  await saveSetting('promos', list);
+  PROMOS = list;
+  res.json({ success: true, promos: PROMOS });
+});
+
+/* --- статистика: лише бронювання, скасованих у базі немає --- */
+adminRoute('get', '/api/admin/stats', async (req, res) => {
+  const today = kyivToday().date, month = today.slice(0, 7), months = [month];
+  while (months.length < 6) months.unshift(shiftDate(months[0] + '-01', -1).slice(0, 7));
+  const prev = months[4], from90 = shiftDate(today, -89), dayNo = today.slice(8);
+  const [bk, first, ns] = await Promise.all([
+    pool.query(`SELECT booking_date AS date, booking_time AS time, total_price AS total, cart_details AS cart, ${PHONE_TAIL_SQL} AS tail FROM bookings
+       WHERE booking_date >= $1 AND booking_date <= $2 AND NOT COALESCE(is_test, FALSE) AND COALESCE(bonus_state, '') <> 'noshow'`, [months[0] + '-01' < from90 ? months[0] + '-01' : from90, today]),
+    pool.query(`SELECT LEFT(d, 7) AS m, RIGHT(d, 2) AS day, COUNT(*)::int AS n FROM (SELECT MIN(booking_date) AS d FROM bookings WHERE NOT COALESCE(is_test, FALSE) AND COALESCE(bonus_state, '') <> 'noshow' AND LENGTH(${PHONE_TAIL_SQL}) = 9 GROUP BY ${PHONE_TAIL_SQL}) x WHERE d >= $1 AND d <= $2 GROUP BY 1, 2`, [prev + '-01', today]),
+    pool.query(`SELECT COUNT(*)::int AS n FROM noshows WHERE created_at > NOW() - INTERVAL '90 days'`)
+  ]);
+  const sum = (m, lastDay) => {
+    const L = bk.rows.filter((b) => b.date.startsWith(m) && b.date.slice(8) <= lastDay);
+    const money = L.reduce((a, b) => a + (Number(b.total) || 0), 0);
+    return { n: L.length, money: Math.round(money), avg: L.length ? Math.round(money / L.length) : 0, clients: new Set(L.map((b) => b.tail).filter((t) => t.length === 9)).size,
+      fresh: first.rows.filter((f) => f.m === m && f.day <= lastDay).reduce((a, f) => a + f.n, 0) };
+  };
+  // Скільки місць було зайнято: день тижня × година
+  const heat = Array.from({ length: 7 }, () => Array(12).fill(0)), hours = { ps5: 0, vr: 0, vip: 0, bday: 0 };
+  for (const b of bk.rows) {
+    if (b.date < from90) continue;
+    const [y, m, d] = b.date.split('-').map(Number), wd = (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7, st = toMin(b.time), cart = parseCart(b.cart);
+    if (st === null) continue;
+    for (const i of itemIntervals(st, cart)) {
+      const n = i.ps5 + i.oculus + i.vr2 + i.vrAny + i.vip;
+      for (let h = 0; h < 12; h++) { const a = 600 + h * 60, o = Math.min(i.end, a + 60) - Math.max(i.start, a); if (o > 0) heat[wd][h] += n * o / 60; }
+    }
+    for (const i of cart) { const u = classifyItem(i), dur = i.duration || 1; const n = u.ps5 + u.oculus + u.vr2 + u.vrAny + u.vip; hours[/^День народження/i.test(i.device) ? 'bday' : u.vip ? 'vip' : u.ps5 ? 'ps5' : 'vr'] += n * dur; }
+  }
+  res.json({ success: true, today, month, prev, cur: sum(month, dayNo), prevSame: sum(prev, dayNo), prevFull: sum(prev, '31'),
+    months: months.map((m) => ({ m, n: sum(m, '31').n, money: sum(m, '31').money })), heat: heat.map((r) => r.map((x) => Math.round(x * 10) / 10)), hours, noshows: ns.rows[0].n, count90: bk.rows.filter((b) => b.date >= from90).length });
+});
+
+/* --- хто чекає на місце --- */
+adminRoute('get', '/api/admin/waitlist', async (req, res) => {
+  const [list, log] = await Promise.all([
+    pool.query(`SELECT w.*, u.name, u.phone, u.username FROM waitlist w JOIN users u ON u.id = w.user_id WHERE w.wait_date >= $1 ORDER BY w.wait_date, w.wait_time, w.created_at LIMIT 200`, [kyivToday().date]),
+    pool.query(`SELECT (EXTRACT(ISODOW FROM wait_date::date))::int AS wd, LEFT(wait_time, 2) AS h, COUNT(*)::int AS n FROM wait_log WHERE created_at > NOW() - INTERVAL '90 days' GROUP BY 1, 2 ORDER BY n DESC, wd, h LIMIT 6`)
+  ]);
+  res.json({ success: true, list: list.rows.map((w) => ({ ...waitOut(w), name: w.name || '', phone: w.phone || '', username: w.username || '' })), often: log.rows.map((x) => ({ day: x.wd, time: x.h + ':00', n: x.n })) });
+});
+adminRoute('get', '/api/admin/reviews', async (req, res) => { res.json(await reviewsData()); });
+
+/* --- подарункові сертифікати --- */
+const CERT_KINDS = { ps5_1: 'PS5, 1 гравець', ps5_2: 'PS5, 2 гравці', vr: 'VR-окуляри', vip: 'VIP кімната', sum: 'На суму' };
+const certOut = (c) => ({ id: c.id, code: c.code, kind: c.kind, kindName: CERT_KINDS[c.kind] || c.kind, value: c.value, left: c.left_value, note: c.note || '', by: c.created_by || '', at: c.created_at, expiresAt: c.expires_at,
+  state: c.voided ? 'void' : c.left_value <= 0 ? 'used' : new Date(c.expires_at) < new Date() ? 'expired' : 'ok', lastUse: c.last_use || null });
+const CERT_SQL = `SELECT c.*, (SELECT json_build_object('value', u.value, 'by', u.by_name, 'at', u.used_at) FROM cert_uses u WHERE u.cert_id = c.id ORDER BY u.id DESC LIMIT 1) AS last_use FROM gift_certs c`;
+const certText = (c, n) => (c.kind === 'sum' ? `${n} грн` : `${hoursWord(n)}, ${CERT_KINDS[c.kind]}`);
+adminRoute('get', '/api/admin/certs', async (req, res) => {
+  const code = String(req.query.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code) {
+    const c = (await pool.query(`${CERT_SQL} WHERE REPLACE(c.code, '-', '') = $1`, [code])).rows[0];
+    return res.json({ success: true, certs: c ? [certOut(c)] : [] });
+  }
+  res.json({ success: true, certs: (await pool.query(`${CERT_SQL} ORDER BY c.id DESC LIMIT 100`)).rows.map(certOut) });
+});
+adminRoute('post', '/api/admin/cert/create', async (req, res, account, b) => {
+  const kind = CERT_KINDS[b.kind] ? b.kind : '', value = Number(b.value), months = Number(b.months), max = kind === 'sum' ? 20000 : 20;
+  if (!kind || !Number.isInteger(value) || value < 1 || value > max) return res.status(400).json({ success: false, message: kind === 'sum' ? 'Сума — ціле число від 1 до 20000 грн.' : 'Годин — від 1 до 20.' });
+  if (![1, 3, 6, 12].includes(months)) return res.status(400).json({ success: false, message: 'Оберіть термін дії.' });
+  let c = null;
+  for (let k = 0; k < 10 && !c; k++) {
+    const raw = Array.from(crypto.randomBytes(8), (x) => REF_ALPHABET[x % REF_ALPHABET.length]).join('');
+    c = (await pool.query(`INSERT INTO gift_certs (code, kind, value, left_value, note, created_by, expires_at) VALUES ($1, $2, $3, $3, $4, $5, NOW() + make_interval(months => $6)) ON CONFLICT (code) DO NOTHING RETURNING *`,
+      [`${raw.slice(0, 4)}-${raw.slice(4)}`, kind, value, cleanText(b.note, 120) || null, adminWho(account), months])).rows[0];
+  }
+  if (!c) throw new Error('no free cert code');
+  tellGroup(`🎁 ${adminWho(account)} створив(ла) сертифікат №${c.id}: ${certText(c, value)}`);
+  res.json({ success: true, cert: certOut(c) });
+});
+adminRoute('post', '/api/admin/cert/use', async (req, res, account, b) => {
+  const id = Number(b.id), n = Number(b.value);
+  if (!Number.isInteger(id) || !Number.isInteger(n) || n < 1) return res.status(400).json({ success: false, message: 'Вкажіть, скільки списати.' });
+  const db = await pool.connect();
+  let c;
+  try {
+    await db.query('BEGIN');
+    c = (await db.query('UPDATE gift_certs SET left_value = left_value - $2 WHERE id = $1 AND left_value >= $2 AND NOT voided AND expires_at > NOW() RETURNING *', [id, n])).rows[0];
+    if (c) await db.query('INSERT INTO cert_uses (cert_id, value, by_name) VALUES ($1, $2, $3)', [id, n, adminWho(account)]);
+    await db.query('COMMIT');
+  } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; } finally { db.release(); }
+  if (!c) return res.status(409).json({ success: false, message: 'Не вдалося списати: на сертифікаті стільки не лишилося або він уже не діє.' });
+  tellGroup(`🎁 Сертифікат №${c.id}: списано ${certText(c, n)}${c.left_value ? `, лишилось ${c.kind === 'sum' ? c.left_value + ' грн' : hoursWord(c.left_value)}` : ', використано повністю'}. ${adminWho(account)}`);
+  res.json({ success: true, cert: certOut((await pool.query(`${CERT_SQL} WHERE c.id = $1`, [id])).rows[0]) });
+});
+// Помилково списали: повертаємо останнє списання
+adminRoute('post', '/api/admin/cert/undo', async (req, res, account, b) => {
+  const id = Number(b.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ success: false, message: 'Некоректний сертифікат.' });
+  const u = (await pool.query(`WITH d AS (DELETE FROM cert_uses WHERE id = (SELECT MAX(id) FROM cert_uses WHERE cert_id = $1) RETURNING cert_id, value)
+     UPDATE gift_certs c SET left_value = left_value + d.value FROM d WHERE c.id = d.cert_id RETURNING c.*, d.value AS back`, [id])).rows[0];
+  if (!u) return res.status(409).json({ success: false, message: 'Списань ще не було.' });
+  tellGroup(`↩️ Сертифікат №${u.id}: повернуто ${certText(u, u.back)}. ${adminWho(account)}`);
+  res.json({ success: true, cert: certOut((await pool.query(`${CERT_SQL} WHERE c.id = $1`, [id])).rows[0]) });
+});
+adminRoute('post', '/api/admin/cert/void', async (req, res, account, b) => {
+  const c = (await pool.query('UPDATE gift_certs SET voided = TRUE WHERE id = $1 AND NOT voided RETURNING *', [Number(b.id) || 0])).rows[0];
+  if (!c) return res.status(404).json({ success: false, message: 'Сертифікат не знайдено.' });
+  tellGroup(`🚫 Сертифікат №${c.id} (${certText(c, c.value)}) скасовано. ${adminWho(account)}`);
+  res.json({ success: true });
+});
+
+/* --- новини клієнтам: лише тим, хто сам погодився --- */
+const newsBtn = { reply_markup: { inline_keyboard: [[{ text: 'Більше не надсилати', callback_data: 'news:off' }]] } };
+const NEWS_SQL = `FROM users u WHERE u.news_ok AND (u.telegram_id IS NOT NULL OR EXISTS (SELECT 1 FROM push_subs p WHERE p.user_id = u.id))`;
+adminRoute('get', '/api/admin/news', async (req, res) => {
+  const [n, list] = await Promise.all([pool.query(`SELECT COUNT(*)::int AS n ${NEWS_SQL}`), pool.query('SELECT body, by_name, total, sent, done, created_at FROM broadcasts ORDER BY id DESC LIMIT 10')]);
+  res.json({ success: true, audience: n.rows[0].n, list: list.rows.map((x) => ({ text: x.body, by: x.by_name || '', total: x.total, sent: x.sent, done: x.done, at: x.created_at })) });
+});
+adminRoute('post', '/api/admin/news', async (req, res, account, b) => {
+  const text = String(b.text ?? '').replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, ' ').trim();
+  if (text.length < 5 || text.length > 1500) return res.status(400).json({ success: false, message: 'Текст — від 5 до 1500 символів.' });
+  if (b.test) {
+    if (!account.user.telegram_id) return res.status(400).json({ success: false, message: 'Ваш акаунт не звʼязаний з Telegram, тож показати нікуди.' });
+    try { await bot.sendMessage(account.user.telegram_id, text, newsBtn); } catch (e) { return res.status(502).json({ success: false, message: 'Telegram не прийняв повідомлення. Напишіть боту /start і спробуйте ще раз.' }); }
+    return res.json({ success: true, test: true });
+  }
+  const h = kyivNow().getHours();
+  if (h < 10 || h >= 21) return res.status(400).json({ success: false, message: 'Новини надсилаємо з 10:00 до 21:00, щоб нікого не будити.' });
+  const people = (await pool.query(`SELECT u.id, u.telegram_id ${NEWS_SQL} ORDER BY u.id`)).rows;
+  if (!people.length) return res.status(400).json({ success: false, message: 'Поки ніхто не погодився отримувати новини.' });
+  const db = await pool.connect();
+  let row;
+  try { // двічі натиснута кнопка не надішле двічі
+    await db.query('BEGIN');
+    await db.query(`SELECT pg_advisory_xact_lock(hashtext('news'))`);
+    row = (await db.query(`INSERT INTO broadcasts (body, by_name, total) SELECT $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM broadcasts WHERE created_at > NOW() - INTERVAL '1 hour') RETURNING id`, [text, adminWho(account), people.length])).rows[0];
+    await db.query('COMMIT');
+  } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; } finally { db.release(); }
+  if (!row) return res.status(409).json({ success: false, message: 'Новину вже надсилали менше години тому.' });
+  res.json({ success: true, total: people.length });
+  let sent = 0;
+  for (const u of people) {
+    try {
+      if (u.telegram_id) { await bot.sendMessage(u.telegram_id, text, newsBtn); sent++; }
+      else if (await pushToUser(u.id, 'Level VR Club', text.slice(0, 300), '/app.html')) sent++;
+    } catch (e) { /* клієнт заблокував бота */ }
+    await new Promise((r) => setTimeout(r, 50)); // Telegram дозволяє ~30 повідомлень на секунду
+  }
+  await pool.query('UPDATE broadcasts SET sent = $2, done = TRUE WHERE id = $1', [row.id, sent]);
+});
+
 app.get('/api/admin/clients', async (req, res) => {
   try {
     if (!(await requireSiteAdmin(req, res))) return;
@@ -3933,6 +4272,7 @@ app.get('/api/admin/clients', async (req, res) => {
            FROM bookings WHERE NOT COALESCE(is_test, FALSE) GROUP BY 1
        )
        SELECT c.*, u.username, u.telegram_id, u.google_sub, n.note,
+              (SELECT COUNT(*) FROM noshows z WHERE z.tail = c.tail)::int AS ns,
               (SELECT COALESCE(SUM(amount), 0) FROM bonus_tx t WHERE t.user_id = c.user_id)::int AS bonus
          FROM c LEFT JOIN users u ON u.id = c.user_id
                 LEFT JOIN client_notes n ON n.phone_tail = c.tail
@@ -3944,7 +4284,7 @@ app.get('/api/admin/clients', async (req, res) => {
         tail: c.tail, name: c.name || '', phone: c.phone || '', visits: c.visits, upcoming: c.upcoming,
         spent: Math.round(c.spent), first: c.first_date, last: c.last_date || '',
         username: c.username || '', source: c.telegram_id ? 'tg' : (c.google_sub ? 'google' : ''),
-        note: c.note || '', bonus: c.user_id ? c.bonus : null, userId: c.user_id || null
+        noshows: c.ns, note: c.note || '', bonus: c.user_id ? c.bonus : null, userId: c.user_id || null
       }))
     });
   } catch (e) {
@@ -3975,7 +4315,7 @@ app.get('/api/admin/client', async (req, res) => {
       ]);
       bonus = { userId, balance: bal, history: tx.rows.map(txOut) };
     }
-    res.json({ success: true, bookings: list.rows.map(adminBooking), note: note.rows[0] ? note.rows[0].note : '', bonus });
+    res.json({ success: true, bookings: list.rows.map(adminBooking), note: note.rows[0] ? note.rows[0].note : '', bonus, noshows: await noshowCount(tail) });
   } catch (e) {
     console.error('admin/client:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
@@ -4521,15 +4861,18 @@ bot.on('message', async (msg) => {
     if (OWNER_CHAT_ID) bot.sendMessage(OWNER_CHAT_ID, `💬 Коментар до оцінки ${'⭐'.repeat(r.rows[0].rating)}: ${msg.text.slice(0, 1000)}`).catch(() => {});
   } catch (e) { console.error('review comment:', e.message); }
 });
+async function reviewsData() {
+  const st = await pool.query(`SELECT COUNT(*) FILTER (WHERE sent_at IS NOT NULL)::int AS sent, COUNT(rating)::int AS rated, ROUND(AVG(rating)::numeric, 2) AS avg,
+      COUNT(*) FILTER (WHERE rating >= 4)::int AS good, COUNT(*) FILTER (WHERE rating <= 3)::int AS bad FROM reviews WHERE created_at > NOW() - INTERVAL '90 days'`);
+  const list = await pool.query(`SELECT r.rating, r.comment, r.rated_at, r.note, u.name, u.phone FROM reviews r LEFT JOIN users u ON u.id = r.user_id
+      WHERE r.rating IS NOT NULL ORDER BY r.rated_at DESC LIMIT 100`);
+  return ({ success: true, stats: { ...st.rows[0], avg: st.rows[0].avg == null ? null : Number(st.rows[0].avg) }, reviews: list.rows.map((x) => ({ rating: x.rating, comment: x.comment || '', at: x.rated_at, note: x.note || '', name: x.name || '', tail: phoneTail(x.phone) })) });
+}
 // Для програми клубу: середня оцінка і останні відгуки
 app.get('/api/club/reviews', async (req, res) => {
   try {
     if (!clubKeyOk(req, res)) return;
-    const st = await pool.query(`SELECT COUNT(*) FILTER (WHERE sent_at IS NOT NULL)::int AS sent, COUNT(rating)::int AS rated, ROUND(AVG(rating)::numeric, 2) AS avg,
-        COUNT(*) FILTER (WHERE rating >= 4)::int AS good, COUNT(*) FILTER (WHERE rating <= 3)::int AS bad FROM reviews WHERE created_at > NOW() - INTERVAL '90 days'`);
-    const list = await pool.query(`SELECT r.rating, r.comment, r.rated_at, r.note, u.name, u.phone FROM reviews r LEFT JOIN users u ON u.id = r.user_id
-        WHERE r.rating IS NOT NULL ORDER BY r.rated_at DESC LIMIT 50`);
-    res.json({ success: true, stats: { ...st.rows[0], avg: st.rows[0].avg == null ? null : Number(st.rows[0].avg) }, reviews: list.rows.map((x) => ({ rating: x.rating, comment: x.comment || '', at: x.rated_at, note: x.note || '', name: x.name || '', tail: phoneTail(x.phone) })) });
+    res.json(await reviewsData());
   } catch (e) {
     console.error('club/reviews:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
@@ -4666,9 +5009,10 @@ app.post('/api/admin/booking/noshow', async (req, res) => {
     if (!account) return;
     const id = bookingIdFrom(req.body);
     if (!id) return res.status(400).json({ success: false, message: 'Некоректне бронювання.' });
-    const r = await pool.query(`UPDATE bookings SET bonus_state = 'noshow' WHERE id = $1 AND bonus_state = 'new' RETURNING *`, [id]);
+    const r = await pool.query(`UPDATE bookings SET bonus_state = 'noshow' WHERE id = $1 AND COALESCE(bonus_state, 'new') IN ('new', 'guest') RETURNING *`, [id]);
     const b = r.rows[0];
     if (!b) return res.status(409).json({ success: false, message: 'Бали за цю гру вже нараховані або гру вже позначено.' });
+    await addNoshow(b);
     await refundBookingBonus(b);
     tellGroup(`🚫 #${id} (${b.name}, ${fmtDate(b.booking_date)} ${b.booking_time}) — не прийшов. Позначив ${adminWho(account)}`);
     res.json({ success: true });

@@ -291,10 +291,16 @@
 
             // Ціни беремо з єдиного джерела CLUB_PRICES (script.js),
             // щоб калькулятор завжди показував ту саму ціну, що і на сайті.
-            const VR_PRICE      = (typeof CLUB_PRICES !== 'undefined') ? CLUB_PRICES.vr      : 150; // грн / особу / год (Oculus і PS VR2)
-            const VIP_PRICE     = (typeof CLUB_PRICES !== 'undefined') ? CLUB_PRICES.vip     : 200; // грн / год (фіксовано за VIP-кімнату)
-            const PS5_ONE_PRICE = (typeof CLUB_PRICES !== 'undefined') ? CLUB_PRICES.ps5.one : 100; // грн / год за станцію (1 гравець)
-            const PS5_TWO_PRICE = (typeof CLUB_PRICES !== 'undefined') ? CLUB_PRICES.ps5.two : 150; // грн / год за станцію (2 гравці)
+            let VR_PRICE      = (typeof CLUB_PRICES !== 'undefined') ? CLUB_PRICES.vr      : 150; // грн / особу / год (Oculus і PS VR2)
+            let VIP_PRICE     = (typeof CLUB_PRICES !== 'undefined') ? CLUB_PRICES.vip     : 200; // грн / год (фіксовано за VIP-кімнату)
+            let PS5_ONE_PRICE = (typeof CLUB_PRICES !== 'undefined') ? CLUB_PRICES.ps5.one : 100; // грн / год за станцію (1 гравець)
+            let PS5_TWO_PRICE = (typeof CLUB_PRICES !== 'undefined') ? CLUB_PRICES.ps5.two : 150; // грн / год за станцію (2 гравці)
+
+            // Чинні ціни прийшли із сервера: рахуємо заново
+            document.addEventListener('pricesupdated', () => {
+                VR_PRICE = CLUB_PRICES.vr; VIP_PRICE = CLUB_PRICES.vip; PS5_ONE_PRICE = CLUB_PRICES.ps5.one; PS5_TWO_PRICE = CLUB_PRICES.ps5.two;
+                calcTotal();
+            });
 
             // Реальна конфігурація клубу:
             // — 2 окремих Oculus (не залежать від PS5-станцій, завжди доступні)

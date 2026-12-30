@@ -253,11 +253,51 @@
             #acc-admin .hl-p strong{color:#fff;font-size:16px}#acc-admin .hl-p b{font-size:28px;line-height:1.1;color:#fff;font-variant-numeric:tabular-nums}#acc-admin .hl-p span{font-size:13px;color:#A9B4BC}
             #acc-admin .hl-p.free b{color:#6f7a80;font-size:20px}#acc-admin .hl-p.busy{border-left-color:var(--b)}#acc-admin .hl-p.warn{border-left-color:#FFC857}#acc-admin .hl-p.warn b{color:#FFC857}
             #acc-admin .hl-p.over{border-color:var(--r);background:#25060f}#acc-admin .hl-p.over b{color:#FF7AA5}#acc-admin .hl-p.pause b{color:#A9B4BC}
+            #acc-admin .ns{color:#FF7AA5}
+            #acc-admin .adm-who+.ns{margin-left:8px;font-size:13px;font-weight:700}
+            #acc-admin .adm-off{color:#FFC857!important}
+            #acc-admin .pn{display:flex;flex-direction:column;gap:14px;background:#0c0c0c;border:1px solid #333;border-left:3px solid var(--b);padding:20px;clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px)}
+            #acc-admin .pn h3{margin:0;font:400 20px 'KogniGear','Noto Sans',sans-serif;color:var(--cr);text-transform:none}
+            #acc-admin .pn p{margin:0;font-size:14px;line-height:1.5;color:#A9B4BC}
+            #acc-admin .pn .adm-form{padding:0;border:0;background:none;gap:12px}
+            #acc-admin .days{display:flex;gap:6px;flex-wrap:wrap;flex:1 1 100%}#acc-admin .days .adm-pill{flex:1 1 34px;max-width:64px;min-height:44px;padding:0}
+            #acc-admin input[type=date]{color-scheme:dark}
+            /* шахівниця */
+            #acc-admin .dg-wrap{overflow-x:auto;background:#0c0c0c;border:1px solid #333;border-left:3px solid var(--b)}
+            #acc-admin .dg{display:grid;grid-template-columns:112px repeat(48,minmax(12px,1fr));grid-auto-rows:46px;position:relative;min-width:720px}
+            #acc-admin .dg-h{grid-column:span 4;align-self:end;padding:0 0 6px 4px;font-size:12px;color:#A9B4BC;border-left:1px solid #2a2a2a}
+            #acc-admin .dg-l{position:sticky;left:0;z-index:3;background:#0c0c0c;display:flex;align-items:center;padding:0 8px 0 12px;font-size:13px;font-weight:600;color:#fff;border-top:1px solid #2a2a2a;border-right:1px solid #2a2a2a;line-height:1.2}
+            #acc-admin .dg-c{grid-column:span 2;border:0;border-top:1px solid #2a2a2a;border-left:1px solid #1d1d1d;background:none;padding:0;min-width:0;color:transparent;font-size:18px;cursor:pointer}
+            #acc-admin .dg-c:hover,#acc-admin .dg-c:focus-visible{background:rgba(66,191,221,.22);color:var(--b);outline:none}
+            #acc-admin .dg-c.off{cursor:default;background:repeating-linear-gradient(135deg,#0c0c0c 0 5px,#141414 5px 10px)}#acc-admin .dg-c.off:hover{color:transparent}
+            #acc-admin .dg-b{z-index:1;margin:4px 1px;border:0;padding:0 7px;background:var(--b);color:#000;font:700 12px 'Noto Sans',sans-serif;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;min-width:0}
+            #acc-admin .dg-b.wait{background:#FFC857}#acc-admin .dg-b.event{background:var(--r);color:var(--cr)}#acc-admin .dg-b.live{background:#4a4f52;color:#fff;cursor:default}
+            #acc-admin .dg-b:focus-visible,#acc-admin .dg-b.on{outline:2px solid #fff;outline-offset:-2px}
+            #acc-admin .dg-now{z-index:2;pointer-events:none;border-left:2px solid var(--cr);grid-row:1/-1}
+            #acc-admin .lg{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:13px;color:#A9B4BC}#acc-admin .lg span:before{content:"";display:inline-block;width:12px;height:12px;margin-right:7px;vertical-align:-1px;background:var(--k)}
+            /* статистика */
+            #acc-admin .st-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr));gap:12px}
+            #acc-admin .st-kpi div{background:#0c0c0c;border:1px solid #333;padding:16px;display:flex;flex-direction:column;gap:5px}
+            #acc-admin .st-kpi b{font-size:26px;line-height:1.1;color:#fff}#acc-admin .st-kpi span{font-size:13px;color:#A9B4BC;line-height:1.4}
+            #acc-admin .st-kpi .up{color:#2ef08f}#acc-admin .st-kpi .down{color:#FF7AA5}
+            #acc-admin .st-bars{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;height:190px;align-items:end}
+            #acc-admin .st-bars div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px;font-size:12px;color:#A9B4BC;min-width:0}
+            #acc-admin .st-bars b{color:#fff;font-size:13px;white-space:nowrap}#acc-admin .st-bars i{display:block;width:100%;max-width:48px;background:var(--b);border-radius:4px 4px 0 0;min-height:2px}
+            #acc-admin .st-rows{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 12px;align-items:center;font-size:14px;color:#ddd}#acc-admin .st-rows i{display:block;height:14px;background:var(--b);border-radius:0 4px 4px 0;min-width:2px}#acc-admin .st-rows b{color:#fff;text-align:right}
+            #acc-admin .st-heat{border-collapse:separate;border-spacing:2px;width:100%;table-layout:fixed}#acc-admin .st-heat th{font-size:12px;font-weight:600;color:#A9B4BC;padding:2px 0;text-align:center}#acc-admin .st-heat tr>th:first-child{width:28px;text-align:left}
+            #acc-admin .st-heat td{padding:0;height:30px;background:#161616}#acc-admin .st-heat button{display:block;width:100%;height:30px;border:0;padding:0;background:rgba(66,191,221,var(--a));cursor:pointer}#acc-admin .st-heat button:hover,#acc-admin .st-heat button:focus-visible{outline:2px solid #fff;outline-offset:-1px}
+            /* сертифікат */
+            #acc-admin .ct-code{font:700 22px ui-monospace,'Roboto Mono',monospace;letter-spacing:2px;color:#fff;user-select:all}
+            #acc-admin .ct-img{display:block;width:100%;max-width:560px;height:auto;border:1px solid #333}
+            #acc-admin .stars{color:#FFC857;letter-spacing:2px}
+            .acc-check{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+            .acc-box .acc-check{letter-spacing:0!important;text-transform:none;font-size:15px;color:#ddd!important}
+            .acc-box .acc-check input{width:20px;height:20px;min-height:0;flex:0 0 20px;padding:0;accent-color:#42BFDD}
             /* блакитна смуга з цифрами під косою лінією */
             #acc-admin .adm-stats{gap:0;box-sizing:border-box;background:var(--b);padding:48px 36px 28px;clip-path:polygon(0 32px,100% 0,100% 100%,0 100%)}
             #acc-admin .adm-stat{background:none;border:0;border-left:2px solid rgba(4,22,28,.28);padding:2px 18px}
             #acc-admin .adm-stat:first-child{border-left:0;padding-left:0}
-            #acc-admin .adm-stat b{font-family:'KogniGear','Noto Sans',sans-serif;font-weight:400;font-size:40px;color:#000;white-space:nowrap}
+            #acc-admin .adm-stat b{font-family:'Noto Sans',sans-serif;font-weight:800;font-size:38px;color:#000;white-space:nowrap}
             #acc-admin .adm-stat span{color:#04161c;font-weight:700;letter-spacing:1px}
             #acc-admin .adm-stat.hot b{align-self:flex-start;background:var(--r);color:var(--cr);padding:2px 12px;margin:-2px 0}
             #acc-admin .acc-tabs{border:0;gap:10px;flex-wrap:wrap}
@@ -523,6 +563,7 @@
                         <label for="acc-bd-day">День народження</label>
                         <div class="bd-row"><select id="acc-bd-day" aria-label="День"></select><select id="acc-bd-month" aria-label="Місяць"></select></div>
                         <p class="acc-hint" id="acc-bd-hint"></p>
+                        <label class="acc-check"><input type="checkbox" id="acc-news"> <span>Повідомляти про турніри й акції</span></label>
                         <button type="button" class="acc-save" id="acc-save">Зберегти</button>
                         <p class="acc-msg" id="acc-profile-msg" role="status" aria-live="polite"></p>
                     </section>
@@ -559,28 +600,45 @@
                         <button type="button" class="acc-tab" role="tab" id="adm-tab-b" aria-controls="adm-bookings" aria-selected="true">Бронювання</button>
                         <button type="button" class="acc-tab" role="tab" id="adm-tab-h" aria-controls="adm-hall" aria-selected="false">Зал</button>
                         <button type="button" class="acc-tab" role="tab" id="adm-tab-c" aria-controls="adm-clients" aria-selected="false">Клієнти</button>
+                        <button type="button" class="acc-tab" role="tab" id="adm-tab-p" aria-controls="adm-prices" aria-selected="false">Ціни</button>
                         <button type="button" class="acc-tab" role="tab" id="adm-tab-e" aria-controls="adm-events" aria-selected="false">Події</button>
+                        <button type="button" class="acc-tab" role="tab" id="adm-tab-s" aria-controls="adm-stats" aria-selected="false">Статистика</button>
                         <button type="button" class="acc-tab" role="tab" id="adm-tab-g" aria-controls="adm-games" aria-selected="false">Ігри</button>
                     </div>
+                    <div class="acc-list" id="adm-prices" role="tabpanel" aria-labelledby="adm-tab-p" hidden>
+                        <div class="adm-filters" id="adm-p-views"></div>
+                        <div class="acc-list" id="adm-p-box"></div>
+                    </div>
+                    <div class="acc-list" id="adm-stats" role="tabpanel" aria-labelledby="adm-tab-s" hidden></div>
                     <div class="acc-list" id="adm-b-panel" role="tabpanel" aria-labelledby="adm-tab-b">
+                        <div class="adm-filters" id="adm-b-views"></div>
                         <div class="adm-filters">
                             <button type="button" class="adm-btn ok" id="adm-new">+ Нова бронь</button>
                             <input type="search" id="adm-b-search" placeholder="Ім'я, телефон або № броні" aria-label="Пошук бронювання">
                         </div>
                         <div class="acc-booking adm-new" id="adm-new-box" hidden></div>
-                        <div class="adm-filters" id="adm-b-pills"></div>
-                        <div class="acc-list" id="adm-bookings"></div>
+                        <div class="acc-list" id="adm-b-list">
+                            <div class="adm-filters" id="adm-b-pills"></div>
+                            <div class="acc-list" id="adm-bookings"></div>
+                        </div>
+                        <div class="acc-list" id="adm-day" hidden></div>
+                        <div class="acc-list" id="adm-waits" hidden></div>
                         <button type="button" class="adm-btn adm-more" id="adm-test">Перевірити тестовою бронню</button>
                         <p class="acc-msg" id="adm-test-msg" role="status"></p>
                     </div>
                     <div class="acc-list" id="adm-hall" role="tabpanel" aria-labelledby="adm-tab-h" hidden></div>
                     <div class="acc-list" id="adm-events" role="tabpanel" aria-labelledby="adm-tab-e" hidden></div>
                     <div class="acc-list" id="adm-clients" role="tabpanel" aria-labelledby="adm-tab-c" hidden>
+                        <div class="adm-filters" id="adm-c-views"></div>
+                        <div class="acc-list" id="adm-reviews" hidden></div>
+                        <div class="acc-list" id="adm-news" hidden></div>
+                        <div class="acc-list" id="adm-c-list">
                         <div class="adm-filters">
                             <input type="search" id="adm-search" placeholder="Пошук: ім'я або телефон" aria-label="Пошук клієнта">
                         </div>
                         <div class="adm-filters" id="adm-pills"></div>
                         <div id="adm-clients-list" class="acc-list"></div>
+                        </div>
                     </div>
                     <div class="acc-list" id="adm-games" role="tabpanel" aria-labelledby="adm-tab-g" hidden>
                         <div class="adm-sub">Додати гру</div>
@@ -928,9 +986,10 @@
                     if (![...s.options].some((o) => o.value === b.time)) s.prepend(el('option', '', b.time));
                     s.value = b.time;
                     const msg = newMsg(), sugg = el('div', 'adm-sugg');
-                    const go = async () => {
+                    const go = async (agree) => {
                         sugg.textContent = '';
-                        const bad = await send('/api/me/booking/move', { id: b.id, date: d.value, time: s.value }, msg, f, `Перенесено на ${d.value.split('-').reverse().slice(0, 2).join('.')} о ${s.value}. Адміністратор підтвердить новий час.`);
+                        const bad = await send('/api/me/booking/move', { id: b.id, date: d.value, time: s.value, agree: agree === true }, msg, f, `Перенесено на ${d.value.split('-').reverse().slice(0, 2).join('.')} о ${s.value}. Адміністратор підтвердить новий час.`);
+                        if (bad && bad.code === 'PRICE') { sugg.appendChild(btn('adm-btn ok', 'Так, перенести', () => go(true))); return; }
                         ((bad && bad.suggestions) || []).forEach((t) => sugg.appendChild(btn('adm-btn', t, () => {
                             if (![...s.options].some((o) => o.value === t)) s.appendChild(el('option', '', t));
                             s.value = t; go();
@@ -1033,6 +1092,7 @@
                 $('acc-name').value = user.name || '';
                 $('acc-phone').value = user.phone || '';
                 fillBirthday(user);
+                $('acc-news').checked = newsSaved = !!user.newsOk;
                 $('acc-count').textContent = '0';
                 $('acc-count-sub').textContent = '';
                 selectTab(location.hash === '#bonus' ? 'bonus' : 'up');
@@ -1061,6 +1121,12 @@
                             const q = await api('/api/me/birthday', { method: 'POST', body: { day: Number($('acc-bd-day').value) || 0, month: Number($('acc-bd-month').value) || 0 } });
                             if (!q.data.success) return setMsg('acc-profile-msg', q.data.message || 'Не вдалося зберегти дату.');
                             bdSaved = bd;
+                        }
+                        const news = $('acc-news').checked;
+                        if (news !== newsSaved) {
+                            const q = await api('/api/me/news', { method: 'POST', body: { on: news } });
+                            if (!q.data.success) return setMsg('acc-profile-msg', q.data.message || 'Не вдалося зберегти.');
+                            newsSaved = news;
                         }
                         setMsg('acc-profile-msg', 'Збережено.', true);
                     } else {
@@ -1241,7 +1307,7 @@
                 ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня', 'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'].forEach((t, i) => add(m, i + 1, t));
             })();
             const bdValue = () => ($('acc-bd-day').value || $('acc-bd-month').value ? [$('acc-bd-month').value, $('acc-bd-day').value].map((x) => String(x).padStart(2, '0')).join('-') : '');
-            let bdSaved = '';
+            let bdSaved = '', newsSaved = false;
             function fillBirthday(user) {
                 bdSaved = user.birthday || '';
                 const p = bdSaved.split('-').map(Number);
@@ -1398,6 +1464,7 @@
                 who.type = 'button';
                 who.addEventListener('click', () => openClient(b.tail));
                 head.appendChild(who);
+                if (b.noshows) head.appendChild(el('span', 'ns', 'не прийшов ' + timesWord(b.noshows)));
                 head.appendChild(document.createTextNode(' · '));
                 const ph = el('a', 'adm-phone', b.phone);
                 ph.href = telHref(b.phone);
@@ -1406,6 +1473,8 @@
                 info.appendChild(el('span', '', items.map((i) => `${i.device} · ${i.duration} год`).join(' + ') || 'Бронювання'));
                 if (b.comment) info.appendChild(el('span', 'adm-comment', '💬 ' + b.comment));
                 info.appendChild(el('span', 'acc-price', `#${b.id} · ${money(b.total)} грн`));
+                const cut = items.reduce((a, i) => a + (i.discount || 0), 0);
+                if (cut) info.appendChild(el('span', 'adm-off', `Акція: −${money(cut)} грн уже враховано, у касі зробіть знижку вручну`));
                 if (b.bonusUsed > 0) info.appendChild(el('span', 'adm-pay', `🎁 ${money(b.bonusUsed)} балами → взяти в клубі ${money(b.total - b.bonusUsed)} грн`));
                 row.appendChild(info);
                 row.appendChild(el('span', 'acc-chip ' + (b.confirmed ? 'ok' : 'wait'), b.confirmed ? 'Підтверджено' : 'Очікує'));
@@ -1424,7 +1493,7 @@
                         if (r && r.data.success) { setMsgEl(msg, doneNote(r, 'Підтверджено.'), true); setTimeout(loadAdmin, 1600); }
                     });
                 }
-                if (b.hasAccount && b.bonusState === 'new' && b.confirmed && b.date <= adm.today) {
+                if (!b.isTest && (b.bonusState === 'new' || b.bonusState === 'guest') && b.confirmed && b.date <= adm.today) {
                     const ns = btn('Не прийшов', 'no', () => {
                         form.hidden = false; form.textContent = '';
                         const yes = el('button', 'adm-btn no', 'Так, не прийшов'); yes.type = 'button';
@@ -1432,9 +1501,9 @@
                         no.addEventListener('click', () => { form.hidden = true; });
                         yes.addEventListener('click', async () => {
                             const r = await act('/api/admin/booking/noshow', { id: b.id }, msg, yes);
-                            if (r && r.data.success) { setMsgEl(msg, 'Позначено. Балів за цю гру не буде' + (b.bonusUsed ? ', списані бали повернуто.' : '.'), true); setTimeout(loadAdmin, 1600); }
+                            if (r && r.data.success) { setMsgEl(msg, (b.hasAccount ? 'Позначено. Балів за цю гру не буде' + (b.bonusUsed ? ', списані бали повернуто.' : '.') : 'Позначено.'), true); setTimeout(loadAdmin, 1600); }
                         });
-                        [el('span', 'acc-hint', 'Клієнт не отримає балів за цю гру.'), yes, no, msg].forEach((n) => form.appendChild(n));
+                        [el('span', 'acc-hint', (b.hasAccount ? 'Клієнт не отримає балів за цю гру. ' : '') + 'Наступного разу біля імені буде позначка.'), yes, no, msg].forEach((n) => form.appendChild(n));
                         setMsgEl(msg, '');
                     });
                     ns.title = 'Бали за гру нараховуються наступного дня після 12:00';
@@ -1511,7 +1580,7 @@
 
             /* --- нова бронь: клієнт подзвонив або стоїть поруч --- */
             const PLACES = [['PlayStation 5 PRO', 'PlayStation 5'], ['VIP кімната (PS5 + VR)', 'VIP кімната'], ['Oculus 2', 'Oculus 2'], ['PS VR2', 'PS VR2']];
-            function newBooking(name, phone) {
+            function newBooking(name, phone, slot) {
                 const box = $('adm-new-box');
                 box.hidden = false;
                 box.textContent = '';
@@ -1521,8 +1590,28 @@
                 timeOptions(t, '10:00');
                 const k = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Kyiv' })), soon = Math.ceil((k.getHours() * 60 + k.getMinutes() + 1) / 30) * 30;
                 if (soon > 600 && soon <= 1260) t.value = hhmm(soon); else if (soon > 1260) d.value = nextDay(adm.today);
-                const what = sel(PLACES, PLACES[0][0]), many = sel([1, 2, 3].map((x) => [x, x]), 1), players = sel([[1, '1 гравець'], [2, '2 гравці']], 1), hours = sel([1, 2, 3, 4, 5, 6].map((x) => [x, x + ' год']), 1);
+                if (slot) { d.value = slot.date; timeOptions(t, slot.time); }
+                const what = sel(PLACES, (slot && slot.what) || PLACES[0][0]), many = sel([1, 2, 3].map((x) => [x, x]), 1), players = sel([[1, '1 гравець'], [2, '2 гравці']], 1), hours = sel([1, 2, 3, 4, 5, 6].map((x) => [x, x + ' год']), 1);
                 const note = inp('text', '', { maxLength: 300 });
+                // Знайомий номер: показуємо, хто це і чи приходив
+                const who = el('div', 'adm-av');
+                let whoT = 0;
+                const lookup = () => { clearTimeout(whoT); whoT = setTimeout(async () => {
+                    const tail = p.value.replace(/\D/g, '').slice(-9);
+                    who.textContent = '';
+                    if (p.value.replace(/\D/g, '').length < 10) return;
+                    try {
+                        const r = await api('/api/admin/client?tail=' + tail);
+                        if (!r.data.success || p.value.replace(/\D/g, '').slice(-9) !== tail) return;
+                        const L = r.data.bookings, was = L.filter((x) => x.date <= adm.today).length;
+                        if (!L.length && !r.data.noshows) return;
+                        who.appendChild(el('span', '', `${L[0] ? L[0].name + ', візитів: ' + was : 'Цей номер уже бронював'}${r.data.note ? ' · ' + r.data.note : ''}`));
+                        if (r.data.noshows) who.appendChild(el('strong', 'ns', ` Не прийшов ${timesWord(r.data.noshows)}, подумайте про завдаток.`));
+                        if (!n.value.trim() && L[0]) n.value = L[0].name;
+                    } catch (e) { /* підказка не обов'язкова */ }
+                }, 400); };
+                p.addEventListener('input', lookup);
+                if (phone) lookup();
                 const av = el('div', 'adm-av'), total = el('span', 'adm-total'), msg = el('p', 'acc-msg');
                 msg.setAttribute('role', 'status');
                 const fMany = fld('Скільки місць', many), fPl = fld('Гравців на приставці', players);
@@ -1542,6 +1631,7 @@
                             const r = await fetchAvailability(d.value, t.value, items);
                             if (my !== seq) return;
                             r.hasCart = true; r.wait = false;
+                            if (r.price) total.textContent = money(r.price.total) + ' грн';
                             renderAvailability(av, r, (x) => { timeOptions(t, x); check(); });
                         } catch (e) { av.textContent = ''; }
                     }, 300);
@@ -1553,8 +1643,9 @@
                     box.textContent = '';
                     box.append(el('p', 'acc-msg ok', `Записано: бронь #${r.data.orderId}, ${ddmm(d.value)} о ${t.value}, ${money(r.data.total)} грн.${r.data.linked ? ' Бали прийдуть клієнту на рахунок.' : ''}`), mkBtn('adm-btn', 'Закрити', () => { box.hidden = true; }));
                     loadAdmin();
+                    if (adm.bv === 'day') loadDay();
                 });
-                f.append(el('h3', '', 'Нова бронь'), fld("Ім'я", n), fld('Телефон', p), fld('Дата', d), fld('Час', t), fld('Що бронюємо', what), fMany, fPl, fld('Тривалість', hours), fld("Коментар (необов'язково)", note, true), av, total, go, mkBtn('adm-btn', 'Закрити', () => { box.hidden = true; }), msg);
+                f.append(el('h3', '', 'Нова бронь'), fld("Ім'я", n), fld('Телефон', p), who, fld('Дата', d), fld('Час', t), fld('Що бронюємо', what), fMany, fPl, fld('Тривалість', hours), fld("Коментар (необов'язково)", note, true), av, total, go, mkBtn('adm-btn', 'Закрити', () => { box.hidden = true; }), msg);
                 box.appendChild(f);
                 check();
                 box.scrollIntoView({ block: 'center' });
@@ -1633,6 +1724,339 @@
                 box.append(top, g, el('p', 'acc-hint', 'Почати чи закінчити сеанс можна лише в програмі в клубі.'));
             }
             setInterval(() => { if (!$('acc-admin').hidden && !$('adm-hall').hidden && !document.hidden) loadHall(); }, 15000);
+
+            /* --- перемикачі всередині вкладок --- */
+            const timesWord = (n) => n + (n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? ' рази' : n % 10 === 1 && n % 100 !== 11 ? ' раз' : ' разів');
+            const WD = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'нд'];
+            function viewPills(id, list, cur, pick) {
+                const box = $(id);
+                box.textContent = '';
+                list.forEach(([k, label]) => { const p = mkBtn('adm-pill', label, () => pick(k)); p.setAttribute('aria-pressed', String(k === cur)); box.appendChild(p); });
+            }
+            function bView(v) {
+                adm.bv = v;
+                viewPills('adm-b-views', [['list', 'Список'], ['day', 'Шахівниця'], ['wait', 'Чекають на місце']], v, bView);
+                show('adm-b-list', v === 'list'); show('adm-day', v === 'day'); show('adm-waits', v === 'wait');
+                show('adm-b-search', v === 'list'); show('adm-test', v === 'list');
+                if (v === 'day') loadDay();
+                if (v === 'wait') loadWaits();
+            }
+            function cView(v) {
+                viewPills('adm-c-views', [['list', 'Усі клієнти'], ['rev', 'Відгуки'], ['news', 'Новини клієнтам']], v, cView);
+                show('adm-c-list', v === 'list'); show('adm-reviews', v === 'rev'); show('adm-news', v === 'news');
+                if (v === 'rev') loadReviews();
+                if (v === 'news') loadNews();
+            }
+            function pView(v) {
+                adm.pv = v;
+                viewPills('adm-p-views', [['price', 'Тарифи'], ['promo', 'Акції'], ['cert', 'Сертифікати']], v, pView);
+                ({ price: loadPricesTab, promo: loadPromos, cert: loadCerts })[v]();
+            }
+            // Завантажити і намалювати: спільні «Завантаження» й помилка. seq — щоб стара відповідь не перемалювала нову вкладку
+            let boxSeq = 0;
+            async function fillBox(box, path, draw, quiet) {
+                const my = box.seq = ++boxSeq;
+                if (!quiet) { box.textContent = ''; box.appendChild(el('p', 'acc-empty', 'Завантаження...')); }
+                try {
+                    const r = await api(path);
+                    if (box.seq !== my || authFail(r)) return;
+                    if (!r.data.success) throw new Error('server');
+                    box.textContent = '';
+                    draw(r.data);
+                } catch (e) {
+                    if (box.seq !== my || quiet) return;
+                    box.textContent = '';
+                    box.appendChild(el('p', 'acc-empty', 'Не вдалося завантажити. Спробуйте ще раз.'));
+                }
+            }
+            const panel = (title, ...kids) => { const p = el('section', 'pn'); p.append(el('h3', '', title), ...kids.filter(Boolean)); return p; };
+            const msgLine = () => { const m = el('p', 'acc-msg'); m.setAttribute('role', 'status'); return m; };
+
+            /* --- шахівниця дня --- */
+            function loadDay(quiet) {
+                if (!adm.day) adm.day = adm.today || new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Kyiv' });
+                fillBox($('adm-day'), '/api/admin/day?date=' + adm.day, drawDay, quiet === true);
+            }
+            function drawDay(j) {
+                const box = $('adm-day'), go = (d) => { adm.day = d; adm.pick = 0; loadDay(); };
+                const shift = (d, n) => { const p = d.split('-').map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2] + n)).toISOString().slice(0, 10); };
+                adm.today = j.today;
+                const bar = el('div', 'adm-filters'), d = inp('date', j.date);
+                d.setAttribute('aria-label', 'День'); d.style.flex = '0 1 170px';
+                d.addEventListener('change', () => { if (d.value) go(d.value); });
+                const back = mkBtn('adm-btn', '←', () => go(shift(j.date, -1))), next = mkBtn('adm-btn', '→', () => go(shift(j.date, 1)));
+                back.setAttribute('aria-label', 'Попередній день'); next.setAttribute('aria-label', 'Наступний день');
+                bar.append(back, d, next);
+                if (j.date !== j.today) bar.appendChild(mkBtn('adm-btn', 'Сьогодні', () => go(j.today)));
+                box.append(bar, el('div', 'adm-day', dayTitle(j.date)));
+                if (j.power.length) box.appendChild(el('p', 'acc-hint', 'За графіком без світла: ' + j.power.map((p) => p.join('–')).join(', ')));
+
+                const wrap = el('div', 'dg-wrap'), g = el('div', 'dg'), Q = 15, qs = (m) => Math.max(0, Math.min(48, Math.floor((m - j.open) / Q)));
+                const corner = el('div', 'dg-l'); corner.style.cssText = 'grid-row:1;grid-column:1;border-top:0'; g.appendChild(corner);
+                for (let h = 0; h < 12; h++) { const c = el('div', 'dg-h', String(10 + h)); c.style.gridRow = 1; c.style.gridColumn = `${2 + h * 4} / span 4`; g.appendChild(c); }
+                const under = el('div', 'acc-list');
+                const open = (b, btn) => {
+                    g.querySelectorAll('.dg-b.on').forEach((x) => x.classList.remove('on'));
+                    under.textContent = '';
+                    if (b.type === 'booking') {
+                        const full = j.bookings.find((x) => x.id === b.id);
+                        if (!full) return;
+                        adm.pick = b.id;
+                        g.querySelectorAll(`.dg-b[data-id="${b.id}"]`).forEach((x) => x.classList.add('on'));
+                        under.appendChild(admBookingCard(full));
+                    } else if (b.type === 'event') { btn.classList.add('on'); under.appendChild(mkBtn('adm-btn', `${b.name}: відкрити події`, () => selectAdmTab('e'))); }
+                };
+                const WHAT = { ps5: 'PlayStation 5 PRO', oculus: 'Oculus 2', vip: 'VIP кімната (PS5 + VR)' };
+                j.lanes.forEach((l, li) => {
+                    const row = li + 2, mine = j.blocks.filter((b) => b.lane === li), lab = el('div', 'dg-l', l.name);
+                    lab.style.gridRow = row; lab.style.gridColumn = 1; g.appendChild(lab);
+                    for (let m = j.open; m < j.close; m += 30) {
+                        const past = j.date < j.today || (j.date === j.today && m + 30 <= j.now), taken = mine.some((b) => b.start < m + 30 && b.end > m);
+                        const c = el(past || taken || m > 1260 ? 'div' : 'button', 'dg-c' + (past || m > 1260 ? ' off' : ''), past || taken || m > 1260 ? '' : '+');
+                        c.style.gridRow = row; c.style.gridColumn = `${2 + (m - j.open) / Q} / span 2`;
+                        if (c.tagName === 'BUTTON') {
+                            c.type = 'button'; c.title = `${l.name}, ${hhmm(m)}: нова бронь`; c.setAttribute('aria-label', c.title);
+                            c.addEventListener('click', () => newBooking('', '', { date: j.date, time: hhmm(m), what: WHAT[l.kind] }));
+                        }
+                        g.appendChild(c);
+                    }
+                    mine.forEach((b) => {
+                        const from = qs(b.start), to = Math.max(from + 1, Math.min(48, Math.ceil((b.end - j.open) / Q)));
+                        const x = mkBtn('dg-b ' + (b.type === 'booking' ? (b.confirmed ? '' : 'wait') : b.type), b.name, () => open(b, x));
+                        x.dataset.id = b.id; x.title = `${b.name}, ${hhmm(b.start)}–${hhmm(b.end)}${b.type === 'booking' && !b.confirmed ? ', чекає підтвердження' : ''}`;
+                        x.style.gridRow = row; x.style.gridColumn = `${2 + from} / ${2 + to}`;
+                        if (b.type === 'live') x.disabled = true;
+                        g.appendChild(x);
+                    });
+                });
+                if (j.date === j.today && j.now > j.open && j.now < j.close) { const n = el('div', 'dg-now'); n.style.gridColumn = `${2 + qs(j.now)} / span 1`; n.style.gridRow = `1 / ${j.lanes.length + 2}`; g.appendChild(n); }
+                wrap.appendChild(g);
+                const lg = el('div', 'lg');
+                [['var(--b)', 'підтверджено'], ['#FFC857', 'чекає'], ['var(--r)', 'турнір чи подія'], ['#4a4f52', 'грають без броні']].forEach(([c, t]) => { const s = el('span', '', t); s.style.setProperty('--k', c); lg.appendChild(s); });
+                box.append(wrap, lg);
+                if (j.extra.length) box.appendChild(el('p', 'acc-hint ns', 'Не вмістилися в таблицю, місць на цей час забагато: ' + j.extra.map((x) => `${x.name} ${hhmm(x.start)}–${hhmm(x.end)}`).join(', ')));
+                box.append(el('p', 'acc-hint', 'Натисніть на порожню клітинку, щоб записати клієнта. Номер приставки умовний: точне місце вибираєте в програмі клубу.'), under);
+                const again = adm.pick && j.blocks.find((b) => b.type === 'booking' && b.id === adm.pick);
+                if (again) open(again);
+                if (j.date === j.today && wrap.scrollWidth > wrap.clientWidth) wrap.scrollLeft = Math.max(0, (qs(j.now) - 6) * 12);
+            }
+
+            /* --- хто чекає на місце --- */
+            function loadWaits() {
+                fillBox($('adm-waits'), '/api/admin/waitlist', (j) => {
+                    const box = $('adm-waits');
+                    if (!j.list.length) box.appendChild(el('p', 'acc-empty', 'Зараз ніхто не чекає. Коли потрібний час зайнятий, клієнт може натиснути «Повідомити мене», і з\'явиться тут.'));
+                    j.list.forEach((w) => {
+                        const row = el('article', 'acc-booking' + (w.notified ? '' : ' wait')), d = el('div', 'acc-date adm-time'), info = el('div', 'acc-info');
+                        d.append(el('b', '', w.time), el('span', '', ddmm(w.date)));
+                        info.append(el('strong', '', w.name || 'Без імені'), el('span', '', w.items.map((i) => `${i.device} · ${i.duration} год`).join(' + ')));
+                        row.append(d, info, el('span', 'acc-chip ' + (w.notified ? 'ok' : 'wait'), w.notified ? 'Місце є, написали' : 'Чекає'));
+                        const acts = el('div', 'adm-acts');
+                        const i0 = w.items[0] || {}, pl = PLACES.find(([v]) => v.slice(0, 5).toLowerCase() === String(i0.device || '').slice(0, 5).toLowerCase());
+                        acts.appendChild(mkBtn('adm-btn', 'Записати', () => newBooking(w.name, w.phone, { date: w.date, time: w.time, what: pl && pl[0] })));
+                        if (w.username) { const a = el('a', 'adm-btn', 'Telegram'); a.href = 'https://t.me/' + encodeURIComponent(w.username); a.target = '_blank'; a.rel = 'noopener'; acts.appendChild(a); }
+                        if (w.phone) { const a = el('a', 'adm-btn', 'Подзвонити'); a.href = telHref(w.phone); acts.appendChild(a); }
+                        row.appendChild(acts);
+                        box.appendChild(row);
+                    });
+                    if (j.often.length) box.appendChild(panel('Найчастіше просять', el('p', '', 'За 90 днів: ' + j.often.map((x) => `${WD[x.day - 1]} ${x.time} (${timesWord(x.n)})`).join(', ') + '.')));
+                });
+            }
+
+            /* --- відгуки --- */
+            function loadReviews() {
+                fillBox($('adm-reviews'), '/api/admin/reviews', (j) => {
+                    const box = $('adm-reviews'), s = j.stats, k = el('div', 'st-kpi');
+                    [[s.avg === null ? '—' : String(s.avg).replace('.', ','), 'середня оцінка за 90 днів'], [s.rated, `оцінок із ${s.sent} запитів`], [s.good, 'добрих (4–5)'], [s.bad, 'поганих (1–3)']].forEach(([v, l]) => { const d = el('div'); d.append(el('b', '', String(v)), el('span', '', l)); k.appendChild(d); });
+                    box.appendChild(k);
+                    if (!j.reviews.length) { box.appendChild(el('p', 'acc-empty', 'Оцінок ще немає. Бот питає про гру за годину після оплати в клубі тих, хто увійшов через Telegram.')); return; }
+                    j.reviews.forEach((r) => {
+                        const row = el('article', 'acc-booking' + (r.rating <= 3 ? ' wait' : '')), info = el('div', 'acc-info'), h = el('strong');
+                        h.append(el('span', 'stars', '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating)), document.createTextNode(' '));
+                        h.appendChild(r.tail && r.tail.length === 9 ? mkBtn('adm-who', r.name || 'Клієнт', () => openClient(r.tail)) : document.createTextNode(r.name || 'Клієнт'));
+                        info.appendChild(h);
+                        if (r.comment) info.appendChild(el('span', 'adm-comment', r.comment));
+                        info.appendChild(el('span', '', [new Date(r.at).toLocaleDateString('uk-UA', { timeZone: 'Europe/Kyiv' }), r.note].filter(Boolean).join(' · ')));
+                        row.appendChild(info);
+                        box.appendChild(row);
+                    });
+                });
+            }
+
+            /* --- новини клієнтам --- */
+            function loadNews() {
+                fillBox($('adm-news'), '/api/admin/news', (j) => {
+                    const box = $('adm-news'), t = inp('textarea', '', { maxLength: 1500, placeholder: 'Наприклад: у суботу турнір з EA FC 26, приз 1000 грн. Записатися можна на сайті.' }), msg = msgLine(), f = el('div', 'adm-form');
+                    const test = mkBtn('adm-btn', 'Спершу собі', async () => { const r = await act('/api/admin/news', { text: t.value, test: true }, msg, test); if (r && r.data.success) setMsgEl(msg, 'Надіслано вам у Telegram. Перевірте, як виглядає.', true); });
+                    const go = mkBtn('adm-btn ok', 'Надіслати всім', async () => {
+                        if (t.value.trim().length < 5) return setMsgEl(msg, 'Напишіть текст новини.');
+                        if (!confirm(`Надіслати цю новину? Отримають: ${j.audience}. Повернути надіслане не можна.`)) return;
+                        const r = await act('/api/admin/news', { text: t.value }, msg, go);
+                        if (r && r.data.success) { t.value = ''; setMsgEl(msg, `Надсилаємо. Отримають: ${r.data.total}.`, true); }
+                    });
+                    go.disabled = !j.audience;
+                    f.append(fld('Текст', t, true), test, go, msg);
+                    box.appendChild(panel('Новина клієнтам', el('p', '', j.audience ? `Погодилися отримувати новини: ${j.audience}. Інші цього повідомлення не побачать.` : 'Поки ніхто не погодився отримувати новини. Клієнти вмикають їх самі: у кабінеті («Мої дані») або в застосунку («Профіль»).'), f));
+                    if (j.list.length) {
+                        box.appendChild(el('div', 'adm-sub', 'Надіслані'));
+                        j.list.forEach((x) => { const row = el('article', 'acc-booking'), info = el('div', 'acc-info'); info.append(el('span', 'adm-comment', x.text), el('span', '', `${new Date(x.at).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv' })} · ${x.by} · ${x.done ? `дійшло ${x.sent} з ${x.total}` : 'надсилається або перервалося'}`)); row.appendChild(info); box.appendChild(row); });
+                    }
+                });
+            }
+
+            /* --- тарифи --- */
+            function loadPricesTab() {
+                fillBox($('adm-p-box'), '/api/admin/prices', (j) => {
+                    const P = j.prices || { ps5: {} }, f = el('div', 'adm-form'), msg = msgLine(), I = {};
+                    [['ps5_1', 'PS5, 1 гравець', P.ps5.one], ['ps5_2', 'PS5, 2 гравці', P.ps5.two], ['vip', 'VIP кімната', P.vip], ['psvr2', 'PS VR2', P.psvr2], ['oculus', 'Oculus 2', P.oculus], ['vr', 'VR на день народження, з особи', P.vr]]
+                        .forEach(([k, l, v]) => { I[k] = inp('number', v, { min: 10, max: 5000, step: 10 }); f.appendChild(fld(l, I[k])); });
+                    const go = mkBtn('adm-btn ok', 'Зберегти ціни', async () => {
+                        const b = {}; Object.keys(I).forEach((k) => { b[k] = Number(I[k].value); });
+                        const r = await act('/api/admin/prices', b, msg, go);
+                        if (r && r.data.success) { setMsgEl(msg, 'Збережено. Нові ціни вже діють на сайті.', true); loadPrices(); }
+                    });
+                    f.append(go, msg);
+                    $('adm-p-box').appendChild(panel('Ціна за годину, грн', el('p', '', 'Діє на сайті та в нових бронюваннях. Уже зроблені броні лишаються за старою ціною. У програмі клубу тарифи міняються окремо.'), f));
+                });
+            }
+
+            /* --- акції --- */
+            function loadPromos() { fillBox($('adm-p-box'), '/api/admin/prices', drawPromos); }
+            function drawPromos(j) {
+                const box = $('adm-p-box'), live = (p) => p.on && (!p.until || p.until >= j.today);
+                box.textContent = '';
+                const bar = el('div', 'adm-filters');
+                bar.appendChild(mkBtn('adm-btn ok', '+ Нова акція', () => promoForm(null, bar)));
+                box.append(bar, el('p', 'acc-hint', 'Знижка діє на той час гри, що потрапляє в години акції. На день народження акції не діють. Каса в програмі клубу про акцію не знає: у броні буде підказка, а знижку зробіть у касі вручну.'));
+                if (!j.promos.length) box.appendChild(el('p', 'acc-empty', 'Акцій ще немає. Наприклад, −20% у будні з 10:00 до 15:00.'));
+                j.promos.forEach((p) => {
+                    const row = el('article', 'acc-booking'), d = el('div', 'acc-date'), info = el('div', 'acc-info'), acts = el('div', 'adm-acts'), msg = msgLine();
+                    d.append(el('b', '', `−${p.percent}`), el('span', '', '%'));
+                    info.append(el('strong', '', p.name), el('span', '', promoText(p)));
+                    const old = p.on && p.until && p.until < j.today;
+                    row.append(d, info, el('span', 'acc-chip ' + (live(p) ? 'ok' : 'done'), live(p) ? 'Діє' : old ? 'Закінчилась' : 'Вимкнена'));
+                    if (!old) acts.appendChild(mkBtn('adm-btn', p.on ? 'Вимкнути' : 'Увімкнути', async (e) => { const r = await act('/api/admin/promo/save', { ...p, on: !p.on }, msg, e.currentTarget); if (r && r.data.success) { loadPromos(); loadPrices(); } }));
+                    acts.append(mkBtn('adm-btn', 'Змінити', () => promoForm(p, row)), mkBtn('adm-btn no', 'Видалити', async (e) => { const b = e.currentTarget; if (!confirm(`Видалити акцію «${p.name}»?`)) return; const r = await act('/api/admin/promo/delete', { id: p.id }, msg, b); if (r && r.data.success) { loadPromos(); loadPrices(); } }));
+                    row.append(acts, msg);
+                    box.appendChild(row);
+                });
+            }
+            function promoForm(p, at) {
+                $('adm-p-box').querySelectorAll('.promo-f').forEach((x) => x.remove());
+                const v = p || { name: 'Тихі години', percent: 20, days: [1, 2, 3, 4, 5], from: '10:00', to: '15:00', until: '', what: 'all', on: true }, days = new Set(v.days);
+                const name = inp('text', v.name, { maxLength: 40 }), pc = inp('number', v.percent, { min: 1, max: 90 }), from = el('select'), to = el('select'), until = inp('date', v.until, { min: adm.today });
+                timeOptions(from, v.from); timeOptions(to, v.to);
+                if (![...to.options].some((o) => o.value === '22:00')) { const o = el('option', '', '22:00'); o.value = '22:00'; to.appendChild(o); to.value = v.to; }
+                const what = sel([['all', 'Усі ігри'], ['ps5', 'Лише PS5'], ['vr', 'Лише VR'], ['vip', 'Лише VIP']], v.what), dd = el('div', 'days'), msg = msgLine();
+                WD.forEach((w, i) => { const b = mkBtn('adm-pill', w, () => { if (days.has(i + 1)) days.delete(i + 1); else days.add(i + 1); b.setAttribute('aria-pressed', String(days.has(i + 1))); }); b.setAttribute('aria-pressed', String(days.has(i + 1))); dd.appendChild(b); });
+                const f = el('div', 'adm-form'), go = mkBtn('adm-btn ok', 'Зберегти', async () => {
+                    const r = await act('/api/admin/promo/save', { id: p ? p.id : 0, name: name.value, percent: Number(pc.value), days: [...days], from: from.value, to: to.value, until: until.value, what: what.value, on: v.on }, msg, go);
+                    if (r && r.data.success) { loadPromos(); loadPrices(); }
+                });
+                f.append(fld('Назва (її бачать клієнти)', name), fld('Знижка, %', pc), fld('На що', what), dd, fld('З', from), fld('До', to), fld('Діє до дати (порожньо: без кінця)', until, true), go, mkBtn('adm-btn', 'Закрити', () => box.remove()), msg);
+                const box = panel(p ? 'Змінити акцію' : 'Нова акція', f);
+                box.classList.add('promo-f');
+                at.after(box);
+                box.scrollIntoView({ block: 'center' });
+            }
+
+            /* --- подарункові сертифікати --- */
+            const certAmount = (c, n) => c.kind === 'sum' ? money(n) + ' грн' : `${n} год · ${c.kindName}`;
+            function certCard(c, note) {
+                const row = el('article', 'acc-booking' + (c.state === 'ok' ? '' : ' sel')), info = el('div', 'acc-info'), acts = el('div', 'adm-acts'), msg = msgLine(), dt = (x) => new Date(x).toLocaleDateString('uk-UA', { timeZone: 'Europe/Kyiv' });
+                const again = (x, t) => row.replaceWith(certCard(x, t));
+                info.append(el('span', 'ct-code', c.code), el('strong', '', certAmount(c, c.value) + (c.left !== c.value && c.left > 0 ? `, лишилось ${c.kind === 'sum' ? money(c.left) + ' грн' : c.left + ' год'}` : '')));
+                info.appendChild(el('span', '', [`№${c.id}, діє до ${dt(c.expiresAt)}`, c.note, 'створив(ла) ' + c.by].filter(Boolean).join(' · ')));
+                if (c.lastUse) info.appendChild(el('span', '', `Останнє списання: ${c.kind === 'sum' ? money(c.lastUse.value) + ' грн' : c.lastUse.value + ' год'}, ${dt(c.lastUse.at)}, ${c.lastUse.by || ''}`));
+                const st = { ok: ['ok', 'Діє'], used: ['done', 'Використано'], expired: ['wait', 'Термін вийшов'], void: ['wait', 'Скасовано'] }[c.state];
+                row.append(info, el('span', 'acc-chip ' + st[0], st[1]));
+                if (c.state === 'ok') {
+                    const n = inp('number', c.kind === 'sum' ? c.left : 1, { min: 1, max: c.left }), f = el('div', 'adm-form');
+                    f.hidden = true;
+                    const go = mkBtn('adm-btn ok', 'Списати', async () => { const r = await act('/api/admin/cert/use', { id: c.id, value: Number(n.value) }, msg, go); if (r && r.data.success) again(r.data.cert, 'Списано. Не забудьте врахувати це в касі клубу.'); });
+                    f.append(fld(c.kind === 'sum' ? 'Скільки гривень' : 'Скільки годин', n), go);
+                    acts.append(mkBtn('adm-btn', 'Використати', () => { f.hidden = !f.hidden; if (!f.hidden) n.focus(); }), mkBtn('adm-btn', 'Картинка', () => { const o = row.querySelector('.ct-img'); if (o) o.remove(); else certImage(c, row); }));
+                    row.append(acts, f);
+                }
+                if (c.lastUse && c.state !== 'void') acts.appendChild(mkBtn('adm-btn', 'Повернути списання', async (e) => { const b = e.currentTarget; if (!confirm('Повернути останнє списання на сертифікат?')) return; const r = await act('/api/admin/cert/undo', { id: c.id }, msg, b); if (r && r.data.success) again(r.data.cert, 'Повернуто.'); }));
+                if (c.state === 'ok') acts.appendChild(mkBtn('adm-btn no', 'Скасувати', async (e) => { const b = e.currentTarget; if (!confirm(`Скасувати сертифікат ${c.code}? Він більше не діятиме.`)) return; const r = await act('/api/admin/cert/void', { id: c.id }, msg, b); if (r && r.data.success) again({ ...c, state: 'void' }); }));
+                if (acts.children.length && !acts.parentNode) row.appendChild(acts);
+                row.appendChild(msg);
+                if (note) setMsgEl(msg, note, true);
+                return row;
+            }
+            // Картинка сертифіката: її можна зберегти й надіслати або надрукувати
+            async function certImage(c, at) {
+                try { await document.fonts.load('60px KogniGear', 'Подарунковий'); } catch (e) { /* намалюємо звичайним шрифтом */ }
+                const k = document.createElement('canvas'), x = k.getContext('2d'), sans = "'Noto Sans',Arial,sans-serif";
+                k.width = 1200; k.height = 675;
+                x.fillStyle = '#0b0b0b'; x.fillRect(0, 0, 1200, 675);
+                x.fillStyle = '#42BFDD'; x.beginPath(); x.moveTo(0, 430); x.lineTo(1200, 330); x.lineTo(1200, 675); x.lineTo(0, 675); x.fill();
+                x.fillStyle = '#BB1552'; x.beginPath(); x.moveTo(980, 0); x.lineTo(1200, 0); x.lineTo(1200, 180); x.fill();
+                x.fillStyle = '#42BFDD'; x.font = `700 28px ${sans}`; x.fillText('LEVEL VR CLUB', 70, 90);
+                x.fillStyle = '#FCEAD6'; x.font = "62px KogniGear,Arial"; x.fillText('ПОДАРУНКОВИЙ', 70, 180); x.fillText('СЕРТИФІКАТ', 70, 255);
+                x.fillStyle = '#fff'; x.font = `800 44px ${sans}`; x.fillText(c.kind === 'sum' ? `На ${money(c.value)} грн` : `${c.value} год гри: ${c.kindName}`, 70, 340);
+                x.fillStyle = '#000'; x.font = '700 72px ui-monospace,"DejaVu Sans Mono",Menlo,monospace'; x.fillText(c.code, 70, 535);
+                x.font = `600 27px ${sans}`; x.fillText(`Діє до ${new Date(c.expiresAt).toLocaleDateString('uk-UA', { timeZone: 'Europe/Kyiv' })}. Назвіть код адміністратору.`, 70, 590);
+                x.fillText('Калинівка, вул. Незалежності, 46 · 098 589 73 88', 70, 632);
+                const img = el('img', 'ct-img'); img.alt = 'Подарунковий сертифікат ' + c.code; img.src = k.toDataURL('image/png');
+                const a = el('a', 'ct-img adm-btn', 'Зберегти картинку'); a.href = img.src; a.download = `sertyfikat-${c.code}.png`; a.style.cssText = 'width:auto;flex:0 0 auto;display:inline-flex;align-items:center;min-height:44px';
+                at.querySelectorAll('.ct-img').forEach((n) => n.remove());
+                at.append(img, a);
+            }
+            function loadCerts() {
+                fillBox($('adm-p-box'), '/api/admin/certs', (j) => {
+                    const box = $('adm-p-box'), q = inp('text', '', { placeholder: 'ABCD-1234', maxLength: 12, autocomplete: 'off' }), found = el('div', 'acc-list'), cm = msgLine(), form = el('form', 'adm-form'), chk = el('button', 'adm-btn ok', 'Перевірити');
+                    chk.type = 'submit'; q.style.textTransform = 'uppercase';
+                    form.append(fld('Код із сертифіката', q), chk, cm);
+                    form.addEventListener('submit', async (e) => {
+                        e.preventDefault(); found.textContent = ''; setMsgEl(cm, '');
+                        if (!q.value.trim()) return;
+                        try { const r = await api('/api/admin/certs?code=' + encodeURIComponent(q.value)); if (authFail(r)) return; if (r.data.certs && r.data.certs[0]) found.appendChild(certCard(r.data.certs[0])); else setMsgEl(cm, 'Такого сертифіката немає. Перевірте код.'); } catch (x) { setMsgEl(cm, NO_NET); }
+                    });
+                    const kind = sel([['ps5_1', 'PS5, 1 гравець'], ['ps5_2', 'PS5, 2 гравці'], ['vr', 'VR-окуляри'], ['vip', 'VIP кімната'], ['sum', 'На суму, грн']], 'ps5_2'), val = inp('number', 1, { min: 1 }), mon = sel([[1, '1 місяць'], [3, '3 місяці'], [6, 'пів року'], [12, 'рік']], 6), note = inp('text', '', { maxLength: 120, placeholder: 'Хто купив, як оплатив' }), msg = msgLine(), f = el('div', 'adm-form'), list = el('div', 'acc-list');
+                    kind.addEventListener('change', () => { val.value = kind.value === 'sum' ? 500 : 1; });
+                    const go = mkBtn('adm-btn ok', 'Створити', async () => {
+                        const r = await act('/api/admin/cert/create', { kind: kind.value, value: Number(val.value), months: Number(mon.value), note: note.value }, msg, go);
+                        if (!r || !r.data.success) return;
+                        setMsgEl(msg, `Готово: код ${r.data.cert.code}. Картинку можна зберегти й надіслати.`, true); note.value = '';
+                        const e0 = list.querySelector('.acc-empty'); if (e0) e0.remove();
+                        const c = certCard(r.data.cert); list.prepend(c); certImage(r.data.cert, c);
+                    });
+                    f.append(fld('Що даруємо', kind), fld('Годин або гривень', val), fld('Діє', mon), fld('Нотатка для себе', note, true), go, msg);
+                    if (!j.certs.length) list.appendChild(el('p', 'acc-empty', 'Сертифікатів ще немає.'));
+                    j.certs.forEach((c) => list.appendChild(certCard(c)));
+                    box.append(panel('Перевірити код', form, found), panel('Новий сертифікат', f), el('div', 'adm-sub', 'Усі сертифікати'), list);
+                });
+            }
+
+            /* --- статистика --- */
+            function loadStats() {
+                fillBox($('adm-stats'), '/api/admin/stats', (j) => {
+                    const box = $('adm-stats'), mName = (m) => MONTHS_FULL[Number(m.slice(5)) - 1], dn = Number(j.today.slice(8)), k = el('div', 'st-kpi');
+                    const diff = (a, b) => { if (!b) return ['', a ? 'минулого місяця не було' : 'минулого місяця теж 0']; const p = Math.round((a - b) / b * 100); return [p > 0 ? 'up' : p < 0 ? 'down' : '', p === 0 ? 'як минулого місяця' : `${p > 0 ? '▲ +' : '▼ −'}${Math.abs(p)}% до минулого (${money(b)})`]; };
+                    [['n', 'бронювань'], ['money', 'грн за бронюваннями'], ['avg', 'грн, середня бронь'], ['clients', 'різних клієнтів'], ['fresh', 'з них нових']].forEach(([f, l]) => { const d = el('div'), x = diff(j.cur[f], j.prevSame[f]); d.append(el('b', '', money(j.cur[f])), el('span', '', l), el('span', x[0], x[1])); k.appendChild(d); });
+                    const nd = el('div'); nd.append(el('b', '', String(j.noshows)), el('span', '', 'не прийшли за 90 днів')); k.appendChild(nd);
+                    box.append(el('div', 'adm-day', `${mName(j.month)}, 1–${dn} число`), k, el('p', 'acc-hint', `Порівнюємо з тими самими днями минулого місяця. За весь ${mName(j.prev)}: ${money(j.prevFull.n)} бронювань на ${money(j.prevFull.money)} грн. Тут лише бронювання: ігор без броні та скасованих сайт не рахує.`));
+
+                    const max = Math.max(1, ...j.months.map((m) => m.money)), big = max >= 10000, bars = el('div', 'st-bars');
+                    j.months.forEach((m) => { const c = el('div'), i = el('i'); i.style.height = Math.round(m.money / max * 135) + 'px'; c.title = `${mName(m.m)}: ${m.n} бронювань, ${money(m.money)} грн`; c.append(el('b', '', big ? (m.money / 1000).toFixed(1).replace('.', ',') : money(m.money)), i, el('span', '', mName(m.m).slice(0, 3))); bars.appendChild(c); });
+                    box.appendChild(panel(`Сума бронювань за пів року, ${big ? 'тис. ' : ''}грн`, bars));
+
+                    const hm = Math.max(...j.heat.flat()), t = el('table', 'st-heat'), hr = el('tr'), say = el('p', '', '');
+                    say.setAttribute('role', 'status');
+                    hr.appendChild(el('th')); for (let h = 10; h < 22; h++) hr.appendChild(el('th', '', String(h))); t.appendChild(hr);
+                    const word = (d, h) => `${WD[d]} ${h + 10}:00–${h + 11}:00: ${String(j.heat[d][h]).replace('.', ',')} год гри на всіх місцях`;
+                    j.heat.forEach((r, d) => { const tr = el('tr'); tr.appendChild(el('th', '', WD[d])); r.forEach((v, h) => { const td = el('td'); if (v > 0) { const b = mkBtn('', '', () => { say.textContent = word(d, h); }); b.style.setProperty('--a', (0.15 + 0.85 * v / hm).toFixed(2)); b.title = word(d, h); b.setAttribute('aria-label', b.title); td.appendChild(b); } tr.appendChild(td); }); t.appendChild(tr); });
+                    const top = j.heat.flatMap((r, d) => r.map((v, h) => [v, d, h])).filter((x) => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 3);
+                    say.textContent = top.length ? 'Найбільше грають: ' + top.map(([, d, h]) => `${WD[d]} о ${h + 10}:00`).join(', ') + '. Натисніть на клітинку, щоб побачити число.' : 'За 90 днів бронювань ще немає.';
+                    box.appendChild(panel('Коли грають, за 90 днів', el('p', '', 'Що яскравіше, то більше зайнято.'), t, say));
+
+                    const H = [['PlayStation 5', j.hours.ps5], ['VR-окуляри', j.hours.vr], ['VIP кімната', j.hours.vip], ['Дні народження', j.hours.bday]].sort((a, b) => b[1] - a[1]), hx = Math.max(1, ...H.map((x) => x[1])), g = el('div', 'st-rows');
+                    H.forEach(([l, v]) => { const w = el('div'), i = el('i'); i.style.width = (v / hx * 100) + '%'; w.appendChild(i); g.append(el('span', '', l), w, el('b', '', String(Math.round(v * 10) / 10).replace('.', ',') + ' год')); });
+                    box.appendChild(panel('Що бронюють, за 90 днів', g));
+                });
+            }
 
             /* --- турніри й події --- */
             const evs = { list: null };
@@ -1813,7 +2237,9 @@
                 part.forEach((c) => {
                     const tr = el('tr', c.tail === adm.tail ? 'sel' : '');
                     tr.tabIndex = 0;
-                    tr.appendChild(el('td', '', c.name || 'Без імені'));
+                    const nm = el('td', '', c.name || 'Без імені');
+                    if (c.noshows) nm.appendChild(el('div', 'ns', 'не прийшов ' + timesWord(c.noshows)));
+                    tr.appendChild(nm);
                     tr.appendChild(el('td', '', c.phone));
                     const src = el('td'); src.appendChild(srcChip(c.source)); tr.appendChild(src);
                     tr.appendChild(el('td', '', String(c.visits) + (c.upcoming ? ` (+${c.upcoming})` : '')));
@@ -1829,6 +2255,7 @@
                     const left = el('div');
                     left.appendChild(el('strong', '', c.name || 'Без імені'));
                     left.appendChild(el('span', '', c.phone));
+                    if (c.noshows) left.appendChild(el('div', 'ns', 'не прийшов ' + timesWord(c.noshows)));
                     const right = el('i', '', `${c.visits} віз. · ${money(c.spent)} грн`);
                     card.appendChild(left);
                     card.appendChild(right);
@@ -1897,6 +2324,16 @@
                     cell(list.length ? ddmm(list[list.length - 1].date) + '.' + list[list.length - 1].date.slice(0, 4) : '—', 'перший візит');
                     cell(past.length ? ddmm(past[0].date) : '—', 'останній');
                     box.appendChild(kv);
+                    if (r.data.noshows) {
+                        const nr = el('div', 'adm-row');
+                        const nt = el('p', 'ns', 'Не прийшов: ' + timesWord(r.data.noshows));
+                        nr.append(nt, mkBtn('adm-btn', 'Зняти позначку', async (e) => {
+                            if (!confirm('Зняти всі позначки «не прийшов» із цього клієнта?')) return;
+                            const x = await act('/api/admin/noshow/clear', { tail }, null, e.currentTarget);
+                            if (x && x.data.success) { openClient(tail, true); loadAdmin(true); }
+                        }));
+                        box.appendChild(nr);
+                    }
 
                     box.appendChild(el('label', '', 'Історія'));
                     const hist = el('div', 'adm-hist');
@@ -2159,7 +2596,7 @@
             });
 
             function selectAdmTab(which) {
-                [['b', 'adm-b-panel'], ['h', 'adm-hall'], ['c', 'adm-clients'], ['e', 'adm-events'], ['g', 'adm-games']].forEach(([k, id]) => {
+                [['b', 'adm-b-panel'], ['h', 'adm-hall'], ['c', 'adm-clients'], ['p', 'adm-prices'], ['e', 'adm-events'], ['s', 'adm-stats'], ['g', 'adm-games']].forEach(([k, id]) => {
                     $('adm-tab-' + k).setAttribute('aria-selected', String(which === k));
                     show(id, which === k);
                 });
@@ -2167,8 +2604,10 @@
                 if (which === 'g' && !games.list) loadGames();
                 if (which === 'h') loadHall();
                 if (which === 'e') loadAdmEvents();
+                if (which === 'p') pView(adm.pv || 'price');
+                if (which === 's') loadStats();
             }
-            ['b', 'h', 'c', 'e', 'g'].forEach((k) => $('adm-tab-' + k).addEventListener('click', () => selectAdmTab(k)));
+            ['b', 'h', 'c', 'p', 'e', 's', 'g'].forEach((k) => $('adm-tab-' + k).addEventListener('click', () => selectAdmTab(k)));
 
             function showAdmin(user) {
                 adm.user = user;
@@ -2177,9 +2616,12 @@
                 $('adm-hello').textContent = 'Вітаю, ' + (user.name || 'адмін');
                 selectAdmTab('b');
                 renderDuty();
+                bView('list');
+                cView('list');
                 loadAdmin();
             }
             // Нові бронювання з'являються самі, поки панель відкрита
+            setInterval(() => { if (!$('acc-admin').hidden && !document.hidden && adm.bv === 'day' && !$('adm-b-panel').hidden && !document.querySelector('#adm-day .adm-form:not([hidden])')) loadDay(true); }, 60000);
             setInterval(() => { if (!$('acc-admin').hidden && !document.hidden && !document.querySelector('#acc-admin #adm-bookings .adm-form:not([hidden])')) loadAdmin(true); }, 60000);
             $('adm-logout').addEventListener('click', () => $('acc-logout').click());
 
