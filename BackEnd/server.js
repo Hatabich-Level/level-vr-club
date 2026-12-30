@@ -67,6 +67,12 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
 });
 app.use(cors({ origin: (origin, cb) => cb(null, isAllowedOrigin(origin)) }));
 app.use(express.json({ limit: '20kb' }));
+// Маніфест застосунку з новорічними іконками: у грудні на нього перемикає bg.js. Решта полів — зі звичайного
+app.get('/manifest-ny.webmanifest', async (req, res) => {
+  const m = JSON.parse(await require('fs').promises.readFile(path.join(__dirname, '../FrondEnd/manifest.webmanifest'), 'utf8'));
+  m.icons.forEach((i) => { i.src = i.src.replace('/icons/', '/icons/ny/'); });
+  res.type('application/manifest+json').send(JSON.stringify(m));
+});
 // Картинки й шрифти браузер тримає тиждень; HTML, CSS і JS щоразу звіряє з сервером (ETag)
 app.use(express.static(path.join(__dirname, '../FrondEnd'), {
   setHeaders(res, filePath) {
