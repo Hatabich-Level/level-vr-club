@@ -36,7 +36,7 @@
     document.head.appendChild(st);
     const d = document.createElement('div');
     d.id = 'lvl-install';
-    d.innerHTML = '<div class="r"><img src="/icons/icon-192.png" alt=""><div><div style="font-weight:700;font-size:17px">Level VR Club</div><div style="color:#9aa;font-size:13px">застосунок клубу</div></div></div>' + html +
+    d.innerHTML = '<div class="r"><img src="/icons/icon-192.png?v=2" alt=""><div><div style="font-weight:700;font-size:17px">Level VR Club</div><div style="color:#9aa;font-size:13px">застосунок клубу</div></div></div>' + html +
       '<button class="n" type="button">Не зараз</button>';
     document.body.appendChild(d);
     d.querySelector('.n').onclick = () => { try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {} d.remove(); };

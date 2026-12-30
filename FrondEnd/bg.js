@@ -131,7 +131,7 @@
     });
     const i = document.querySelector('link[rel="icon"]'); if (i) i.href = '/images/favicon-ny.svg';
     // Іконка застосунку на головному екрані телефона (iPhone бере першу, Android — з маніфесту)
-    const a = document.querySelector('link[rel="apple-touch-icon"]'); if (a) a.href = '/icons/ny/apple-touch-icon.png';
+    const a = document.querySelector('link[rel="apple-touch-icon"]'); if (a) a.href = '/icons/ny/apple-touch-icon.png?v=2';
     const m = document.querySelector('link[rel="manifest"]'); if (m) m.href = '/manifest-ny.webmanifest';
   };
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', put) : put();
