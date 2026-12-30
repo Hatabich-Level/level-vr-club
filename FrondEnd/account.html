@@ -267,6 +267,15 @@
             #acc-admin .adm-src{border-radius:7px}
             @media (max-width:600px){#acc-admin .acc-hero.adm{padding:20px}#acc-admin .adm-stat{padding:12px 14px}#acc-admin .adm-stat b{font-size:28px}#acc-admin .adm-stat span{letter-spacing:.5px;font-size:11px;hyphens:auto}#acc-admin .acc-name{font-size:24px}}
 
+            .rd-list{display:flex;flex-direction:column;gap:10px}
+            #rd-msg:empty{display:none}
+            .rd-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#0c0c0c;border:1px solid #333;border-left:3px solid #42BFDD;padding:14px 16px}
+            .rd-info{flex:1 1 180px;min-width:0;display:flex;flex-direction:column;gap:3px}
+            .rd-info strong{font-size:15px;color:#fff}.rd-info span{font-size:13px;line-height:1.45;color:#A9B4BC}
+            .rd-row select{min-height:44px;padding:0 10px;background:#070A0D;border:1px solid #2A3A42;color:#fff;font:16px 'Noto Sans',sans-serif;color-scheme:dark}
+            .rd-row .acc-save{margin:0;padding:0 24px}
+            .rd-need{font-size:14px;color:#A9B4BC}
+            .rd-code{font:700 22px ui-monospace,'Roboto Mono',monospace;letter-spacing:3px;color:#00FF88}
             /* --- кабінет клієнта: у стилі головного екрана (коса лінія, зрізані кути, малинові кнопки) --- */
             #acc-cabinet .acc-hero{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0;align-items:center;background:#0b0b0b;border:0;padding:0 0 0 36px;clip-path:polygon(24px 0,100% 0,100% calc(100% - 24px),calc(100% - 24px) 100%,0 100%,0 24px)}
             #acc-cabinet .acc-hero-main{padding:36px 0}
@@ -407,10 +416,15 @@
                     <div class="acc-list" id="acc-upcoming" role="tabpanel" aria-labelledby="acc-tab-up"></div>
                     <div class="acc-list" id="acc-past" role="tabpanel" aria-labelledby="acc-tab-past" hidden></div>
                     <div class="acc-list" id="acc-bonus" role="tabpanel" aria-labelledby="acc-tab-bonus" hidden>
+                        <div class="bn-sub" id="rd-title" hidden>Обміняти на гру</div>
+                        <div class="rd-list" id="rd-list"></div>
+                        <p class="acc-msg" id="rd-msg" role="status" aria-live="polite" style="text-align:left"></p>
+                        <div class="bn-sub" id="vc-title" hidden>Мої години</div>
+                        <div class="rd-list" id="vc-list"></div>
                         <div class="bn-sub">Як працюють бонуси</div>
                         <div class="bn-rules">
                             <div><b id="bn-r-percent">15%</b><span>від суми, сплаченої грошима, повертається балами</span></div>
-                            <div><b id="bn-r-share">від 500</b><span>балів — обмін на годину гри (у застосунку, вкладка «Бали»)</span></div>
+                            <div><b id="bn-r-share">від 500</b><span>балів — обмін на годину гри</span></div>
                             <div><b id="bn-r-ref">+50</b><span>тобі й другу, коли він прийде на першу гру</span></div>
                         </div>
                         <p class="acc-hint" id="bn-rules-more"></p>
@@ -864,7 +878,7 @@
                 $('acc-phone').value = user.phone || '';
                 $('acc-count').textContent = '0';
                 $('acc-count-sub').textContent = '';
-                selectTab('up');
+                selectTab(location.hash === '#bonus' ? 'bonus' : 'up');
                 setMsg('acc-profile-msg', user.phone ? '' : 'Додайте телефон, і він сам підставлятиметься у бронювання.');
                 loadBookings();
                 loadBonus();
@@ -963,6 +977,53 @@
                 if (list.length && location.hash === '#events' && !note) box.scrollIntoView({ block: 'center' });
             }
 
+            // Обмін балів на години гри: ті самі правила, що й у застосунку, рахує все сервер
+            function renderRewards(d) {
+                const hours = (n) => n === 1 ? '1 година' : n + ' години';
+                const list = $('rd-list'), vouchers = d.vouchers || [];
+                const rewards = (d.rewards || []).slice().sort((a, b) => a.points - b.points);
+                list.textContent = '';
+                show('rd-title', rewards.length > 0);
+                rewards.forEach((rw) => {
+                    const row = el('div', 'rd-row'), info = el('div', 'rd-info');
+                    info.append(el('strong', '', rw.label), el('span', '', `${rw.points} балів`));
+                    row.appendChild(info);
+                    const max = Math.min((d.rules && d.rules.maxHours) || 1, Math.floor(d.balance / rw.points));
+                    if (max < 1) { row.appendChild(el('span', 'rd-need', `Ще ${rw.points - d.balance} балів`)); list.appendChild(row); return; }
+                    const sel = el('select');
+                    sel.setAttribute('aria-label', 'Скільки годин: ' + rw.label);
+                    for (let n = 1; n <= max; n++) { const o = el('option', '', `${hours(n)} · ${rw.points * n}`); o.value = String(n); sel.appendChild(o); }
+                    if (max > 1) row.appendChild(sel);
+                    const btn = el('button', 'acc-save', 'Обміняти');
+                    btn.type = 'button';
+                    btn.addEventListener('click', async () => {
+                        const n = Number(sel.value), what = rw.label.replace(/^1 година/, hours(n));
+                        if (!confirm(`Обміняти ${rw.points * n} балів на «${what}»?`)) return;
+                        list.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+                        setMsg('rd-msg', 'Обмінюємо...');
+                        try {
+                            const r = await api('/api/bonus/redeem', { method: 'POST', body: { kind: rw.kind, hours: n } });
+                            if (r.status === 401) { LevelAuth.setToken(''); return showLogin('Сесія закінчилась. Увійдіть ще раз.'); }
+                            if (r.data.success) setMsg('rd-msg', `Готово! Ваш код: ${r.data.voucher.code}. Покажіть його або назвіть телефон адміністратору.`, true);
+                            else setMsg('rd-msg', r.data.message || 'Не вдалося обміняти.');
+                        } catch (e) { setMsg('rd-msg', 'Немає відповіді від сервера. Перевірте «Мої години», перш ніж пробувати ще раз.'); }
+                        await loadBonus();
+                        list.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+                    });
+                    row.appendChild(btn);
+                    list.appendChild(row);
+                });
+                const mine = $('vc-list');
+                mine.textContent = '';
+                show('vc-title', vouchers.length > 0);
+                vouchers.forEach((v) => {
+                    const row = el('div', 'rd-row'), info = el('div', 'rd-info');
+                    info.append(el('strong', '', v.label), el('span', '', `Діє до ${longDate(v.expiresAt)}. Назвіть адміністратору телефон або код. Не використаєте вчасно — бали повернуться.`));
+                    row.append(info, el('b', 'rd-code', v.code));
+                    mine.appendChild(row);
+                });
+            }
+
             async function loadBonus() {
                 try {
                     const r = await api('/api/bonus');
@@ -987,6 +1048,7 @@
                         aw.appendChild(c);
                     });
                     aw.hidden = !aw.children.length;
+                    renderRewards(d);
                     renderTxList($('bn-history'), d.history, 'Поки що руху балів немає. Перші бали прийдуть після гри.');
 
                     $('bn-ref-text').textContent = '';

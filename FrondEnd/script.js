@@ -719,7 +719,14 @@ async function refreshBonusBox(force) {
   const earn = Math.floor((total - use) * bonusInfo.percent / 100);
   if (earn > 0) box.appendChild(mk('div', 'bonus-earn', `🎁 За цю гру повернеться +${pts(earn)} після візиту`));
   if (bonusInfo.vouchers.length) box.appendChild(mk('div', 'bonus-earn', `🎟 У тебе є обміняна година (${bonusInfo.vouchers.map((v) => v.label).join(', ')}) — назви адміну телефон, і її спишуть`));
-  else if (bonusInfo.balance >= bonusInfo.minReward) box.appendChild(mk('div', 'bonus-earn', `💎 У тебе ${pts(bonusInfo.balance)} — можна обміняти на годину гри в застосунку (вкладка «Бали»)`));
+  else if (bonusInfo.balance >= bonusInfo.minReward) {
+    const line = mk('div', 'bonus-earn', `💎 У тебе ${pts(bonusInfo.balance)} — `);
+    const link = mk('a', '', 'обміняти на годину гри');
+    link.href = 'account.html?view=client#bonus'; // view=client: щоб і адмін потрапив у свій кабінет, а не в панель
+    link.style.cssText = 'color:inherit;text-decoration:underline';
+    line.appendChild(link);
+    box.appendChild(line);
+  }
   if (!box.childNodes.length) return hide();
   box.hidden = false;
 }
