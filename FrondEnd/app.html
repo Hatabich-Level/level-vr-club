@@ -7,7 +7,7 @@
 <meta name="description" content="Застосунок Level VR Club: бронювання, бали і нагадування перед грою.">
 <link rel="icon" href="images/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#05060a">
+<meta name="theme-color" content="#050505">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Level VR">
@@ -111,21 +111,50 @@ h1{font-family:KogniGear,var(--font);font-weight:400;font-size:25px;letter-spaci
 .hsel button b{font-size:14px}.hsel button span{font-family:var(--mono);color:var(--pl);font-size:12px}.hsel button.on{border-color:var(--pl);box-shadow:0 0 0 1px var(--pl),0 0 16px rgba(255,0,128,.35)}.hsel button.no{opacity:.45}
 .btn[disabled]{opacity:.45;box-shadow:none}
 
-/* ===== Стиль A «Скло»: напівпрозорі картки, кольорові плями на фоні, звичайні заголовки ===== */
-:root{--bg:#0b0d14;--card:rgba(255,255,255,.06);--line:rgba(255,255,255,.10);--r:24px;--c:#7ae8ff;--pl:#ff7ab8}
-body:before{background:radial-gradient(80% 50% at 100% 0,rgba(255,0,128,.35),transparent 70%),radial-gradient(70% 45% at 0 20%,rgba(0,200,255,.28),transparent 70%),radial-gradient(70% 40% at 60% 100%,rgba(122,0,255,.3),transparent 70%);-webkit-mask:none;mask:none}
-.card{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 8px 30px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.08)}
-.card.pk{background:rgba(255,80,160,.10);border-color:rgba(255,120,180,.25)}
-h1{font-family:var(--font);font-weight:800;text-transform:none;letter-spacing:0;font-size:30px;color:#fff;text-shadow:none}
-.lbl{letter-spacing:.06em;text-transform:none;font-size:13px;font-weight:700;color:#cfe9ff}.lbl:before{content:""}
-.hero{background:linear-gradient(135deg,rgba(0,220,255,.7),rgba(255,0,140,.7))}.hero>.in{background:rgba(14,16,26,.88)}
-.hero .t{text-shadow:none}.cd span{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12)}
-.tab{border-radius:30px;background:rgba(30,32,44,.6);border-color:rgba(255,255,255,.12)}.tab .ind{border-radius:24px;background:rgba(255,255,255,.16);box-shadow:none}
-.free span{border-color:rgba(122,255,190,.3);background:rgba(122,255,190,.06)}
-.btn{border-radius:20px;letter-spacing:.02em;text-transform:none}
-.sheet .box,#sheetBox{background:rgba(22,24,36,.92);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
-.rc,.vch,.hsel button{backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}.rc{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.1);border-radius:20px}
-.h2s{font:800 18px var(--font);letter-spacing:0;text-transform:none;color:#fff}
+/* ===== Стиль сайту: чорне тло з кнопками геймпада, бірюзовий #42BFDD, малиновий #BB1552, кремовий #FCEAD6, зрізані кути ===== */
+:root{--bg:#050505;--card:rgba(11,11,11,.93);--line:#26363d;--r:0px;--c:#42BFDD;--c2:#42BFDD;--p:#BB1552;--v:#BB1552;--pl:#ff6f9c;--cream:#FCEAD6;--mut:#A9B4BC;--grad:#BB1552;
+ --font:"Noto Sans",Roboto,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;--mono:var(--font);--kg:KogniGear,var(--font);
+ --cut:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%);--cut2:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+#particles-js{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.6}
+body{background:none}body:before{display:none}
+*,*:before,*:after{border-radius:0!important}.sw i,.sw i:before,.tg,.tg:after{border-radius:20px!important}
+:focus-visible{outline:2px solid var(--cream);outline-offset:2px}
+.hd{padding:8px 18px 2px}.hd a{border:0;background:none;width:64px;justify-content:flex-start}.hd svg{width:60px;height:38px}
+.hello{font-size:13px;text-transform:none;letter-spacing:0}
+h1{font:400 clamp(24px,7.6vw,31px)/1.15 var(--kg);letter-spacing:.02em;text-transform:uppercase;color:#fff;text-shadow:0 0 16px rgba(66,191,221,.75);margin:18px 18px 8px}
+.card,.rc,.vch{border:0;border-left:3px solid var(--c);background:var(--card);clip-path:var(--cut)}
+.card.pk{border-color:var(--p);background:linear-gradient(rgba(187,21,82,.16),rgba(187,21,82,.16)),var(--card)}
+.lbl{letter-spacing:.06em;text-transform:none;font-size:14px;font-weight:700;color:var(--c)}.lbl:before{content:""}
+/* цифри — звичайним шрифтом: у KogniGear «8» схожа на «6» */
+.big{font:800 30px/1.1 var(--font)}.pk .big{font:800 40px/1.1 var(--font);color:var(--cream);text-shadow:none}
+.cnt{text-shadow:none}
+.btn{background:var(--p);color:var(--cream);font:700 16px var(--font);letter-spacing:.04em;text-transform:none;box-shadow:none;clip-path:var(--cut2)}
+.btn:active{background:#d61c61}.btn.c{clip-path:none;border-color:var(--c)}
+.b2,.b2.pk{padding:10px 14px;border-color:#3c5862;background:#10181c;color:#fff}.b2.pk{border-color:var(--p)}.b2.r{border-color:#7a2443;background:#170b10;color:#ff8fb1}
+.b2:active{border-color:var(--c)}
+/* наступна гра — бірюзова, як перший екран сайту */
+.hero{padding:0;border:0;background:var(--c);clip-path:polygon(20px 0,100% 0,100% calc(100% - 20px),calc(100% - 20px) 100%,0 100%,0 20px)}.hero>.in{background:none;padding:18px 18px 20px}
+.hero .k{color:#04161c;letter-spacing:.04em;font-size:14px;text-transform:none}.hero .t{font:800 50px/1.1 var(--font);letter-spacing:-.01em;color:#000;text-shadow:none}.hero .tag{border-color:#04161c;color:#04161c;font-weight:700}.hero .s{color:#04161c;font-weight:600}
+.cd span{border:0;background:#04161c;color:var(--cream);font-weight:700}.cd small{color:#A9C7D1;letter-spacing:.04em}
+.hero .b2{border-color:#04161c;background:#04161c;color:#fff}.hero .b2.r{background:none;color:#04161c}
+/* нижнє меню: форма застосунку (плаваюча заокруглена панель), кольори сайту */
+.tab{border-radius:30px!important;border-color:rgba(66,191,221,.45);background:rgba(11,11,11,.9);box-shadow:0 8px 24px rgba(0,0,0,.55)}
+.tab .ind{border-radius:24px!important;background:var(--p);box-shadow:none}
+.tab a{border-radius:24px!important;color:var(--mut)}.tab a.on{color:#fff}
+.toast{background:#0b0b0b;box-shadow:none}
+.free span{border-color:#2c5a49;background:#0c1713}.free span.z{color:#8b979f}.free span.w{border-color:#5c4a22;background:#17130a;color:#ffc857}
+.seg{border-color:var(--line);background:#0b0b0b;padding:0}.seg button{color:var(--mut);padding:12px 4px}.seg button.on{background:var(--p);color:var(--cream)}
+.sw input:checked+i{background:var(--p)}.tg:checked{background:var(--p)!important}
+.sheet>div,.sheet .box,#sheetBox{background:#0b0b0b;border:0;border-top:3px solid var(--c);clip-path:polygon(20px 0,100% 0,100% 100%,0 100%,0 20px)}
+.inp{background:#10181c;border:1px solid var(--line);border-left:3px solid var(--c)}
+.rc .ic{background:#10252c;color:var(--c)}.rc .pts,.tiles b.p{color:var(--cream)}.rc button{background:var(--p);color:var(--cream)}.rc button[disabled]{background:#1a2227;color:#93a0a8}
+.rbar i{background:var(--p)}.vch{border-color:var(--p);background:linear-gradient(rgba(187,21,82,.14),rgba(187,21,82,.14)),var(--card)}
+.tiles div,.ev .kv div,.pl{border-color:var(--line);background:#10181c}.tiles b,.pl .t,.bkt .tm b,.ev .when,.ev.pk .when{text-shadow:none}.tiles span,.ev .kv span{letter-spacing:0;text-transform:none;font-size:12px}
+.pl.busy{box-shadow:none}.pwr{background:var(--p)}.pwr>span{background:#170b10}.bkt .tm{background:#10181c;border-color:var(--line)}
+.hsel button{background:#10181c;border-color:var(--line)}.hsel button span{color:var(--c)}.hsel button.on{border-color:var(--p);background:var(--p);box-shadow:none}.hsel button.on span{color:var(--cream)}
+.h2s{font:400 20px var(--kg);letter-spacing:.02em;text-transform:uppercase;color:#fff;margin-top:24px}
+.sk{background:linear-gradient(90deg,#0b0b0b,#18242a,#0b0b0b);background-size:200% 100%}
+@media (prefers-reduced-motion:reduce){.pg.on,.sheet>div,.sk,.tab .ind{animation:none;transition:none}}
 .trg{display:flex;gap:10px;overflow-x:auto;padding:4px 2px 10px;-webkit-overflow-scrolling:touch}.trc{display:flex;flex-direction:column;flex:0 0 148px}.trc>i{font:600 11px var(--font);color:var(--mut);text-align:center;font-style:normal}.trc>div{flex:1;display:flex;flex-direction:column;justify-content:space-around}
 .trm{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:rgba(255,255,255,.05);margin:5px 0}.trm.on{border-color:#ffc857}.trm.f{border-color:var(--c)}.trm.hid{visibility:hidden}.trm b,.trm span{display:block;padding:8px 10px;font:600 13px var(--font);min-height:35px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.trm>:last-child{border-top:1px solid var(--line)}.trm span{color:var(--mut);font-weight:400;font-size:11.5px}.trm .w{background:rgba(46,240,143,.15);color:#7ff0b5}.trm .l{opacity:.45;text-decoration:line-through}.trm .me{color:var(--c)}
 .trn{border:1px solid #ffc857;border-radius:18px;padding:12px;margin-top:10px;background:rgba(255,200,87,.07)}.trn.me{border-color:var(--c);background:rgba(122,232,255,.1)}.trn .vs{display:flex;gap:8px;align-items:center;margin-top:8px}.trn .vs>*{min-width:0}.trn .vs button,.trn .vs b{flex:1;text-align:center;font:700 17px var(--font);overflow-wrap:anywhere}.trn .vs button{padding:15px 6px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.1);color:inherit;cursor:pointer}.trn .vs button:active{background:rgba(46,240,143,.3)}.trn .vs small{color:var(--mut)}
@@ -139,6 +168,7 @@ h1{font-family:var(--font);font-weight:800;text-transform:none;letter-spacing:0;
 </style>
 </head>
 <body>
+<div id="particles-js"></div>
 <div class="wrap">
   <div class="hd">
     <a href="/" aria-label="Сайт клубу"><svg viewBox="0 0 128 80" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M102.267 34.1188L110.119 37.918L114.045 45.518V63.5037L110.119 71.1037L102.267 74.903H76.2995L72.5754 71.2989C71.5873 70.3425 70.2467 69.8054 68.8492 69.8054H59.156C57.7581 69.8054 56.418 70.3425 55.4298 71.2989L51.7057 74.903H25.7382L17.8865 71.1037L13.9602 63.5037V45.518L17.8865 37.918L25.7382 34.1188H102.267ZM103.511 29.0222H24.494L13.9591 34.1198L8.69165 44.3155V64.7068L13.9591 74.9025L24.494 80.0001H53.8886L59.156 74.9025H68.8492L74.1167 80.0001H103.511L114.046 74.9025L119.314 64.7068V44.3155L114.046 34.1198L103.511 29.0222Z" fill="#EEEEEE"/><path d="M65.5328 3.82318C67.9785 3.82318 71.8617 3.89452 76.4739 4.23541C81.8909 4.63541 86.9993 5.30701 91.6563 6.23134C97.4968 7.39057 102.584 8.94115 106.775 10.8397C111.539 12.9977 115.158 15.6122 117.533 18.611C117.977 19.1725 118.4 19.7457 118.801 20.3292C116.062 18.1763 112.778 16.3297 108.955 14.7969C98.7294 10.6966 84.0506 8.51159 64.0801 8.1172C64.0532 8.11669 64.0263 8.11618 63.9995 8.11618C63.9726 8.11618 63.9457 8.11618 63.9189 8.1172C43.9483 8.51159 29.2695 10.6966 19.0438 14.7969C15.2212 16.3297 11.9369 18.1768 9.19838 20.3297C9.59871 19.7457 10.0212 19.173 10.4663 18.6115C12.8403 15.6127 16.4596 12.9982 21.2235 10.8403C25.4158 8.94115 30.5026 7.39057 36.3432 6.23185C41.0007 5.30752 46.1091 4.63592 51.5261 4.23592C56.1388 3.89503 60.022 3.82369 62.4677 3.82369C62.9776 3.82369 63.4754 3.82675 63.9468 3.83287C63.9647 3.83287 63.9826 3.83287 64.0005 3.83287C64.0184 3.83287 64.0353 3.83287 64.0527 3.83287C64.5257 3.82675 65.0235 3.82369 65.5323 3.82369M65.5318 0C64.9429 0 64.4288 0.00407643 64 0.00968153C63.5707 0.00407643 63.0577 0 62.4682 0C52.2599 0 19.2735 1.20153 7.32896 16.2869C-6.35644 33.5715 2.73309 54.8031 5.87566 57.8431C5.91938 57.8854 5.97311 57.9282 6.03737 57.972V46.5345C4.0173 44.1819 2.73731 39.9975 3.48845 36.32C6.80168 20.0912 25.5228 12.6996 64 11.9399C102.477 12.6996 121.198 20.0912 124.512 36.32C125.262 39.9975 123.983 44.1819 121.963 46.5345V57.972C122.027 57.9282 122.081 57.8854 122.124 57.8431C125.267 54.8026 134.356 33.5715 120.671 16.2869C108.726 1.20051 75.738 0 65.5318 0Z" fill="#EEEEEE"/><path d="M85.0725 22.6573H42.9275L32.3926 26.479H95.6074L85.0725 22.6573Z" fill="#EEEEEE"/><path d="M85.6002 43.2942L82.6288 51.1923H96.851L94.3584 57.8165H80.1363L77.1649 65.7146H91.387L88.8945 72.3388H77.3898L77.325 72.2762L74.4364 69.4823C73.6536 68.7251 72.735 68.1462 71.7341 67.7666C71.0936 67.5241 70.4194 67.363 69.7246 67.2897L70.3172 65.7146L81.2451 36.67H101.646L102.212 36.9437L99.8224 43.2942H85.6002Z" fill="#EEEEEE"/><path d="M100.078 65.7147H109.033L107.629 69.4451L101.647 72.3389H90.7382L93.2307 65.7147L103.772 37.6984L108.157 39.8196L109.121 41.6831L100.078 65.7147Z" fill="#EEEEEE"/><path d="M58.2758 67.2902C57.6268 67.359 56.9958 67.5047 56.3937 67.7218C55.3455 68.0993 54.3842 68.694 53.5693 69.4823L50.7833 72.1768L50.6158 72.3388H39.1054L36.6128 65.7146L25.7887 36.9462L26.3592 36.67H46.7548L49.2473 43.2942H35.0252L37.9966 51.1923H52.2187L54.7113 57.8165H40.4891L43.4605 65.7146H57.6827L58.2758 67.2902Z" fill="#EEEEEE"/><path d="M37.2618 72.3388H26.3592L20.3695 69.442L16.5928 59.4043V46.1177L17.6626 44.0479L25.8145 65.7146H34.7692L37.2618 72.3388Z" fill="#EEEEEE"/><path d="M79.4015 36.67L68.4736 65.7146L67.8984 67.2433H60.1015L59.5263 65.7146L48.5984 36.67H55.4461L63.9999 59.4043L72.5538 36.67H79.4015Z" fill="#EEEEEE"/></svg></a>
@@ -211,6 +241,7 @@ h1{font-family:var(--font);font-weight:800;text-transform:none;letter-spacing:0;
 </nav>
 <div class="toast" id="toast"></div>
 
+<script src="/bg.js"></script>
 <script src="/tour.js?v=1"></script>
 <script>
 const API = 'https://level-vr-club.onrender.com';
