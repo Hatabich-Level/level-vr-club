@@ -1,8 +1,8 @@
 {
- "version": "1.21.41",
- "file": "/updates/PSClub-Update-1.21.41.exe",
- "sha256": "fd09d2ae19296e54ef442fa6ef2300876d34b243b0fab57d9d964dcf60952062",
- "size": 453245,
- "sig": "brS/1pNY4pkPBBnq3792sQd2UXfPqvjxzKNly7Sp/7JTLTPERSH3CB7dJ9dq/KawaF/ZTL8hRZqp5jurN979AQ==",
- "notes": "Виправлення оплати: «Не той спосіб» тепер дає вибрати — усе готівкою, усе карткою або частинами, і бачить передоплату. На безкоштовному тарифі «Адмін» немає сеансу «на суму»."
+ "version": "1.21.42",
+ "file": "/updates/PSClub-Update-1.21.42.exe",
+ "sha256": "263c8b2bd517ea6b5f1eb4f475e2b4dde3e1a0be3d0c68260336b05c58961b0a",
+ "size": 455126,
+ "sig": "e4gTZ+UP6XTLv0UwlFWpIhj1MA6zDaCPrWBUAonX5OR85HMc/cQ8wFEY8dcGns0BUOpcsnk9uXn6AghBdbClCA==",
+ "notes": "Кнопка «Зіграли»: бали за гру одразу з програми. Видно, яку приставку клієнт обрав на сайті."
 }

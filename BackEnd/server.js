@@ -3629,7 +3629,7 @@ app.get('/api/club/bookings', async (req, res) => {
     // isTest: програма не чіпає такі броні автоскасуванням «не прийшов»
     const holds = (await eventHolds(pool, date, to, 0, true)).map((e) => ({ ...holdOut(e), isTest: true }));
     res.json({
-      success: true, date,
+      success: true, date, percent: BONUS.percent,
       bookings: [...r.rows.map(adminBooking), ...holds].sort((x, y) => (x.date + x.time < y.date + y.time ? -1 : x.date + x.time > y.date + y.time ? 1 : 0))
         .map((b) => ({ ...b, items: b.items.map((i) => ({ ...i, device: devName(i), kinds: clubItemKinds(i), units: classifyItem(i) })) }))
     });
@@ -4149,7 +4149,7 @@ adminRoute('post', '/api/admin/noshow/clear', async (req, res, account, b) => {
 });
 
 // «Зіграли»: адмін підтверджує гру, і бали приходять одразу. id — гра за бронею, phone — гра без броні
-adminRoute('post', '/api/admin/game/played', async (req, res, account, b) => {
+async function gamePlayed(res, who, b) {
   const id = Number(b.id) || 0, paidIn = Number(b.paid);
   if (!Number.isInteger(id) || id < 0) return res.status(400).json({ success: false, message: 'Некоректне бронювання.' });
   if (!Number.isInteger(paidIn) || paidIn < 1 || paidIn > 50000) return res.status(400).json({ success: false, message: 'Вкажіть, скільки гривень заплатили.' });
@@ -4182,9 +4182,21 @@ adminRoute('post', '/api/admin/game/played', async (req, res, account, b) => {
   } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; } finally { db.release(); }
   const balance = await bonusBalance(pool, u.id);
   res.json({ success: true, got, balance, name: u.name || '' });
-  tellGroup(`🎮 ${bk ? `#${id} ` : ''}${u.name || 'Клієнт'} — зіграли, ${paidIn} грн, +${got} балів. Підтвердив ${adminWho(account)}`);
+  tellGroup(`🎮 ${bk ? `#${id} ` : ''}${u.name || 'Клієнт'} — зіграли, ${paidIn} грн, +${got} балів. Підтвердив ${who}`);
   if (got > 0) notes.push([u, `🎁 +${got} балів за гру в LEVEL VR CLUB. На рахунку: ${balance} балів.`]);
   for (const [user, text] of notes) await tellUser(user, text);
+}
+adminRoute('post', '/api/admin/game/played', (req, res, account, b) => gamePlayed(res, adminWho(account), b));
+// Те саме з програми клубу
+app.post('/api/club/game/played', async (req, res) => {
+  try {
+    if (!clubKeyOk(req, res)) return;
+    const b = req.body && typeof req.body === 'object' ? req.body : {};
+    await gamePlayed(res, `${cleanText(b.admin, 40) || 'адмін'} (програма клубу)`, b);
+  } catch (e) {
+    console.error('club/game/played:', e.message);
+    if (!res.headersSent) res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
 });
 
 /* --- ціни й акції --- */
