@@ -678,7 +678,7 @@ function renderCart() {
     
     if (cart.length === 0) {
         const message = getRandomEmptyMessage();
-        container.innerHTML = `<p class="empty-msg">${message}</p>`;
+        container.innerHTML = `<p class="empty-msg">${message}</p><a class="cart-help" href="index.html?help=1">Допоможіть забронювати</a>`;
         if(countEl) { countEl.innerText = '0'; countEl.style.display = 'none'; }
         if(totalEl) totalEl.innerText = '0 грн';
         if(bookingTotal) bookingTotal.innerText = '0';

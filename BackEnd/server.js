@@ -3768,31 +3768,37 @@ app.post('/api/club/client/note', async (req, res) => {
 });
 
 // Вільний час на день для «Швидкої броні» в програмі: кожні 30 хв — можна чи ні
-app.post('/api/club/slots', async (req, res) => {
+// Усі години дня для обраного: де є місце, а де ні
+const slotCart = (b) => (Array.isArray(b.cart) ? b.cart : []).slice(0, 10).map((it) => ({
+  device: String((it && it.device) || '').slice(0, 120),
+  duration: Number(it && it.duration) > 0 && Number(it.duration) <= 12 ? Number(it.duration) : 1,
+  persons: Number(it && it.persons) || undefined
+}));
+async function daySlots(date, cart, forSite) {
+  const existing = dayIntervals((await loadDayRows(pool, date)).rows);
+  const today = kyivToday(), longest = Math.max(...cart.map((c) => c.duration)), slots = [];
+  for (let m = OPEN_MIN; m <= LAST_START_MIN; m += 30) {
+    const time = hhmm(m);
+    const past = date < today.date || (date === today.date && m <= today.min);
+    slots.push({ time, ok: !past && m + longest * 60 <= CLOSE_MIN && !lateStartFail(m, cart) && !(forSite && genRuleFail(date, time, cart)) && evaluateRequest(existing, date, time, cart).ok, ...(past ? { past } : {}) });
+  }
+  return slots;
+}
+const slotsRoute = (allowed, forSite) => async (req, res) => {
   try {
-    if (!clubKeyOk(req, res)) return;
-    const b = req.body && typeof req.body === 'object' ? req.body : {};
-    const date = String(b.date || '');
+    if (!allowed(req, res)) return;
+    const b = req.body && typeof req.body === 'object' ? req.body : {}, date = String(b.date || ''), cart = slotCart(b);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ success: false, message: 'Вкажіть дату.' });
-    const cart = (Array.isArray(b.cart) ? b.cart : []).slice(0, 10).map((it) => ({
-      device: String((it && it.device) || '').slice(0, 120),
-      duration: Number(it && it.duration) > 0 && Number(it.duration) <= 12 ? Number(it.duration) : 1,
-      persons: Number(it && it.persons) || undefined
-    }));
     if (!cart.length) return res.status(400).json({ success: false, message: 'Вкажіть, що бронюють.' });
-    const existing = dayIntervals((await loadDayRows(pool, date)).rows);
-    const today = kyivToday(), longest = Math.max(...cart.map((c) => c.duration)), slots = [];
-    for (let m = OPEN_MIN; m <= LAST_START_MIN; m += 30) {
-      const time = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-      const past = date < today.date || (date === today.date && m <= today.min);
-      slots.push({ time, ok: !past && m + longest * 60 <= 22 * 60 && !lateStartFail(m, cart) && evaluateRequest(existing, date, time, cart).ok });
-    }
-    res.json({ success: true, slots });
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, slots: await daySlots(date, cart, forSite) });
   } catch (e) {
-    console.error('club/slots:', e.message);
+    console.error('slots:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
   }
-});
+};
+app.post('/api/club/slots', slotsRoute((q, r) => clubKeyOk(q, r), false));
+app.post('/api/slots', slotsRoute((q, r) => authOrigin(q, r), true)); // помічник бронювання на сайті
 
 // Адмін скасував помилкову оплату або повернув гроші: знімаємо нараховані за цей сеанс бали (один раз) і повертаємо використану годину
 app.post('/api/club/bonus/undo', async (req, res) => {

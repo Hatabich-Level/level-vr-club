@@ -131,6 +131,7 @@
             <a href="#pricing" class="booking-btn">
                 <span>B:\Забронювати</span>
             </a>
+            <button type="button" class="helper-link" onclick="openHelper()">Як забронювати? Допоможу</button>
             <div class="hero-info">
                 <span>щодня 10–22</span><span>PS5 PRO</span><span>VR</span><span>VIP</span>
             </div>
@@ -380,6 +381,10 @@
         <div class="loading">Перевірка курсу...</div>
         <h2 class="section-title2">Прайс-лист</h2>
         <section id="pricing">
+            <div class="helper-bar">
+                <span>Не знаєте, що обрати або як забронювати?</span>
+                <button type="button" onclick="openHelper()">Відкрити помічника</button>
+            </div>
             
             <div class="cards-container">
                 <!-- КАРТКИ -->
@@ -601,6 +606,7 @@
         <div id="particles-js"></div>
         <script src="bg.js"></script>
         <script src="script.js"></script>
+        <script src="helper.js"></script>
 
         <div id="cart-sidebar" class="cart-sidebar">
             <div class="cart-header">

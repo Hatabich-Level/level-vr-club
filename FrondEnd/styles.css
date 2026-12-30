@@ -4932,3 +4932,58 @@ footer { background: linear-gradient(to bottom, transparent, #000 220px) !import
 #promo-list b{font-size:28px;font-weight:800;line-height:1.1}
 #promo-list strong{font-size:17px}
 #promo-list span{font-size:15px;flex:1 1 220px}
+
+/* =========================================================
+   Помічник бронювання (helper.js)
+========================================================= */
+.helper-link{position:relative;z-index:5;display:block;width:max-content;max-width:100%;margin:-34px 0 34px auto;padding:10px 0;border:0;background:none;color:#0a1a20;font:600 17px 'Noto Sans',sans-serif;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.helper-link:hover{color:#BB1552}
+.helper-bar{display:flex;align-items:center;justify-content:center;gap:12px 22px;flex-wrap:wrap;max-width:1240px;margin:0 auto 28px;padding:0 20px;font:400 17px/1.4 'Noto Sans',sans-serif;color:#eee;text-align:center}
+.helper-bar button,.cart-help{padding:12px 24px;border:0;background:#BB1552;color:#FCEAD6;font:600 16px 'Noto Sans',sans-serif;text-decoration:none;cursor:pointer;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.helper-bar button:hover,.cart-help:hover{background:#d61c61}
+.cart-help{display:block;width:max-content;margin:6px auto 0}
+.helper{display:none;position:fixed;inset:0;z-index:10001;padding:12px;background:rgba(0,0,0,.82);align-items:center;justify-content:center;font-family:'Noto Sans',sans-serif}
+.helper.open{display:flex}
+.helper-card{--cut:20px;position:relative;display:flex;flex-direction:column;width:100%;max-width:560px;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);padding:2px;background:#00F0FF;clip-path:polygon(var(--cut) 0,100% 0,100% calc(100% - var(--cut)),calc(100% - var(--cut)) 100%,0 100%,0 var(--cut))}
+.helper-card:before{content:"";position:absolute;inset:1.5px;background:#0a0a0a;clip-path:polygon(calc(var(--cut) - 1px) 0,100% 0,100% calc(100% - var(--cut) + 1px),calc(100% - var(--cut) + 1px) 100%,0 100%,0 calc(var(--cut) - 1px))}
+.helper-body{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:22px 26px 14px;scrollbar-width:thin;scrollbar-color:#00CACA transparent}
+.helper button{font-family:inherit;cursor:pointer}
+.helper :focus-visible{outline:2px solid #FCEAD6;outline-offset:2px}
+.helper .helper-x{position:absolute;z-index:2;top:8px;right:10px;width:44px;height:44px;border:0;background:none;color:#A9B4BC;font-size:30px;line-height:44px}
+.helper-top{display:flex;align-items:center;gap:14px;min-height:30px;margin-right:44px;font-size:14px;color:#A9B4BC}
+.helper .helper-back{padding:6px 10px 6px 0;border:0;background:none;color:#00F0FF;font-size:15px}
+.helper-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0 18px}
+.helper-steps i{height:4px;background:#26343b}.helper-steps i.on{background:#00F0FF}
+.helper h2{margin:0 0 8px;color:#fff;font:700 24px/1.25 'Noto Sans',sans-serif;letter-spacing:0;text-transform:none;text-align:left;text-shadow:none;outline:0}
+.helper-hint{margin:0 0 12px;color:#B8C4CC;font-size:15px;line-height:1.45}
+.helper-kinds{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.helper-kind,.helper-list>*,.helper-own{display:flex;flex-direction:column;gap:6px;width:100%;padding:14px;border:1px solid #2A3A42;border-left:3px solid #00CACA;background:#11181c;color:#fff;font-size:15px;line-height:1.4;text-align:left;text-decoration:none;box-sizing:border-box}
+.helper-kind:hover,.helper-list>*:hover,.helper-own:hover{border-color:#00F0FF;background:#142329}
+.helper-kind b{font-size:18px}.helper-kind span,.helper-list span{color:#B8C4CC;font-size:14px}
+.helper-kind em{margin-top:auto;color:#00F0FF;font-style:normal;font-weight:600}
+.helper-own{margin:12px 0 0;border-left-color:#BB1552}
+.helper-list{display:flex;flex-direction:column;gap:10px}
+.helper-list>*{gap:2px;padding:12px 14px}
+.helper .helper-alt{width:100%;margin-top:14px;padding:14px;border:1px solid #55656e;background:none;color:#fff;font-size:16px}
+.helper .helper-alt:hover{border-color:#00F0FF}
+.helper-pick{margin:16px 0}
+.helper-pick>span,.helper-slots>span{display:block;margin-bottom:8px;color:#B8C4CC;font-size:15px}
+.helper-pick>div{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.helper-pick button,.helper-days button,.helper-slots div button{min-height:46px;padding:8px 4px;border:1px solid #2A3A42;background:#11181c;color:#fff;font-size:16px}
+.helper-pick button:hover,.helper-days button:hover,.helper-slots div button:hover{border-color:#00F0FF}
+.helper-pick button[aria-pressed=true],.helper-days button[aria-pressed=true]{border-color:#00F0FF;background:#00CACA;color:#04191c;font-weight:700}
+.helper-sum{margin:18px 0 0;color:#fff;font-size:20px;font-weight:700}
+.helper-sum span{display:block;margin-top:2px;color:#B8C4CC;font-size:14px;font-weight:400}
+.helper .helper-go{width:100%;margin-top:14px;padding:16px;border:0;background:#BB1552;color:#FCEAD6;font-size:17px;font-weight:700;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.helper .helper-go:hover{background:#d61c61}
+.helper-days{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.helper-days button{font-size:14px}
+.helper-date{display:flex;align-items:center;gap:10px;margin:10px 0 16px;color:#B8C4CC;font-size:15px}
+.helper-date input{min-height:42px;padding:6px 10px;border:1px solid #2A3A42;background:#11181c;color:#fff;font:400 16px 'Noto Sans',sans-serif;color-scheme:dark}
+.helper-slots{min-height:150px}
+.helper-slots>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:8px;margin-bottom:14px}
+.helper-call{position:relative;margin:0;padding:12px 26px 18px;border-top:1px solid #1d2a30;color:#B8C4CC;font-size:14px;text-align:center}
+.helper-call a{color:#00F0FF;white-space:nowrap}
+#helper-tip{margin:0 0 14px;padding:12px 14px;border-left:3px solid #BB1552;background:#1a1015;color:#eee;font:400 15px/1.45 'Noto Sans',sans-serif}
+@media (max-width:992px){.helper-link{margin:14px auto 0;color:#eee;font-size:16px}.helper-link:hover{color:#00F0FF}}
+@media (max-width:420px){.helper-body{padding:18px 16px 12px}.helper-call{padding:10px 16px 16px}.helper h2{font-size:21px}.helper-kinds{gap:8px}.helper-kind{padding:11px}.helper-kind b{font-size:16px}}
