@@ -3550,13 +3550,13 @@ app.get('/api/admin/overview', async (req, res) => {
     const today = kyivToday().date;
     const month = today.slice(0, 7);
     const [list, stats] = await Promise.all([
-      // + вчорашні підтверджені ігри клієнтів з акаунтом: до нарахування балів ще можна позначити «Не прийшов»
+      // + підтверджені ігри за три дні, за які ще не нараховано бали: можна натиснути «Зіграли» або «Не прийшов»
       pool.query(
         `SELECT b.*, u.username, u.telegram_id, u.google_sub, ${NS_SQL()}
            FROM bookings b LEFT JOIN users u ON u.id = b.user_id
           WHERE b.booking_date >= $1
-             OR (b.booking_date = $2 AND b.user_id IS NOT NULL AND b.bonus_state = 'new' AND COALESCE(b.confirmed, FALSE))
-          ORDER BY b.booking_date, b.booking_time, b.id LIMIT 300`, [today, shiftDate(today, -1)]),
+             OR (b.booking_date >= $2 AND b.bonus_state IN ('new', 'guest') AND COALESCE(b.confirmed, FALSE) AND NOT COALESCE(b.is_test, FALSE))
+          ORDER BY b.booking_date, b.booking_time, b.id LIMIT 300`, [today, shiftDate(today, -3)]),
       pool.query(
         `SELECT
            COUNT(*) FILTER (WHERE booking_date = $1)::int AS today,
@@ -3567,7 +3567,7 @@ app.get('/api/admin/overview', async (req, res) => {
     ]);
     const st = stats.rows[0];
     res.json({
-      success: true, today,
+      success: true, today, percent: BONUS.percent,
       stats: { today: st.today, pending: st.pending, clients: st.clients, monthSum: Math.round(st.month_sum), month },
       bookings: list.rows.map(adminBooking),
       holds: (await eventHolds(pool, today, shiftDate(today, 60))).map(holdOut)
@@ -4148,6 +4148,45 @@ adminRoute('post', '/api/admin/noshow/clear', async (req, res, account, b) => {
   res.json({ success: true });
 });
 
+// «Зіграли»: адмін підтверджує гру, і бали приходять одразу. id — гра за бронею, phone — гра без броні
+adminRoute('post', '/api/admin/game/played', async (req, res, account, b) => {
+  const id = Number(b.id) || 0, paidIn = Number(b.paid);
+  if (!Number.isInteger(id) || id < 0) return res.status(400).json({ success: false, message: 'Некоректне бронювання.' });
+  if (!Number.isInteger(paidIn) || paidIn < 1 || paidIn > 50000) return res.status(400).json({ success: false, message: 'Вкажіть, скільки гривень заплатили.' });
+  const now = kyivToday(), notes = [], db = await pool.connect();
+  let u, bk = null, got = 0;
+  try {
+    await db.query('BEGIN');
+    const no = async (code, message, extra) => { await db.query('ROLLBACK'); res.status(code).json({ success: false, message, ...extra }); };
+    if (id) {
+      bk = (await db.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      if (!bk || bk.is_test) return await no(404, 'Бронювання вже немає.');
+      if (isBirthdayCart(bk.cart_details)) return await no(400, 'За день народження бали не нараховуються.');
+      if (bk.booking_date > now.date || (bk.booking_date === now.date && toMin(bk.booking_time) > now.min)) return await no(400, 'Гра ще не почалася.');
+      if (bk.booking_date < shiftDate(now.date, -30)) return await no(400, 'Цій грі понад 30 днів. Бали можна додати вручну в картці клієнта.');
+      if (!['new', 'guest', 'skipped', 'noshow'].includes(bk.bonus_state || '')) return await no(409, 'За цю гру бали вже нараховано.', { done: true });
+    } else if (phoneTail(b.phone).length !== 9) return await no(400, 'Вкажіть номер телефону повністю.');
+    u = bk && bk.user_id ? { id: bk.user_id } : await clubFindUser(db, bk ? bk.phone : b.phone);
+    u = u && (await db.query('SELECT * FROM users WHERE id = $1 FOR UPDATE', [u.id])).rows[0];
+    if (!u) return await no(409, 'Клієнта з цим номером на сайті немає. Нехай увійде на сайт або в застосунок і вкаже цей телефон, тоді натисніть ще раз.', { code: 'NO_ACCOUNT' });
+    // Програма клубу або інший адмін могли щойно нарахувати за цю ж гру
+    const recent = (await db.query(`SELECT amount, created_at FROM bonus_tx WHERE user_id = $1 AND kind = 'earn' AND amount > 0 AND created_at > NOW() - INTERVAL '3 hours' ORDER BY id DESC LIMIT 1`, [u.id])).rows[0];
+    if (recent && b.agree !== true) return await no(409, `${u.name || 'Клієнт'}: за останні 3 години вже нараховано ${recent.amount} балів за гру. Нарахувати ще?`, { code: 'RECENT' });
+    if (bk) {
+      await db.query(`UPDATE bookings SET bonus_state = 'done', confirmed = TRUE, user_id = $2 WHERE id = $1`, [id, u.id]);
+      await db.query('DELETE FROM noshows WHERE booking_id = $1 AND game_date = $2 AND tail = $3', [id, bk.booking_date, phoneTail(bk.phone)]);
+    }
+    const what = bk ? `Гра ${fmtDate(bk.booking_date).slice(0, 5)} · ${parseCart(bk.cart_details).map((i) => `${devName(i)}, ${i.duration} год`).join(' + ')}` : `Гра в клубі ${fmtDate(now.date).slice(0, 5)}`;
+    got = await creditGame(db, u, { paid: paidIn, id: bk ? id : null, phone: bk ? bk.phone : u.phone, note: `${what} (${paidIn} грн)`, notes });
+    await db.query('COMMIT');
+  } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; } finally { db.release(); }
+  const balance = await bonusBalance(pool, u.id);
+  res.json({ success: true, got, balance, name: u.name || '' });
+  tellGroup(`🎮 ${bk ? `#${id} ` : ''}${u.name || 'Клієнт'} — зіграли, ${paidIn} грн, +${got} балів. Підтвердив ${adminWho(account)}`);
+  if (got > 0) notes.push([u, `🎁 +${got} балів за гру в LEVEL VR CLUB. На рахунку: ${balance} балів.`]);
+  for (const [user, text] of notes) await tellUser(user, text);
+});
+
 /* --- ціни й акції --- */
 adminRoute('get', '/api/admin/prices', async (req, res) => { res.json({ success: true, prices: CLUB_PRICES, promos: PROMOS, today: kyivToday().date }); });
 adminRoute('post', '/api/admin/prices', async (req, res, account, b) => {
@@ -4353,7 +4392,7 @@ app.get('/api/admin/clients', async (req, res) => {
         WHERE c.tail <> ''
         ORDER BY c.last_date DESC NULLS LAST, c.first_date DESC LIMIT 3000`, [today]);
     res.json({
-      success: true, today,
+      success: true, today, percent: BONUS.percent,
       clients: r.rows.map((c) => ({
         tail: c.tail, name: c.name || '', phone: c.phone || '', visits: c.visits, upcoming: c.upcoming,
         spent: Math.round(c.spent), first: c.first_date, last: c.last_date || '',
@@ -4656,6 +4695,18 @@ async function creditReferral(db, u, phone, bookingId, notes, tag = '') {
 }
 
 // Нарахування за ігри, які відбулися. Адмін може до обіду наступного дня позначити «Не прийшов».
+// Бали за одну гру: відсоток від сплаченого, вітальні за першу гру і бонус за запрошення
+async function creditGame(db, u, { paid, id, phone, note, notes }) {
+  const earn = Math.floor(paid * BONUS.percent / 100);
+  let got = 0;
+  if (earn > 0) { await addBonusTx(db, u.id, earn, 'earn', id, note); got += earn; }
+  const welcomed = await db.query(`SELECT 1 FROM bonus_tx WHERE user_id = $1 AND kind = 'welcome' LIMIT 1`, [u.id]);
+  if (!welcomed.rows.length && BONUS.welcome > 0) {
+    await addBonusTx(db, u.id, BONUS.welcome, 'welcome', id, 'Вітальні — за першу гру в клубі');
+    got += BONUS.welcome;
+  }
+  return got + await creditReferral(db, u, phone, id, notes);
+}
 async function creditVisits() {
   const now = kyivToday();
   const yesterday = shiftDate(now.date, -1);
@@ -4693,17 +4744,7 @@ async function creditVisits() {
       const day = fmtDate(b.booking_date).slice(0, 5);
       const items = parseCart(b.cart_details).map((i) => `${devName(i)}, ${i.duration} год`).join(' + ');
       const paid = Math.max(0, (Number(b.total_price) || 0) - (Number(b.bonus_used) || 0));
-      const earn = Math.floor(paid * BONUS.percent / 100);
-      let got = 0;
-      if (earn > 0) { await addBonusTx(db, u.id, earn, 'earn', id, `Гра ${day} · ${items} (${paid} грн)`); got += earn; }
-
-      const welcomed = await db.query(`SELECT 1 FROM bonus_tx WHERE user_id = $1 AND kind = 'welcome' LIMIT 1`, [u.id]);
-      if (!welcomed.rows.length && BONUS.welcome > 0) {
-        await addBonusTx(db, u.id, BONUS.welcome, 'welcome', id, 'Вітальні — за першу гру в клубі');
-        got += BONUS.welcome;
-      }
-
-      got += await creditReferral(db, u, b.phone, id, notes);
+      const got = await creditGame(db, u, { paid, id, phone: b.phone, note: `Гра ${day} · ${items} (${paid} грн)`, notes });
       await db.query('COMMIT');
       if (got > 0) {
         const bal = await bonusBalance(pool, u.id);

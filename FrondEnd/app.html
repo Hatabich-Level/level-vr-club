@@ -195,7 +195,7 @@ h1{font-family:var(--font);font-weight:800;text-transform:none;letter-spacing:0;
     <div id="admHall"></div>
     <div id="admBk" style="display:none"></div>
     <div id="admEv" style="display:none"></div>
-    <div id="admCl" style="display:none"><div class="card"><input class="inp" style="margin:0" id="clQ" placeholder="Пошук: ім'я, телефон або 4 цифри" oninput="renderClients()" autocomplete="off"><div id="clList"></div></div></div>
+    <div id="admCl" style="display:none"><div class="card"><input class="inp" style="margin:0" id="clQ" placeholder="Пошук: ім'я, телефон або 4 цифри" oninput="renderClients()" autocomplete="off"><button class="b2" style="margin-top:10px" onclick="playOpen(0)">Бали за гру без броні</button><div id="clList"></div></div></div>
   </section>
 </div>
 
@@ -553,7 +553,7 @@ async function admLoad() {
     else if (ADM.seg === 'bk') { if (!ADM.ov) renderAdmBk(); const j = await api('/api/admin/overview'); if (j.success) ADM.ov = j; renderAdmBk(); }
     else if (ADM.seg === 'ev' && TV) { tvDraw(); tvPost(); }
     else if (ADM.seg === 'ev') { if (!ADM.ev) $('admEv').innerHTML = '<div class="card"><div class="sk"></div></div>'; const j = await api('/api/admin/events'); if (j.success) ADM.ev = j.events; renderAdmEv(); }
-    else { if (!ADM.cl) { $('clList').innerHTML = '<div class="sk"></div><div class="sk" style="width:60%"></div>'; const j = await api('/api/admin/clients'); if (j.success) ADM.cl = j.clients; } renderClients(); }
+    else { if (!ADM.cl) { $('clList').innerHTML = '<div class="sk"></div><div class="sk" style="width:60%"></div>'; const j = await api('/api/admin/clients'); if (j.success) { ADM.cl = j.clients; ADM.pc = j.percent; } } renderClients(); }
   } catch (e) { if (!e.auth) toast('Немає зв\'язку з сервером'); else { renderAll(); } }
 }
 const hms = (ms) => { ms = Math.max(0, ms); const m = Math.floor(ms / 6e4); return Math.floor(m / 60) + ':' + pad(m % 60); };
@@ -656,7 +656,7 @@ const holdTxt = (b) => { const n = (r) => b.items.filter((i) => r.test(i.device)
 function renderAdmBk() {
   const box = $('admBk'), j = ADM.ov;
   if (!j) { box.innerHTML = '<div class="card"><div class="sk"></div><div class="sk" style="width:60%"></div></div>'; return; }
-  const list = (j.bookings || []).filter((b) => b.date >= j.today).concat(j.holds || []).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : a.date + a.time > b.date + b.time ? 1 : 0)), groups = {};
+  const list = (j.bookings || []).filter((b) => b.date >= j.today || canPlay(b)).concat(j.holds || []).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : a.date + a.time > b.date + b.time ? 1 : 0)), groups = {};
   list.forEach((b) => { (groups[b.date] = groups[b.date] || []).push(b); });
   const ds = Object.keys(groups).sort().slice(0, 10);
   box.innerHTML = `<div class="card" style="padding:4px 12px 12px"><div class="tiles"><div><b>${j.stats.today}</b><span>сьогодні</span></div><div><b class="${j.stats.pending ? 'y' : ''}">${j.stats.pending}</b><span>не підтв.</span></div><div><b class="g">${j.stats.clients ?? '–'}</b><span>клієнтів</span></div></div></div>` +
@@ -665,8 +665,30 @@ function renderAdmBk() {
         <div class="row"><b>${esc(b.name)}</b><span>${b.isTest ? '<span class="tag t">ТЕСТ</span>' : ''}${b.confirmed ? '<span class="tag">підтв.</span>' : '<span class="tag n">НОВА</span>'}</span></div>
         <div class="muted">${what(b)}${b.total ? ' · ' + money(b.total) : ''}${b.bonusUsed ? ' (балами ' + b.bonusUsed + ')' : ''}${b.deposit ? ' · <b style="color:var(--ok)">завдаток ' + money(b.deposit) + '</b>' : ''}</div>
         <div class="muted"><a href="tel:${esc(b.phone)}" style="color:var(--c)">${esc(b.phone)}</a>${b.comment ? ' · ' + esc(b.comment) : ''}</div>
-        <div>${b.confirmed ? '' : `<button class="b2" onclick="bkAct('confirm',${b.id})">Підтвердити</button>`}<button class="b2" onclick="bkMove(${b.id})">Перенести</button><button class="b2 r" onclick="bkCancel(${b.id})">Скасувати</button></div></div></div></div>`).join('')}</div>`; }).join('')
+        <div>${b.bonusState === 'done' ? '<div class="muted" style="color:var(--ok)">Зіграли, бали нараховано</div>' : ''}${canPlay(b) ? `<button class="b2" style="color:var(--ok);border-color:var(--ok)" onclick="playOpen(${b.id})">Зіграли</button>` : ''}${b.confirmed ? '' : `<button class="b2" onclick="bkAct('confirm',${b.id})">Підтвердити</button>`}<button class="b2" onclick="bkMove(${b.id})">Перенести</button><button class="b2 r" onclick="bkCancel(${b.id})">Скасувати</button></div></div></div></div>`).join('')}</div>`; }).join('')
       : '<div class="card"><div class="empty">Немає майбутніх бронювань</div></div>');
+}
+// «Зіграли»: бали за гру. id — за бронею, інакше за телефоном
+const canPlay = (b) => { const t = new Date().toLocaleTimeString('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' }), d = ADM.ov && ADM.ov.today;
+  return !b.event && !b.isTest && !isBd(b) && ['new', 'guest', 'skipped', 'noshow'].includes(b.bonusState) && (b.date < d || (b.date === d && b.time <= t)); };
+function playOpen(id, phone) {
+  const b = id ? findBk(id) : null;
+  openSheet(`<div class="lbl">${b ? 'Зіграли' : 'Бали за гру без броні'}</div>${b ? `<div class="big" style="font-size:20px">${esc(b.name)}</div><div class="muted">${what(b)}</div>` : `<input class="inp" id="plP" type="tel" value="${esc(phone || '+380')}" aria-label="Телефон клієнта">`}
+    <input class="inp" id="plS" type="number" inputmode="numeric" placeholder="Скільки заплатили, грн" value="${b && b.total - b.bonusUsed > 0 ? Math.round(b.total - b.bonusUsed) : ''}" oninput="playPts()">
+    <div class="muted" id="plPts" style="min-height:20px;color:var(--ok)"></div><div class="muted" id="plM" role="status" style="color:#ff6a9a"></div>
+    <button class="btn" id="plG" style="width:100%;margin:12px 0 0" onclick="playGo(${b ? b.id : 0})">Нарахувати бали</button><button class="btn c" style="width:100%;margin:8px 0 0" onclick="closeSheet()">Закрити</button>`);
+  playPts();
+}
+function playPts() { const v = Math.floor((+$('plS').value || 0) * ((ADM.ov && ADM.ov.percent) || ADM.pc || 15) / 100); $('plPts').textContent = v > 0 ? `Клієнт отримає ${v} балів` : ''; }
+async function playGo(id, agree) {
+  const g = $('plG'); g.disabled = true; $('plM').textContent = '';
+  try {
+    const j = await api('/api/admin/game/played', { method: 'POST', body: { id, phone: $('plP') ? $('plP').value : '', paid: Number($('plS').value), agree: agree === true } });
+    if (j.code === 'RECENT' && !agree) { g.disabled = false; if (confirm(j.message)) return playGo(id, true); return; }
+    if (j.success) { closeSheet(); toast(`${j.name || 'Клієнт'}: +${j.got} балів, на рахунку ${j.balance}`); ADM.ov = null; ADM.cl = null; admLoad(); return; }
+    $('plM').textContent = j.message || 'Не вдалося';
+  } catch (e) { $('plM').textContent = 'Немає зв\'язку'; }
+  g.disabled = false;
 }
 const findBk = (id) => ((ADM.ov && ADM.ov.bookings) || []).find((b) => b.id === id);
 async function bkAct(kind, id, extra) {
@@ -706,6 +728,7 @@ function clOpen(tail) {
     <div class="muted"><a href="tel:${esc(c.phone)}" style="color:var(--c)">${esc(c.phone)}</a>${c.username ? ' · @' + esc(c.username) : ''}${c.source ? ' · ' + (c.source === 'tg' ? 'Telegram' : 'Google') : ''}</div>
     <div class="muted">Ігор: ${c.visits} · витратив ${money(c.spent)}${c.first ? ' · з ' + esc(c.first.split('-').reverse().join('.')) : ''}</div>
     ${c.userId ? `<div class="card pk" style="margin:12px 0 0"><div class="row"><span class="lbl">Бали</span><b style="font-size:22px">${c.bonus}</b></div>
+      <button class="b2" style="color:var(--ok);border-color:var(--ok)" onclick="playOpen(0,'${esc(c.phone)}')">Зіграв: дати бали за гру</button>
       <input class="inp" id="bnA" type="number" inputmode="numeric" placeholder="Скільки: 50 або -50"><input class="inp" id="bnR" placeholder="Причина (обов'язково)" maxlength="150">
       <button class="b2 pk" onclick="bonusAdj(${c.userId},'${esc(c.tail)}')">Змінити бали</button></div>` : '<p class="muted" style="font-size:13px">Клієнт без акаунта на сайті — бали недоступні, поки він не увійде через Telegram або Google.</p>'}
     <div class="lbl" style="margin-top:14px">Нотатка для адмінів</div><textarea class="inp" id="clN" rows="2" maxlength="500">${esc(c.note)}</textarea>

@@ -255,7 +255,8 @@
             #acc-admin .hl-p.over{border-color:var(--r);background:#25060f}#acc-admin .hl-p.over b{color:#FF7AA5}#acc-admin .hl-p.pause b{color:#A9B4BC}
             #acc-admin .ns{color:#FF7AA5}
             #acc-admin .adm-who+.ns{margin-left:8px;font-size:13px;font-weight:700}
-            #acc-admin .adm-off{color:#FFC857!important}
+            #acc-admin .adm-off{color:#FFC857!important}#acc-admin .adm-got{color:#2ef08f!important}
+            #acc-admin .pl-sum{flex:1 1 130px}#acc-admin .pl-pts{align-self:center;font-weight:700;color:#2ef08f}
             #acc-admin .pn{display:flex;flex-direction:column;gap:14px;background:#0c0c0c;border:1px solid #333;border-left:3px solid var(--b);padding:20px;clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px)}
             #acc-admin .pn h3{margin:0;font:400 20px 'KogniGear','Noto Sans',sans-serif;color:var(--cr);text-transform:none}
             #acc-admin .pn p{margin:0;font-size:14px;line-height:1.5;color:#A9B4BC}
@@ -632,6 +633,7 @@
                         <div class="adm-filters" id="adm-c-views"></div>
                         <div class="acc-list" id="adm-reviews" hidden></div>
                         <div class="acc-list" id="adm-news" hidden></div>
+                        <div class="acc-list" id="adm-play" hidden></div>
                         <div class="acc-list" id="adm-c-list">
                         <div class="adm-filters">
                             <input type="search" id="adm-search" placeholder="Пошук: ім'я або телефон" aria-label="Пошук клієнта">
@@ -1475,6 +1477,7 @@
                 info.appendChild(el('span', 'acc-price', `#${b.id} · ${money(b.total)} грн`));
                 const cut = items.reduce((a, i) => a + (i.discount || 0), 0);
                 if (cut) info.appendChild(el('span', 'adm-off', `Акція: −${money(cut)} грн уже враховано, у касі зробіть знижку вручну`));
+                if (b.bonusState === 'done') info.appendChild(el('span', 'adm-got', 'Зіграли, бали нараховано'));
                 if (b.bonusUsed > 0) info.appendChild(el('span', 'adm-pay', `🎁 ${money(b.bonusUsed)} балами → взяти в клубі ${money(b.total - b.bonusUsed)} грн`));
                 row.appendChild(info);
                 row.appendChild(el('span', 'acc-chip ' + (b.confirmed ? 'ok' : 'wait'), b.confirmed ? 'Підтверджено' : 'Очікує'));
@@ -1493,6 +1496,10 @@
                         if (r && r.data.success) { setMsgEl(msg, doneNote(r, 'Підтверджено.'), true); setTimeout(loadAdmin, 1600); }
                     });
                 }
+                if (canPlay(b)) btn('Зіграли', 'ok', () => {
+                    form.hidden = false; form.textContent = '';
+                    playForm(form, { id: b.id, sum: b.total - b.bonusUsed }, () => setTimeout(loadAdmin, 2200));
+                });
                 if (!b.isTest && (b.bonusState === 'new' || b.bonusState === 'guest') && b.confirmed && b.date <= adm.today) {
                     const ns = btn('Не прийшов', 'no', () => {
                         form.hidden = false; form.textContent = '';
@@ -1506,7 +1513,7 @@
                         [el('span', 'acc-hint', (b.hasAccount ? 'Клієнт не отримає балів за цю гру. ' : '') + 'Наступного разу біля імені буде позначка.'), yes, no, msg].forEach((n) => form.appendChild(n));
                         setMsgEl(msg, '');
                     });
-                    ns.title = 'Бали за гру нараховуються наступного дня після 12:00';
+                    ns.title = 'Якщо нічого не натиснути, бали за підтверджену гру прийдуть самі наступного дня після 12:00';
                 }
                 btn('Перенести', '', () => {
                     form.hidden = false; form.textContent = '';
@@ -1728,6 +1735,37 @@
             }
             setInterval(() => { if (!$('acc-admin').hidden && !$('adm-hall').hidden && !document.hidden) loadHall(); }, 15000);
 
+            /* --- «Зіграли»: бали за гру --- */
+            const kyivMin = () => { const [h, m] = new Date().toLocaleTimeString('en-GB', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' }).split(':').map(Number); return h * 60 + m; };
+            const canPlay = (b) => !b.isTest && !b.isHold && ['new', 'guest', 'skipped', 'noshow'].includes(b.bonusState) && !(b.items || []).some((i) => /^День народження/i.test(i.device))
+                && (b.date < adm.today || (b.date === adm.today && b.time.split(':').reduce((h, m) => h * 60 + Number(m)) <= kyivMin()));
+            const ptsWord = (n) => { const a = n % 100, x = n % 10; return n + ' ' + (a > 10 && a < 20 ? 'балів' : x === 1 ? 'бал' : x > 1 && x < 5 ? 'бали' : 'балів'); };
+            // t: { id, sum } — гра за бронею; { phone } — гра без броні; { ask: true } — номер вводить адмін
+            function playForm(box, t, done) {
+                const sum = inp('number', t.sum > 0 ? Math.round(t.sum) : '', { min: 1, max: 50000, step: 1, placeholder: 'напр. 300' }), pts = el('span', 'pl-pts'), msg = msgLine();
+                const ph = t.ask ? inp('tel', '+380', { maxLength: 25, autocomplete: 'off' }) : null;
+                const count = () => { const v = Math.floor((Number(sum.value) || 0) * (adm.percent || 15) / 100); pts.textContent = v > 0 ? '+' + ptsWord(v) : ''; };
+                sum.addEventListener('input', count); count();
+                const go = mkBtn('adm-btn ok', 'Нарахувати бали', async () => {
+                    const body = { id: t.id || 0, phone: ph ? ph.value : t.phone, paid: Number(sum.value) };
+                    let r = await act('/api/admin/game/played', body, msg, go);
+                    if (r && r.data.code === 'RECENT' && confirm(r.data.message)) r = await act('/api/admin/game/played', { ...body, agree: true }, msg, go);
+                    if (!r || !r.data.success) return;
+                    setMsgEl(msg, `${r.data.name || 'Клієнт'}: +${ptsWord(r.data.got)}. На рахунку ${money(r.data.balance)}.`, true);
+                    if (t.id) go.disabled = true; else { sum.value = ''; count(); }
+                    if (done) done();
+                });
+                const s = fld('Скільки заплатили, грн', sum); s.classList.add('pl-sum');
+                if (ph) box.appendChild(fld('Телефон клієнта', ph));
+                box.append(s, pts, go, msg);
+            }
+            function drawPlay() {
+                const box = $('adm-play'), f = el('div', 'adm-form');
+                box.textContent = '';
+                playForm(f, { ask: true }, () => { if (adm.clients) loadClients(); });
+                box.appendChild(panel('Бали за гру без броні', el('p', '', `Клієнт пограв ще раз або прийшов без запису? Вкажіть телефон і скільки він заплатив. Нарахуємо ${adm.percent || 15}% балами. Клієнт має бути зареєстрований на сайті з цим номером.`), f, el('p', '', 'Якщо в програмі клубу при оплаті вказали телефон, бали вже нараховано. Тут повторювати не треба.')));
+            }
+
             /* --- перемикачі всередині вкладок --- */
             const timesWord = (n) => n + (n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? ' рази' : n % 10 === 1 && n % 100 !== 11 ? ' раз' : ' разів');
             const WD = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'нд'];
@@ -1745,8 +1783,9 @@
                 if (v === 'wait') loadWaits();
             }
             function cView(v) {
-                viewPills('adm-c-views', [['list', 'Усі клієнти'], ['rev', 'Відгуки'], ['news', 'Новини клієнтам']], v, cView);
-                show('adm-c-list', v === 'list'); show('adm-reviews', v === 'rev'); show('adm-news', v === 'news');
+                viewPills('adm-c-views', [['list', 'Усі клієнти'], ['play', 'Бали за гру'], ['rev', 'Відгуки'], ['news', 'Новини клієнтам']], v, cView);
+                show('adm-c-list', v === 'list'); show('adm-play', v === 'play'); show('adm-reviews', v === 'rev'); show('adm-news', v === 'news');
+                if (v === 'play') drawPlay();
                 if (v === 'rev') loadReviews();
                 if (v === 'news') loadNews();
             }
@@ -2171,7 +2210,7 @@
                     const r = await api('/api/admin/overview');
                     if (authFail(r)) return;
                     if (!r.data.success) throw new Error('server');
-                    adm.today = r.data.today;
+                    adm.today = r.data.today; adm.percent = r.data.percent;
                     // події, що займають приставки, — у тому ж списку
                     adm.bookings = [...r.data.bookings, ...(r.data.holds || []).filter((h) => !h.ended).map((h) => ({ ...h, isHold: true }))]
                         .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
@@ -2345,6 +2384,11 @@
                         d.appendChild(el('span', '', `${ddmm(b.date)} ${b.time} · ${(b.items || []).map((i) => `${itemName(i)}, ${i.duration} год`).join(' + ')}${b.date > adm.today || (b.date === adm.today && !past.includes(b)) ? ' (заплановано)' : ''}`));
                         d.appendChild(el('em', '', `${money(b.total)} грн`));
                         hist.appendChild(d);
+                        // Забули підтвердити гру: можна зробити це і звідси, до 30 днів
+                        if (r.data.bonus && canPlay(b) && (Date.parse(adm.today) - Date.parse(b.date)) / 864e5 <= 30) {
+                            const pf = el('div', 'adm-form'); pf.hidden = true;
+                            hist.append(mkBtn('adm-btn', 'Зіграли, дати бали', () => { pf.hidden = !pf.hidden; if (!pf.children.length) playForm(pf, { id: b.id, sum: b.total - b.bonusUsed }, () => setTimeout(() => { openClient(tail, true); loadAdmin(true); }, 1800)); }), pf);
+                        }
                     });
                     if (!list.length) hist.appendChild(el('span', '', 'Бронювань немає.'));
                     box.appendChild(hist);
@@ -2355,6 +2399,9 @@
                         const bh = el('div', 'bn-hist');
                         renderTxList(bh, bz.history.slice(0, 8), 'Руху балів ще не було.');
                         box.appendChild(bh);
+                        const gf = el('div', 'adm-form');
+                        playForm(gf, { phone: last.phone }, () => setTimeout(() => openClient(tail, true), 1800));
+                        box.append(el('label', '', 'Зіграв без броні'), gf, el('label', '', 'Змінити бали вручну'));
                         const f = el('div', 'adm-bonus-form');
                         const amt = el('input'); amt.type = 'number'; amt.step = '1'; amt.placeholder = '50 / -50'; amt.setAttribute('aria-label', 'Скільки балів');
                         const why = el('input'); why.type = 'text'; why.maxLength = 150; why.placeholder = 'Причина'; why.setAttribute('aria-label', 'Причина');
