@@ -13,7 +13,9 @@
   const COLORS = [BLUE, RED, CREAM, BLUE]; // трикутник, коло, хрестик, квадрат
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const rnd = (a, b) => a + Math.random() * (b - a);
-  let W = 0, H = 0, D = 1, shapes = [];
+  // Взимку (грудень–лютий) поверх кнопок падає сніг; навесні зникає сам
+  const winter = [11, 0, 1].includes(new Date().getMonth());
+  let W = 0, H = 0, D = 1, shapes = [], snow = [];
 
   function build() {
     // Ділимо екран на смуги, щоб фігури не збивалися в одному місці
@@ -22,6 +24,12 @@
       kind: i % 4, x: ((i * 7) % n + rnd(0.1, 0.9)) * W / n, y: (i + rnd(0, 1)) * (H + 120) / n,
       speed: rnd(10, 28), size: rnd(12, 34), alpha: rnd(0.25, 0.65), phase: rnd(0, 6), spin: rnd(-0.3, 0.3)
     }));
+    // Близькі сніжинки більші, яскравіші й падають швидше; кожна дев'ята — з промінцями
+    snow = !winter ? [] : Array.from({ length: W < 700 ? 60 : 150 }, (_, i) => {
+      const near = Math.random(), star = i % 9 === 0;
+      return { x: rnd(0, W), y: rnd(0, H + 40), star, size: star ? rnd(6, 11) : 1 + near * 2.4, speed: 22 + near * 40,
+        alpha: star ? rnd(0.45, 0.75) : 0.3 + near * 0.55, sway: rnd(8, 26), phase: rnd(0, 6) };
+    });
   }
 
   function glow(cx, cy, r, color, a) {
@@ -57,6 +65,32 @@
       else x.rect(-s * 0.6, -s * 0.6, s * 1.2, s * 1.2);
       x.stroke();
       x.restore();
+    }
+    drawSnow(time);
+  }
+
+  function drawSnow(time) {
+    const span = H + 40;
+    x.lineWidth = 1.3;
+    x.lineCap = 'round';
+    for (const p of snow) {
+      const y = (p.y + p.speed * time) % span - 20;
+      const fade = Math.max(0, Math.min(1, (H - y - p.size) / 90));
+      if (!fade) continue;
+      const cx = p.x + p.sway * Math.sin(time * 0.5 + p.phase), color = `rgba(235,247,255,${p.alpha * fade})`;
+      x.beginPath();
+      if (!p.star) { x.fillStyle = color; x.arc(cx, y, p.size, 0, 7); x.fill(); continue; }
+      x.strokeStyle = color;
+      for (let k = 0; k < 6; k++) {
+        const a = k * Math.PI / 3 + time * 0.3 + p.phase, c = Math.cos(a), n = Math.sin(a), s = p.size;
+        x.moveTo(cx, y);
+        x.lineTo(cx + c * s, y + n * s);
+        for (const side of [-0.7, 0.7]) {
+          x.moveTo(cx + c * s * 0.55, y + n * s * 0.55);
+          x.lineTo(cx + c * s * 0.55 + Math.cos(a + side) * s * 0.35, y + n * s * 0.55 + Math.sin(a + side) * s * 0.35);
+        }
+      }
+      x.stroke();
     }
   }
 
