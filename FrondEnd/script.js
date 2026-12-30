@@ -864,3 +864,63 @@ const data = await response.json();
     if(submitBtn) submitBtn.innerText = "ПІДТВЕРДИТИ";
   }
 }
+
+// === Підписи «///ABOUT.US / Завантаження...»: друкуються й «завантажуються», коли до них догортали ===
+document.addEventListener('DOMContentLoaded', () => {
+  if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  // Пари рядків: заголовок «///…» і наступний за ним рядок стану
+  const pairs = [...document.querySelectorAll('.loading, .footer-coment > div')]
+    .filter((el) => el.textContent.trim().startsWith('///') && el.nextElementSibling)
+    .map((el) => ({ title: el, state: el.nextElementSibling }));
+  if (!pairs.length) return;
+
+  const DURATION = 2400;
+  // Нерівномірний хід, як у справжнього завантаження: ривок, пауза, фініш
+  const STEPS = [[0, 0], [0.15, 22], [0.3, 38], [0.45, 41], [0.6, 67], [0.8, 74], [1, 100]];
+  const percentAt = (t) => {
+    const i = Math.max(1, STEPS.findIndex(([at]) => t <= at));
+    const [a, from] = STEPS[i - 1], [b, to] = STEPS[i];
+    return Math.round(from + (to - from) * (t - a) / (b - a));
+  };
+
+  const jobs = new Map();
+  pairs.forEach(({ title, state }) => {
+    const name = title.textContent.trim();
+    const label = state.textContent.trim().replace(/\.+$/, '');
+    const text = document.createElement('span');
+    const bar = document.createElement('span');
+    const fill = document.createElement('i');
+    const pct = document.createElement('span');
+    bar.className = 'ld-bar';
+    bar.appendChild(fill);
+    // Висоту фіксуємо, щоб сторінка не смикалась
+    [title, state].forEach((el) => { el.style.minHeight = el.offsetHeight + 'px'; el.style.whiteSpace = 'nowrap'; });
+    title.textContent = '';
+    state.textContent = '';
+    state.append(text, bar, pct);
+    state.classList.add('ld-wait');
+
+    jobs.set(title, () => {
+      const start = performance.now();
+      state.classList.remove('ld-wait');
+      const tick = (now) => {
+        const t = Math.min(1, Math.max(0, (now - start) / DURATION));
+        title.textContent = name.slice(0, Math.ceil(name.length * Math.min(1, t * 4)));
+        const p = percentAt(t);
+        text.textContent = label + '.'.repeat(t < 1 ? 1 + Math.floor(t * 9) % 3 : 3).padEnd(3, '\u00A0');
+        fill.style.width = p + '%';
+        pct.textContent = p + '%';
+        if (t < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  });
+
+  const seen = new IntersectionObserver((entries) => entries.forEach((e) => {
+    if (!e.isIntersecting) return;
+    seen.unobserve(e.target);
+    jobs.get(e.target)();
+  }), { rootMargin: '0px 0px -12% 0px' });
+  jobs.forEach((_, el) => seen.observe(el));
+});

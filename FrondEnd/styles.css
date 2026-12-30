@@ -4744,3 +4744,56 @@ img, video, svg {
     header.home-hero::before { display: none; }
     header.home-hero .hero { opacity: .35 !important; }
 }
+
+/* Смужка завантаження в підписах «///ABOUT.US» (анімація — у script.js) */
+.ld-wait { visibility: hidden; }
+.ld-bar {
+    display: inline-block;
+    width: 60px;
+    height: 4px;
+    margin: 0 8px;
+    vertical-align: middle;
+    border: 1px solid currentColor;
+}
+.ld-bar i {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: currentColor;
+}
+@media (max-width: 400px) {
+    .ld-bar { width: 24px; margin: 0 4px; }
+}
+@media (max-width: 340px) {
+    .ld-bar { display: none; }
+}
+
+/* =========================================================
+   ДРІБНІ ПРАВКИ: щоб нічого не заходило одне на одне.
+   Шрифти не змінюються.
+========================================================= */
+
+/* Головний екран: напис вміщується праворуч від дівчини (її ширина залежить від висоти екрана) */
+@media (min-width: 993px) {
+    .main-text { --hero-free: calc(100vw - 84vh - 120px); }
+    .text-outline, .text-solid { font-size: clamp(50px, calc(var(--hero-free) / 5.5), 140px); }
+    .text-blur {
+        font-size: clamp(76px, calc(var(--hero-free) / 3.6), 240px);
+        margin-bottom: calc(44px - 0.893em);
+    }
+}
+
+/* Неширокі екрани комп'ютера: меню й кошик вміщуються повністю */
+@media (min-width: 993px) and (max-width: 1240px) {
+    .menu { gap: 0 !important; padding-left: 14px !important; }
+    .menu a { font-size: 13px !important; letter-spacing: 0.5px !important; padding-left: 9px !important; padding-right: 9px !important; margin: 0 !important; white-space: nowrap; }
+}
+
+/* Підписи внизу сторінки на комп'ютері */
+@media (min-width: 993px) {
+    .soc-text { color: #8a949c; }
+}
+
+/* День народження: підказки в полях видно, кнопки + і − зручні для пальця */
+.cyber-input::placeholder { color: #8a949c; }
+.calc-guests-input { min-height: 44px; }
