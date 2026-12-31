@@ -29,7 +29,8 @@
 .lc .lc-x{flex:none;min-height:40px;margin:-4px 6px 0 0;padding:0 12px;border:1px solid #2A3A42;background:none;color:#fff;font-size:14px}.lc .lc-x:hover{border-color:#00F0FF}
 .lc-list{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px}
 .lc-msgs{display:flex;flex-direction:column;gap:8px}
-.lc-day{align-self:center;color:#8d9aa3;font-size:13px}
+.lc-end{padding:10px 16px;border-top:1px solid #1d2a30}.lc-end p{margin:0 0 10px;color:#fff;font-size:15px}.lc-end>div{display:flex;gap:8px;flex-wrap:wrap}.lc .lc-end button{min-height:44px;padding:0 14px;border:1px solid #2A3A42;background:none;color:#fff;font-size:15px}.lc .lc-end button:hover{border-color:#00F0FF}.lc .lc-end .yes{border-color:#BB1552;background:#BB1552;color:#FCEAD6;font-weight:700}
+.lc-day{align-self:center;text-align:center;color:#8d9aa3;font-size:13px}
 .lc-m{align-self:flex-start;max-width:85%;padding:9px 12px;border-left:3px solid #00CACA;background:#132026;color:#fff;font-size:16px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere}
 .lc-m.me{align-self:flex-end;border-left:0;border-right:3px solid #BB1552;background:#2a1019}
 .lc-m small{display:block;margin-top:3px;color:#A9B4BC;font-size:12px}
@@ -49,17 +50,18 @@
     function drawMessages(box, list, mine, readTo) {
         box.textContent = '';
         let day = '';
-        const lastMine = list.filter(mine).pop();
+        const lastMine = list.filter((m) => !m.sys && mine(m)).pop();
         list.forEach((m) => {
             const d = new Date(m.at), k = dayOf(d), b = el('div', 'lc-m' + (mine(m) ? ' me' : ''), m.text);
             if (k !== day) { day = k; box.appendChild(el('div', 'lc-day', k)); }
+            if (m.sys) { box.appendChild(el('div', 'lc-day', m.text + ', ' + d.toLocaleTimeString('uk-UA', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' }))); return; }
             b.appendChild(el('small', '', (m.who ? m.who + ', ' : '') + d.toLocaleTimeString('uk-UA', { timeZone: 'Europe/Kyiv', hour: '2-digit', minute: '2-digit' }) + (m === lastMine && readTo >= m.id ? ' · прочитано' : '')));
             box.appendChild(b);
         });
     }
     window.drawChatMessages = drawMessages;
 
-    let box, title, state, list, msgsBox, hint, nameRow, nameIn, input, goBtn, err, opener, badge, peek, timer = 0, busyTill = 0;
+    let box, title, state, list, msgsBox, hint, nameRow, nameIn, input, goBtn, err, end, opener, badge, peek, timer = 0, busyTill = 0;
     let msgs = [], readTo = 0, exists = false, account = false, busy = false, asking = false, first = true, sendKey = '';
     const isOpen = () => !!box && box.classList.contains('on');
 
@@ -121,11 +123,12 @@
                     exists = j.exists; account = j.account;
                     if (j.admin && opener) forAdmin(j.waiting);
                     if (account && get(KEY)) put(KEY, ''); // переписка вже в акаунті
+                    if (j.closedTo) msgs = msgs.filter((m) => m.id > j.closedTo); // чат закрили на іншому пристрої
                     if (open) {
                         if (!exists && msgs.length) msgs = [];
                         const known = new Set(msgs.map((m) => m.id)), fresh = j.messages.filter((m) => !known.has(m.id));
                         msgs = msgs.concat(fresh);
-                        draw(j, fresh.length || first || readTo !== j.readTo);
+                        draw(j, fresh.length || first || readTo !== j.readTo || !msgs.length);
                     }
                     setBadge(isOpen() ? 0 : j.unread, j.last);
                 }
@@ -144,6 +147,7 @@
         state.textContent = j.status; state.className = j.online ? 'on' : '';
         nameRow.style.display = exists || account ? 'none' : '';
         hint.style.display = msgs.length ? 'none' : '';
+        if (!msgs.length) endAsk(false); else end.style.display = '';
         hint.textContent = 'Запитайте про ігри, ціни, вільний час чи день народження. Відповідь з’явиться тут.' + (account ? '' : ' Відкривайте чат із цього самого браузера.');
         if (redraw) {
             const stick = first || list.scrollHeight - list.scrollTop - list.clientHeight < 80;
@@ -169,6 +173,29 @@
         } catch (e) { err.textContent = "Немає зв'язку. Натисніть «Надіслати» ще раз."; }
         busy = false; goBtn.disabled = false; input.focus();
     }
+    // «Закрити чат»: клієнт про все дізнався. Переписка зникає в нього, у адміна лишається
+    function endAsk(on, text) {
+        end.textContent = '';
+        end.style.display = msgs.length ? '' : 'none';
+        if (!on) { const b = btn('', 'Закрити чат', () => { err.textContent = ''; endAsk(true); end.querySelector('button').focus(); }); end.appendChild(el('div')).appendChild(b); return; }
+        const answered = msgs.length && !msgs[msgs.length - 1].me, row = el('div');
+        end.appendChild(el('p', '', text || (answered ? 'Дізналися все, що хотіли? Переписка зникне, а нове питання можна поставити будь-коли.' : 'Адміністратор ще не відповів. Якщо закрити чат, відповіді може не бути.')));
+        row.append(btn('yes', 'Закрити чат', endChat), btn('', 'Залишити', () => { endAsk(false); input.focus(); }));
+        end.appendChild(row);
+    }
+    async function endChat() {
+        if (busy) return;
+        busy = true; end.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+        let j = null;
+        try { j = await call('/api/chat/close', { last: msgs.length ? msgs[msgs.length - 1].id : 0 }); } catch (e) { /* немає зв'язку — скажемо нижче */ }
+        busy = false;
+        if (j && j.success) {
+            msgs = []; msgsBox.textContent = ''; input.value = ''; sendKey = ''; tab('levelChatDraft', ''); err.textContent = '';
+            endAsk(false); setBadge(0); closeChat(); busyTill = 0; plan();
+            return;
+        }
+        if (j && j.code === 'FRESH') { endAsk(false); err.textContent = j.message; poll(); } else endAsk(true, (j && j.message) || "Немає зв'язку. Спробуйте закрити ще раз.");
+    }
     function build() {
         box = el('section', 'lc'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-labelledby', 'lc-title');
         const top = el('div', 'lc-top'), head = el('div'), x = btn('lc-x', 'Згорнути', closeChat), form = el('form', 'lc-form'), row = el('div', 'lc-row');
@@ -183,7 +210,7 @@
         goBtn = el('button', 'lc-go', 'Надіслати'); goBtn.type = 'submit';
         err = el('p', 'lc-err'); err.setAttribute('role', 'alert');
         form.addEventListener('submit', (e) => { e.preventDefault(); send(); });
-        row.append(input, goBtn); form.append(nameRow, row, err); box.append(top, list, form);
+        row.append(input, goBtn); form.append(nameRow, row, err); end = el('div', 'lc-end'); end.style.display = 'none'; endAsk(false); box.append(top, list, end, form);
         box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeChat(); } });
         document.body.appendChild(box);
         // Клавіатура телефону не має закривати поле для тексту

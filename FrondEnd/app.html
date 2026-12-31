@@ -582,7 +582,7 @@ async function chatsOpen(id) {
     openSheet(`<div class="lbl">${esc(c.name)}</div>${c.phone ? `<div class="muted">${esc(c.phone)}</div>` : ''}${wait}<div class="lc-msgs" id="chM"></div>` + back);
     drawChatMessages($('chM'), j.messages.map((m) => ({ ...m, who: m.staff ? m.author || 'Адмін' : '' })), (m) => m.staff, 0); $('sheetBox').scrollTop = $('sheetBox').scrollHeight; return;
   }
-  openSheet(`<div class="lbl">Чат з клієнтами</div>${wait}${j.chats.length ? j.chats.map((x) => `<div class="cl" role="button" tabindex="0" onclick="chatsOpen(${x.id})"><div><b>${esc(x.name)}</b><div class="muted" style="font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.staff ? 'Адмін: ' : ''}${esc(x.last)}</div></div>${x.unread ? `<span class="tag w">нових ${x.unread}</span>` : ''}</div>`).join('') : '<div class="empty">Клієнти ще нічого не писали</div>'}` + back);
+  openSheet(`<div class="lbl">Чат з клієнтами</div>${wait}${j.chats.length ? j.chats.map((x) => `<div class="cl" role="button" tabindex="0" onclick="chatsOpen(${x.id})"><div><b>${esc(x.name)}</b><div class="muted" style="font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.staff && !x.sys ? 'Адмін: ' : ''}${esc(x.last)}</div></div>${x.unread ? `<span class="tag w">нових ${x.unread}</span>` : ''}</div>`).join('') : '<div class="empty">Клієнти ще нічого не писали</div>'}` + back);
 }
 function openSheet(h) { $('sheetBox').innerHTML = h; $('sheet').classList.add('on'); }
 function closeSheet() { $('sheet').classList.remove('on'); }

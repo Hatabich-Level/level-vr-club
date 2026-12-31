@@ -1827,7 +1827,7 @@
                     box.appendChild(el('p', 'acc-empty', j.chats.length ? 'Тут переписку можна лише читати. Відповідати — з програми PS Клуб на комп’ютері.' : 'Клієнти ще нічого не писали.'));
                     j.chats.forEach((x) => {
                         const row = el('article', 'acc-booking'), info = el('div', 'acc-info'), acts = el('div', 'adm-acts');
-                        info.append(el('strong', '', x.name), el('span', '', (x.staff ? 'Адмін: ' : '') + x.last), el('span', '', chatTime(x.at)));
+                        info.append(el('strong', '', x.name), el('span', '', (x.staff && !x.sys ? 'Адмін: ' : '') + x.last), el('span', '', chatTime(x.at)));
                         row.appendChild(info);
                         if (x.unread) row.appendChild(el('span', 'acc-chip wait', 'Нових: ' + x.unread));
                         acts.appendChild(mkBtn('adm-btn', 'Читати', () => { adm.chat = x.id; loadChats(); }));

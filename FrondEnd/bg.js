@@ -15,7 +15,13 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   // Взимку (грудень–лютий) поверх кнопок падає сніг; навесні зникає сам
   const winter = [11, 0, 1].includes(new Date().getMonth());
-  let W = 0, H = 0, D = 1, shapes = [], snow = [];
+  let W = 0, H = 0, D = 1, shapes = [], snow = [], shown = 0;
+
+  // Скільки фон може дозволити собі на цьому пристрої: 0 — повний, 1 — легкий (менше кадрів і сніжинок), 2 — нерухомий.
+  // Повільний ПК сам опускається на рівень нижче; пам'ятаємо це тиждень, далі пробуємо знову
+  const KEY = 'levelBg', WEEK = 7 * 864e5, GAP = [30, 62];
+  let level = (navigator.hardwareConcurrency || 4) <= 2 ? 1 : 0;
+  try { const [l, at] = (localStorage.getItem(KEY) || '').split(':').map(Number); if ((l === 1 || l === 2) && Date.now() - at < WEEK) level = l; } catch (e) { /* сховище вимкнене */ }
 
   function build() {
     // Ділимо екран на смуги, щоб фігури не збивалися в одному місці
@@ -32,22 +38,20 @@
     });
   }
 
-  function glow(cx, cy, r, color, a) {
-    const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
-    g.addColorStop(0, `rgba(${color},${a})`);
-    g.addColorStop(1, `rgba(${color},0)`);
-    x.fillStyle = g;
-    x.fillRect(0, 0, W, H);
+  // Світіння нерухоме, тож лежить під полотном звичайним CSS і не перемальовується щокадру
+  function glow() {
+    const r = Math.max(W, H) * 0.4;
+    // На iPhone фон не заходить під панель браузера, тож до нижнього краю все має згаснути, інакше видно лінію
+    const phone = H > W;
+    const spot = (cx, cy, color, a) => `radial-gradient(circle ${r}px at ${cx}px ${cy}px,rgba(${color},${a}),rgba(${color},0))`;
+    box.style.backgroundImage = spot(W * 0.95, phone ? H * 0.3 : H * 0.5, RED, 0.18) + ',' + spot(W * 0.1, phone ? H * 0.58 : H, BLUE, 0.16);
   }
 
   function draw(time) {
+    shown = time;
     x.setTransform(D, 0, 0, D, 0, 0);
     x.clearRect(0, 0, W, H);
-    const r = Math.max(W, H) * 0.4, span = H + 120;
-    // На iPhone фон не заходить під панель браузера, тож до нижнього краю все має згаснути, інакше видно лінію
-    const phone = H > W;
-    glow(W * 0.1, phone ? H * 0.58 : H, r, BLUE, 0.16);
-    glow(W * 0.95, phone ? H * 0.3 : H * 0.5, r, RED, 0.18);
+    const span = H + 120;
     x.lineWidth = 2.5;
     x.lineJoin = 'round';
     for (const p of shapes) {
@@ -73,8 +77,8 @@
     const span = H + 40;
     x.lineWidth = 1.3;
     x.lineCap = 'round';
-    for (const p of snow) {
-      const y = (p.y + p.speed * time) % span - 20;
+    for (let i = 0; i < snow.length; i += level === 1 ? 2 : 1) {
+      const p = snow[i], y = (p.y + p.speed * time) % span - 20;
       const fade = Math.max(0, Math.min(1, (H - y - p.size) / 90));
       if (!fade) continue;
       const cx = p.x + p.sway * Math.sin(time * 0.5 + p.phase), color = `rgba(235,247,255,${p.alpha * fade})`;
@@ -98,21 +102,44 @@
     const w = box.clientWidth, h = box.clientHeight;
     // Рядок адреси на телефоні ховається під час гортання: через це фон не перебудовуємо
     if (!w || !h || (w === W && Math.abs(h - H) < 120)) return;
-    W = w; H = h; D = Math.min(window.devicePixelRatio || 1, 2);
+    W = w; H = h;
+    glow();
+    build();
+    size();
+  }
+  function size() {
+    D = level === 1 ? 0.75 : Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = W * D;
     canvas.height = H * D;
-    build();
-    if (still) draw(0);
+    draw(shown);
   }
   resize();
   window.addEventListener('resize', resize);
   if (still) return;
 
-  let last = 0;
+  let last = 0, prev = 0, sum = 0, n = 0, late = 0, slow = 0, from = 0;
+  // Кожен десятий кадр довший за 45 мс — око бачить ривки (рівні 30 кадрів на секунду в економному режимі — це нормально). Дві повільні півтори секунди поспіль — спрощуємо фон
+  function watch(now) {
+    const d = now - prev;
+    prev = now;
+    if (d > 1000 || document.readyState !== 'complete') { sum = n = late = slow = 0; from = now + 1500; return; } // вкладка спала або сторінка ще вантажиться
+    if (now < from) return;
+    sum += d; n++; if (d > 45) late++;
+    if (sum < 1500) return;
+    slow = late / n > 0.1 ? slow + 1 : 0;
+    sum = n = late = 0;
+    if (slow < 2) return;
+    slow = 0; from = now + 1000; level++;
+    try { localStorage.setItem(KEY, level + ':' + Date.now()); } catch (e) { /* сховище вимкнене */ }
+    size();
+  }
   requestAnimationFrame(function loop(now) {
+    if (level > 1) return; // лишається останній малюнок
     requestAnimationFrame(loop);
     // ~30 кадрів на секунду, щоб не їсти батарею; під відкритим вікном фон прихований
-    if (now - last < 30 || box.style.display === 'none') return;
+    if (box.style.display === 'none') { prev = 0; return; }
+    watch(now);
+    if (now - last < GAP[level]) return;
     last = now;
     draw(now / 1000);
   });

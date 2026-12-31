@@ -287,6 +287,9 @@ const pool = new Pool({
     token_hash TEXT UNIQUE, name TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ DEFAULT NOW(), last_at TIMESTAMPTZ DEFAULT NOW())`);
   await client.query(`CREATE TABLE IF NOT EXISTS chat_msgs (id SERIAL PRIMARY KEY, chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE, staff BOOLEAN NOT NULL,
     author TEXT, text TEXT NOT NULL, seen BOOLEAN NOT NULL DEFAULT FALSE, ckey TEXT, created_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE (chat_id, ckey))`);
+  // Клієнт закрив чат: усе до closed_to він більше не бачить, а в адміна переписка лишається з позначкою (sys)
+  await client.query('ALTER TABLE chats ADD COLUMN IF NOT EXISTS closed_to INTEGER NOT NULL DEFAULT 0');
+  await client.query('ALTER TABLE chat_msgs ADD COLUMN IF NOT EXISTS sys BOOLEAN NOT NULL DEFAULT FALSE');
   // Нотатки адміна про клієнта (клієнт = останні 9 цифр телефону)
   await client.query(`
     CREATE TABLE IF NOT EXISTS client_notes (
@@ -5146,6 +5149,9 @@ async function chatOf(req) {
   const uid = account.user.id;
   let mine = (await pool.query('SELECT * FROM chats WHERE user_id = $1', [uid])).rows[0] || null;
   if (guest && mine) {
+    // Закрите лишається закритим, але жодне ще відкрите повідомлення не ховаємо
+    mine = (await pool.query(`UPDATE chats SET closed_to = LEAST(GREATEST(closed_to, $3), COALESCE((SELECT MIN(m.id) - 1 FROM chat_msgs m WHERE NOT m.sys
+        AND ((m.chat_id = $1 AND m.id > chats.closed_to) OR (m.chat_id = $2 AND m.id > $3))), 2147483647)) WHERE id = $1 RETURNING *`, [mine.id, guest.id, guest.closed_to])).rows[0];
     await pool.query('UPDATE chat_msgs SET chat_id = $1 WHERE chat_id = $2', [mine.id, guest.id]);
     await pool.query('UPDATE chats SET last_at = GREATEST(last_at, $2) WHERE id = $1', [mine.id, guest.last_at]);
     await pool.query('DELETE FROM chats WHERE id = $1', [guest.id]);
@@ -5156,7 +5162,7 @@ async function chatOf(req) {
 }
 
 const chatMsgs = async (id, after) => (await pool.query(
-  `SELECT * FROM (SELECT id, staff, author, text, seen, created_at AS at FROM chat_msgs WHERE chat_id = $1 AND id > $2 ORDER BY id DESC LIMIT 200) t ORDER BY id`,
+  `SELECT * FROM (SELECT id, staff, author, text, seen, sys, created_at AS at FROM chat_msgs WHERE chat_id = $1 AND id > $2 ORDER BY id DESC LIMIT 200) t ORDER BY id`,
   [id, Number.isSafeInteger(Number(after)) ? Math.max(0, Math.min(2147483647, Number(after))) : 0])).rows;
 
 app.post('/api/chat', async (req, res) => {
@@ -5164,11 +5170,11 @@ app.post('/api/chat', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const b = req.body && typeof req.body === 'object' ? req.body : {};
     const { account, chat } = await chatOf(req);
-    const out = { success: true, exists: !!chat, account: !!account, admin: !!account && isSiteAdmin(account.user), online: chatOnline(), status: chatStatus(), unread: 0, readTo: 0, messages: [] };
+    const out = { success: true, exists: !!chat, account: !!account, admin: !!account && isSiteAdmin(account.user), closedTo: chat ? chat.closed_to : 0, online: chatOnline(), status: chatStatus(), unread: 0, readTo: 0, messages: [] };
     if (chat) {
       if (b.open) {
         chatOpenAt.set(chat.id, Date.now()); chatTold.delete(chat.id);
-        out.messages = (await chatMsgs(chat.id, b.after)).map((m) => ({ id: m.id, me: !m.staff, text: m.text, at: m.at }));
+        out.messages = (await chatMsgs(chat.id, Math.max(Number(b.after) || 0, chat.closed_to))).filter((m) => !m.sys).map((m) => ({ id: m.id, me: !m.staff, text: m.text, at: m.at }));
         await pool.query('UPDATE chat_msgs SET seen = TRUE WHERE chat_id = $1 AND staff AND NOT seen', [chat.id]);
       }
       const n = (await pool.query(`SELECT COUNT(*) FILTER (WHERE staff AND NOT seen)::int AS unread, COALESCE(MAX(id) FILTER (WHERE NOT staff AND seen), 0) AS read_to
@@ -5213,7 +5219,7 @@ app.post('/api/chat/send', chatBurst, chatDaily, async (req, res) => {
       chat = (await pool.query(`INSERT INTO chats (token_hash, name) VALUES ($1, $2) ON CONFLICT (token_hash) DO UPDATE SET last_at = NOW() RETURNING *`, [hash, name])).rows[0];
     }
     const wait = (await pool.query(`SELECT COUNT(*)::int AS n FROM chat_msgs WHERE chat_id = $1 AND NOT staff
-                                      AND id > COALESCE((SELECT MAX(id) FROM chat_msgs WHERE chat_id = $1 AND staff), 0)`, [chat.id])).rows[0].n;
+                                      AND id > COALESCE((SELECT MAX(id) FROM chat_msgs WHERE chat_id = $1 AND staff AND NOT sys), 0)`, [chat.id])).rows[0].n;
     if (wait >= CHAT_WAIT_MAX) return bad(`Дочекайтеся, будь ласка, відповіді. Якщо терміново: 098 589 73 88.`, 429);
     // key: повтор після обриву зв'язку не створить друге таке саме повідомлення
     const m = (await pool.query(`INSERT INTO chat_msgs (chat_id, staff, text, ckey) VALUES ($1, FALSE, $2, $3) ON CONFLICT (chat_id, ckey) DO NOTHING RETURNING id`, [chat.id, text, chatKey(b.key)])).rows[0];
@@ -5229,12 +5235,43 @@ app.post('/api/chat/send', chatBurst, chatDaily, async (req, res) => {
   }
 });
 
+// Клієнт про все дізнався і закриває чат. last — останнє повідомлення, яке він бачив: якщо щойно прийшла відповідь, не ховаємо її
+app.post('/api/chat/close', chatBurst, async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    res.set('Cache-Control', 'no-store');
+    const { chat } = await chatOf(req), last = Number(req.body && req.body.last) || 0;
+    if (!chat) return res.json({ success: true, closedTo: 0 });
+    const db = await pool.connect();
+    let out;
+    try {
+      await db.query('BEGIN');
+      const c = (await db.query('SELECT closed_to FROM chats WHERE id = $1 FOR UPDATE', [chat.id])).rows[0];
+      const m = c && (await db.query(`SELECT COALESCE(MAX(id), 0) AS top, COALESCE(MAX(id) FILTER (WHERE staff), 0) AS staff FROM chat_msgs WHERE chat_id = $1 AND NOT sys AND id > $2`, [chat.id, c.closed_to])).rows[0];
+      if (!c || !m.top) out = { success: true, closedTo: c ? c.closed_to : 0 };
+      else if (m.staff > last) out = { success: false, code: 'FRESH', message: 'Щойно прийшла відповідь. Прочитайте її, а тоді закрийте чат.' };
+      else {
+        const s = (await db.query(`INSERT INTO chat_msgs (chat_id, staff, text, seen, sys) VALUES ($1, TRUE, 'Клієнт закрив чат: питань більше немає', TRUE, TRUE) RETURNING id`, [chat.id])).rows[0];
+        await db.query('UPDATE chat_msgs SET seen = TRUE WHERE chat_id = $1 AND NOT seen', [chat.id]);
+        await db.query('UPDATE chats SET closed_to = $2, last_at = NOW() WHERE id = $1', [chat.id, s.id]);
+        out = { success: true, closedTo: s.id };
+      }
+      await db.query('COMMIT');
+    } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; } finally { db.release(); }
+    if (out.success) { chatTold.delete(chat.id); chatOpenAt.delete(chat.id); }
+    res.json(out);
+  } catch (e) {
+    console.error('chat/close:', e.message);
+    if (!res.headersSent) res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+
 const chatList = async () => (await pool.query(
   `SELECT c.id, COALESCE(NULLIF(u.name, ''), NULLIF(c.name, ''), 'Клієнт') AS name, COALESCE(u.phone, '') AS phone, c.user_id IS NOT NULL AS account, c.last_at AS at,
-          m.text AS last, COALESCE(m.staff, FALSE) AS staff,
+          m.text AS last, COALESCE(m.staff, FALSE) AS staff, COALESCE(m.sys, FALSE) AS sys,
           (SELECT COUNT(*) FROM chat_msgs x WHERE x.chat_id = c.id AND NOT x.staff AND NOT x.seen)::int AS unread
      FROM chats c LEFT JOIN users u ON u.id = c.user_id
-     JOIN LATERAL (SELECT LEFT(text, 140) AS text, staff FROM chat_msgs WHERE chat_id = c.id ORDER BY id DESC LIMIT 1) m ON TRUE
+     JOIN LATERAL (SELECT LEFT(text, 140) AS text, staff, sys FROM chat_msgs WHERE chat_id = c.id ORDER BY id DESC LIMIT 1) m ON TRUE
     ORDER BY c.last_at DESC LIMIT 100`)).rows;
 const chatId = (v) => (Number.isSafeInteger(Number(v)) && Number(v) > 0 && Number(v) <= 2147483647 ? Number(v) : 0);
 const chatFail = (res, where) => (e) => { console.error(where, e.message); if (!res.headersSent) res.status(500).json({ success: false, message: 'Помилка сервера.' }); };
