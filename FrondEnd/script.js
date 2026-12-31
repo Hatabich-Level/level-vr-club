@@ -35,6 +35,15 @@ async function loadPrices() {
     } catch (e) { /* лишаються останні відомі */ }
 }
 document.addEventListener('DOMContentLoaded', loadPrices);
+// Номер клубу схований за кнопкою «Показати номер»: відкривається після натискання і стає посиланням для дзвінка
+document.addEventListener('click', (e) => {
+    const b = e.target.closest('.tel-show');
+    if (!b) return;
+    const a = document.createElement('a');
+    a.href = 'tel:+380985897388'; a.textContent = '098 589 73 88';
+    a.className = b.className.replace('tel-show', 'tel-num'); a.style.cssText = b.style.cssText;
+    b.replaceWith(a); a.focus({ preventScroll: true });
+});
 // Смужка «не працюємо» під шапкою
 function renderClosed() {
     let box = document.getElementById('closed-bar');

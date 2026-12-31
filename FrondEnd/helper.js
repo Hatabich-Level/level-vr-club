@@ -8,7 +8,6 @@
     const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
     const btn = (cls, text, go) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = go; return b; };
     const DAYS = ['нд', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'], TOTAL = 4;
-    const PHONE = '098 589 73 88', TEL = 'tel:+380985897388';
     // max — скільки гравців можна обрати; each — кожному потрібен свій комплект
     const KINDS = {
         ps5: { name: 'PlayStation 5', about: 'Ігри на великому екрані, самому або з друзями', device: 'PlayStation 5 PRO', max: 4 },
@@ -46,8 +45,8 @@
         const card = el('div', 'helper-card'), x = btn('helper-x', '×', closeHelper);
         x.setAttribute('aria-label', 'Закрити помічника');
         body = el('div', 'helper-body');
-        const call = el('p', 'helper-call', 'Не виходить? Зателефонуйте: '), a = el('a', '', PHONE);
-        a.href = TEL; call.appendChild(a);
+        const call = el('p', 'helper-call', 'Не виходить? Зателефонуйте: '), a = el('button', 'tel-show', 'Показати номер');
+        a.type = 'button'; call.appendChild(a); // номер відкриває script.js
         if (window.openChat) call.append(' або ', btn('helper-chat', 'напишіть у чат', () => { closeHelper(); openChat(); }));
         card.append(x, body, call);
         box.appendChild(card);

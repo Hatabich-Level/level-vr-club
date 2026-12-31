@@ -39,6 +39,7 @@ h1{font-family:KogniGear,var(--font);font-weight:400;font-size:25px;letter-spaci
 .btn{display:block;width:calc(100% - 32px);text-align:center;background:linear-gradient(135deg,var(--p),var(--v));color:#fff;font:800 16px var(--font);letter-spacing:.07em;text-transform:uppercase;border:0;padding:17px;margin:14px 16px;text-decoration:none;cursor:pointer;border-radius:var(--r);box-shadow:0 0 24px rgba(255,0,128,.4)}
 .btn:active{transform:scale(.98)}
 .btn.c{background:transparent;border:1px solid var(--c);color:var(--c);box-shadow:none}
+.tel-num{white-space:nowrap}.tel-in{background:none;border:0;padding:4px 0;font:inherit;color:var(--c);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .b2{display:inline-block;border:1px solid rgba(0,240,255,.45);color:var(--c);padding:9px 13px;font-size:13px;font-weight:600;margin:10px 6px 0 0;text-decoration:none;background:rgba(0,240,255,.06);font-family:inherit;cursor:pointer;border-radius:12px}
 .b2.r{border-color:rgba(255,77,128,.55);color:#ff6b9d;background:rgba(255,0,80,.06)}.b2.pk{border-color:rgba(255,0,128,.5);color:var(--pl);background:rgba(255,0,128,.07)}
 /* нижнє меню: плашка-градієнт переїжджає між вкладками */
@@ -217,7 +218,7 @@ h1{font:400 clamp(24px,7.6vw,31px)/1.15 var(--kg);letter-spacing:.02em;text-tran
         <label class="sw"><input type="checkbox" id="newsSw" onchange="setNews(this)"><i></i></label></div></div>
     <div class="card" id="installCard" style="display:none"></div>
     <div class="card" id="admPushHint" style="display:none"></div>
-    <div class="card" style="padding:12px 16px"><div class="row"><span class="muted">Питання? Телефонуйте:</span><a class="b2" style="margin:0" href="tel:+380985897388">098 589 73 88</a></div></div>
+    <div class="card" style="padding:12px 16px"><div class="row"><span class="muted">Питання? Телефонуйте:</span><button type="button" class="b2 tel-show" style="margin:0">Показати номер</button></div></div>
   </section>
 
   <!-- АДМІН (лише для адміністраторів сайту) -->
@@ -248,6 +249,15 @@ h1{font:400 clamp(24px,7.6vw,31px)/1.15 var(--kg);letter-spacing:.02em;text-tran
 <script src="/tour.js?v=1"></script>
 <script src="/chat.js"></script><script src="/visits.js"></script>
 <script>
+// Номер клубу схований за кнопкою «Показати номер»: відкривається після натискання і стає посиланням для дзвінка
+document.addEventListener('click', (e) => {
+    const b = e.target.closest('.tel-show');
+    if (!b) return;
+    const a = document.createElement('a');
+    a.href = 'tel:+380985897388'; a.textContent = '098 589 73 88';
+    a.className = b.className.replace('tel-show', 'tel-num'); a.style.cssText = b.style.cssText;
+    b.replaceWith(a); a.focus({ preventScroll: true });
+});
 const API = 'https://level-vr-club.onrender.com';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -320,7 +330,7 @@ function renderBook() {
     const t = bkTime(b), canCancel = t - Date.now() >= 2 * 36e5;
     return `<div class="bk"><div class="row"><b>${dayLabel(t)}, ${esc(b.time)}</b>${b.confirmed ? '<span class="tag">підтверджено</span>' : '<span class="tag w">чекає</span>'}</div>
       <div class="muted">${what(b)}${b.total ? ' · ' + money(b.total) : ''}${b.bonusUsed ? ' (балами ' + b.bonusUsed + ')' : ''}</div>
-      ${canCancel ? `${isBd(b) ? '' : `<button class="b2" onclick="moveBk(${b.id})">Перенести</button>`}<button class="b2 r" onclick="cancelBk(${b.id})">Скасувати</button>` : '<div class="muted" style="font-size:12px;margin-top:6px">Скасувати чи перенести — за телефоном 098 589 73 88</div>'}</div>`;
+      ${canCancel ? `${isBd(b) ? '' : `<button class="b2" onclick="moveBk(${b.id})">Перенести</button>`}<button class="b2 r" onclick="cancelBk(${b.id})">Скасувати</button>` : '<div class="muted" style="font-size:12px;margin-top:6px">Скасувати чи перенести — за телефоном <button type="button" class="tel-show tel-in">Показати номер</button></div>'}</div>`;
   }).join('') : '<div class="empty">Немає майбутніх бронювань</div>'}</div>`;
   if (past.length) h += `<div class="card" style="border-color:#1d4d4d;box-shadow:none"><div class="lbl" style="color:#6aa">Минулі</div>${past.map((b) => `<div class="bk"><div class="row"><span>${esc(b.date.split('-').reverse().join('.'))}, ${esc(b.time)}</span><span class="muted">${b.total ? money(b.total) : ''}</span></div><div class="muted">${what(b)}</div>${(b.items || []).length && !isBd(b) ? `<a class="b2" href="/index.html?src=app&again=${b.id}">Повторити гру</a>` : ''}</div>`).join('')}</div>`;
   $('bookList').innerHTML = h;
