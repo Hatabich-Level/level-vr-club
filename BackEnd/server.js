@@ -4432,6 +4432,22 @@ adminRoute('get', '/api/admin/visits', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ success: true, now: visitsOnline(), today: list[29].n || 0, days: list, sources: src.rows, pages: pages.rows, people30: phones.rows[0].n, phones30: phones.rows[0].p, since: start });
 });
+// Віджет на головному екрані телефону: без входу, тому лише загальна кількість людей
+app.get('/api/visits/widget', async (req, res) => {
+  try {
+    const today = kyivToday().date, from = shiftDate(today, -29);
+    const [days, since] = await Promise.all([
+      pool.query('SELECT day, SUM(people)::int AS n FROM site_visits WHERE day >= $1 GROUP BY day', [from]),
+      pool.query('SELECT MIN(day) AS d FROM site_visits')
+    ]);
+    const by = new Map(days.rows.map((r) => [r.day, r.n])), start = since.rows[0].d || today;
+    res.set('Cache-Control', 'no-store');
+    res.json({ now: visitsOnline(), since: start, days: Array.from({ length: 30 }, (_, i) => { const d = shiftDate(today, i - 29); return { d, n: d < start ? null : by.get(d) || 0 }; }) });
+  } catch (e) {
+    console.error('visits/widget:', e.message);
+    res.status(500).json({ success: false });
+  }
+});
 cron.schedule('37 4 * * *', () => {
   pool.query('DELETE FROM site_visits WHERE day < $1', [shiftDate(kyivToday().date, -VISIT_DAYS)]).catch((e) => console.error('visits clean:', e.message));
 });
