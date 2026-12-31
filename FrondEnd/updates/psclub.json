@@ -1,8 +1,8 @@
 {
- "version": "1.21.46",
- "file": "/updates/PSClub-Update-1.21.46.exe",
- "sha256": "4cf9f14563f962bab382584ff30bc4259feb9b8d3c0542767c39e17026f01ce7",
- "size": 462851,
- "sig": "c2FzBp9BgnoXypbIM8rqy+pVdhLzNneyYZFYjeaPQAFXnmnIDMG6v+zLX71OEnVcPnTZx0rjGRD8ZhJRku7BCw==",
- "notes": "Програма працює й тоді, коли вона згорнута або закрита іншим вікном: таймери, екрани й чат більше не засинають. У чаті видно, що клієнт закрив розмову."
+ "version": "1.21.47",
+ "file": "/updates/PSClub-Update-1.21.47.exe",
+ "sha256": "5b9c1847771400aab2ac0c9d55eeb7960c7ceb2fff99fa57cc220512ef1c05e4",
+ "size": 463073,
+ "sig": "//oCh846AmVWTQFzOhwx5Lri8/qvWnqu64+JztL+qwz7yhREvkucSeI4/z20saLc0TVxCqByq9ryPCNC0jecDg==",
+ "notes": "Виправлено оплату: якщо вибрано «Готівка», у касу йде готівка, а не картка від минулого сеансу. Вибраний на старті спосіб оплати лишається і в кінці."
 }
