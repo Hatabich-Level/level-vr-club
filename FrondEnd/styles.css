@@ -4775,13 +4775,19 @@ img, video, svg {
 
 /* Головний екран: напис вміщується праворуч від дівчини (її ширина залежить від висоти екрана) */
 @media (min-width: 993px) {
-    .main-text { --hero-free: calc(100vw - 84vh - 120px); }
+    /* Згори місце під меню, знизу — під кнопку чату або смугу «клуб не працює» (--bar, її висоту дає script.js).
+       На невисокому екрані напис меншає, щоб усе вмістилося: 300px — кнопка, посилання й підпис під ним */
+    header.home-hero { --low: max(82px, calc(var(--bar, 0px) + 18px)); box-sizing: border-box; padding-top: 70px; padding-bottom: var(--low); }
+    .home-hero .social-main { bottom: var(--bar, 0px); }
+    .main-text { --hero-free: min(calc(100vw - 84vh - 120px), calc((100vh - 370px - var(--low, 82px)) * 2.75)); }
     .text-outline, .text-solid { font-size: clamp(50px, calc(var(--hero-free) / 5.5), 140px); }
     .text-blur {
         font-size: clamp(76px, calc(var(--hero-free) / 3.6), 240px);
         margin-bottom: calc(44px - 0.893em);
     }
 }
+
+@media (min-width: 993px) and (max-height: 570px) { .text-outline, .text-solid { font-size: 41px; } }
 
 /* Неширокі екрани комп'ютера: меню й кошик вміщуються повністю */
 @media (min-width: 993px) and (max-width: 1240px) {

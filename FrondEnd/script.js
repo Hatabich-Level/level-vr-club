@@ -38,15 +38,22 @@ document.addEventListener('DOMContentLoaded', loadPrices);
 // Смужка «не працюємо» під шапкою
 function renderClosed() {
     let box = document.getElementById('closed-bar');
-    if (!CLUB_CLOSED.length) { if (box) box.remove(); updateWorkStatus(); return; }
+    if (!CLUB_CLOSED.length) { if (box) box.remove(); closedBarSize(); updateWorkStatus(); return; }
     const head = document.querySelector('body > header');
     if (!head) return;
     if (!box) { box = document.createElement('div'); box.id = 'closed-bar'; box.setAttribute('role', 'status'); if (head.classList.contains('home-hero')) head.appendChild(box); else head.after(box); }
     box.textContent = '';
     // Два найближчі записи; «Вибачте» — лише раз
     CLUB_CLOSED.slice(0, 2).forEach((c, i) => { const p = document.createElement('p'); p.textContent = i ? c.text.replace(/^Вибачте, (.)/, (_, x) => x.toUpperCase()) : c.text; box.appendChild(p); });
+    closedBarSize();
     updateWorkStatus();
 }
+// Головна: напис піднімається рівно на висоту смуги, щоб вона його не закривала
+function closedBarSize() {
+    const head = document.querySelector('.home-hero'), box = document.getElementById('closed-bar');
+    if (head) head.style.setProperty('--bar', (box ? box.offsetHeight : 0) + 'px');
+}
+window.addEventListener('resize', closedBarSize);
 
 
 // =============================================
