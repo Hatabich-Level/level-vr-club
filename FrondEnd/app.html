@@ -223,6 +223,7 @@ h1{font:400 clamp(24px,7.6vw,31px)/1.15 var(--kg);letter-spacing:.02em;text-tran
   <!-- АДМІН (лише для адміністраторів сайту) -->
   <section class="pg" id="pg-adm">
     <div class="row" style="padding-right:16px"><h1>Адмін</h1><button class="b2 pk" style="margin:14px 0 0" onclick="testBooking()">🧪 Тестова бронь</button></div>
+    <div id="vzCard" style="width:auto;margin:4px 16px 12px"></div>
     <div class="card" id="offCard" style="margin-top:4px"></div>
     <div class="seg"><button data-s="hall" class="on" onclick="admSeg('hall')">Зал</button><button data-s="bk" onclick="admSeg('bk')">Бронювання</button><button data-s="cl" onclick="admSeg('cl')">Клієнти</button><button data-s="ev" onclick="admSeg('ev')">Події</button></div>
     <div id="admHall"></div>
@@ -245,7 +246,7 @@ h1{font:400 clamp(24px,7.6vw,31px)/1.15 var(--kg);letter-spacing:.02em;text-tran
 
 <script src="/bg.js"></script>
 <script src="/tour.js?v=1"></script>
-<script src="/chat.js"></script>
+<script src="/chat.js"></script><script src="/visits.js"></script>
 <script>
 const API = 'https://level-vr-club.onrender.com';
 const $ = (id) => document.getElementById(id);
@@ -599,6 +600,7 @@ function admSeg(s) {
 async function admLoad() {
   renderOff();
   if (!(ME && ME.isAdmin)) return;
+  if (window.drawVisits && !$('vzCard').vz) drawVisits($('vzCard'), () => api('/api/admin/visits'));
   try {
     if (ADM.seg === 'hall') { const j = await api('/api/admin/hall'); if (j.success) { ADM.hall = j; ADM.hallAt = Date.now(); hallSound(j); } renderHall(); }
     else if (ADM.seg === 'bk') { if (!ADM.ov) renderAdmBk(); const j = await api('/api/admin/overview'); if (j.success) ADM.ov = j; renderAdmBk(); }

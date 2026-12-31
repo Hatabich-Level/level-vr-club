@@ -290,6 +290,9 @@ const pool = new Pool({
   // Клієнт закрив чат: усе до closed_to він більше не бачить, а в адміна переписка лишається з позначкою (sys)
   await client.query('ALTER TABLE chats ADD COLUMN IF NOT EXISTS closed_to INTEGER NOT NULL DEFAULT 0');
   await client.query('ALTER TABLE chat_msgs ADD COLUMN IF NOT EXISTS sys BOOLEAN NOT NULL DEFAULT FALSE');
+  // Відвідувачі сайту: лише кількість за годину, без жодних даних про людину
+  await client.query(`CREATE TABLE IF NOT EXISTS site_visits (day TEXT NOT NULL, hour SMALLINT NOT NULL, page TEXT NOT NULL, src TEXT NOT NULL, phone BOOLEAN NOT NULL,
+    views INTEGER NOT NULL DEFAULT 0, people INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, hour, page, src, phone))`);
   // Нотатки адміна про клієнта (клієнт = останні 9 цифр телефону)
   await client.query(`
     CREATE TABLE IF NOT EXISTS client_notes (
@@ -4376,6 +4379,61 @@ adminRoute('get', '/api/admin/stats', async (req, res) => {
   }
   res.json({ success: true, today, month, prev, cur: sum(month, dayNo), prevSame: sum(prev, dayNo), prevFull: sum(prev, '31'),
     months: months.map((m) => ({ m, n: sum(m, '31').n, money: sum(m, '31').money })), heat: heat.map((r) => r.map((x) => Math.round(x * 10) / 10)), hours, noshows: ns.rows[0].n, count90: bk.rows.filter((b) => b.date >= from90).length });
+});
+
+/* --- відвідувачі сайту --- */
+const VISIT_PAGES = new Set(['index', 'games', 'birthday', 'account', 'app', 'privacy', 'delete-account']), VISIT_DAYS = 400;
+const VISIT_BOT = /bot|crawl|spider|slurp|headless|lighthouse|preview|facebookexternalhit|python|curl|monitor/i;
+const visitNow = new Map(); // відкрита сторінка -> коли востаннє озивалась; лише в пам'яті
+const visitLimit = createLimiter({ windowMs: 10 * 60 * 1000, max: 400, message: TOO_MANY });
+function visitSource(from, mark, ua) {
+  const s = `${mark} ${from}`.toLowerCase(), hit = [['instagram', /instagram|\big\b/], ['facebook', /facebook|\bfb\b|fb\.|messenger/], ['tiktok', /tiktok/], ['telegram', /telegram|\bt\.me\b/], ['youtube', /youtu/], ['viber', /viber/], ['google', /google/]].find(([, re]) => re.test(s));
+  if (hit) return hit[0];
+  // Вбудовані браузери соцмереж часто не кажуть, звідки прийшла людина
+  if (/Instagram/i.test(ua)) return 'instagram';
+  if (/FBAN|FBAV|FB_IAB/i.test(ua)) return 'facebook';
+  if (/musical_ly|BytedanceWebview|TikTok/i.test(ua)) return 'tiktok';
+  return s.trim() ? 'other' : 'direct';
+}
+const visitsOnline = () => { const old = Date.now() - 100 * 1000; for (const [k, t] of visitNow) if (t < old) visitNow.delete(k); return visitNow.size; };
+app.post('/api/visit', visitLimit, async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    res.set('Cache-Control', 'no-store');
+    const b = req.body && typeof req.body === 'object' ? req.body : {}, ua = String(req.headers['user-agent'] || '');
+    if (!ua || VISIT_BOT.test(ua) || !VISIT_PAGES.has(b.page) || !/^[0-9a-f]{24}$/.test(String(b.id || ''))) return res.json({ success: false });
+    const account = await accountFromRequest(req);
+    if (account && isSiteAdmin(account.user)) return res.json({ success: true, skip: true });
+    if (visitNow.size < 5000 || visitNow.has(b.id)) visitNow.set(b.id, Date.now());
+    if (!b.ping || b.first === true) {
+      const t = kyivToday(), first = b.first === true;
+      await pool.query(`INSERT INTO site_visits (day, hour, page, src, phone, views, people) VALUES ($1, $2, $3, $4, $5, $6, $7)
+        ON CONFLICT (day, hour, page, src, phone) DO UPDATE SET views = site_visits.views + EXCLUDED.views, people = site_visits.people + EXCLUDED.people`,
+      [t.date, Math.floor(t.min / 60), b.page, first ? visitSource(String(b.from || '').slice(0, 120), String(b.mark || '').slice(0, 40), ua) : '', /Mobi|Android|iPhone|iPad/i.test(ua), b.ping ? 0 : 1, first ? 1 : 0]);
+    }
+    res.json({ success: true });
+  } catch (e) {
+    console.error('visit:', e.message);
+    if (!res.headersSent) res.status(500).json({ success: false });
+  }
+});
+adminRoute('get', '/api/admin/visits', async (req, res) => {
+  const today = kyivToday().date, from = shiftDate(today, -29);
+  const [days, src, pages, phones, since] = await Promise.all([
+    pool.query('SELECT day, SUM(people)::int AS n FROM site_visits WHERE day >= $1 GROUP BY day', [from]),
+    pool.query('SELECT src AS k, SUM(people)::int AS n FROM site_visits WHERE day >= $1 AND people > 0 GROUP BY src ORDER BY n DESC, k', [from]),
+    pool.query('SELECT page AS k, SUM(views)::int AS n FROM site_visits WHERE day >= $1 GROUP BY page HAVING SUM(views) > 0 ORDER BY n DESC, k', [from]),
+    pool.query('SELECT COALESCE(SUM(people), 0)::int AS n, COALESCE(SUM(people) FILTER (WHERE phone), 0)::int AS p FROM site_visits WHERE day >= $1', [from]),
+    pool.query('SELECT MIN(day) AS d FROM site_visits')
+  ]);
+  const by = new Map(days.rows.map((r) => [r.day, r.n])), start = since.rows[0].d || today;
+  // null — тоді ще не рахували, це не те саме, що нуль людей
+  const list = Array.from({ length: 30 }, (_, i) => { const d = shiftDate(today, i - 29); return { d, n: d < start ? null : by.get(d) || 0 }; });
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, now: visitsOnline(), today: list[29].n || 0, days: list, sources: src.rows, pages: pages.rows, people30: phones.rows[0].n, phones30: phones.rows[0].p, since: start });
+});
+cron.schedule('37 4 * * *', () => {
+  pool.query('DELETE FROM site_visits WHERE day < $1', [shiftDate(kyivToday().date, -VISIT_DAYS)]).catch((e) => console.error('visits clean:', e.message));
 });
 
 /* --- хто чекає на місце --- */

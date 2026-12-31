@@ -593,6 +593,7 @@
                 </div>
             </div>
 
+            <div id="adm-visits"></div>
             <div class="acc-cols">
                 <div class="acc-main">
                     <div class="acc-tabs" role="tablist" aria-label="Адмін-панель">
@@ -753,7 +754,7 @@
         <div id="particles-js"></div>
         <script src="bg.js"></script>
         <script src="script.js"></script>
-        <script src="chat.js"></script>
+        <script src="chat.js"></script><script src="visits.js"></script>
 
         <script>
         (function () {
@@ -2738,6 +2739,7 @@
                 $('adm-hello').textContent = 'Вітаю, ' + (user.name || 'адмін');
                 selectAdmTab('b');
                 renderDuty();
+                if (window.drawVisits) drawVisits($('adm-visits'), async () => (await api('/api/admin/visits')).data);
                 bView('list');
                 cView('list');
                 loadAdmin();
