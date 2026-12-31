@@ -17,7 +17,7 @@
 
     const st = el('style');
     st.textContent = `.lc-open{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:900;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 20px;border:0;background:#BB1552;color:#FCEAD6;font:700 16px 'Noto Sans',Arial,sans-serif;cursor:pointer;clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
-.lc-open:hover{background:#d61c61}.lc-open svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
+.lc-open{transition:background-color .25s,color .25s}.lc-open:hover{background:#d61c61}.lc-open.dark{background:#0a0a0a}.lc-open.dark:hover{background:#26262b}.lc-open.cyan{background:#42BFDD;color:#0a0a0a}.lc-open.cyan:hover{background:#7ad6ec}.lc-open.cyan .lc-n{background:#0a0a0a;color:#fff}.lc-open svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
 .lc-n{min-width:22px;padding:1px 6px;background:#FCEAD6;color:#BB1552;font-weight:800;font-size:14px;text-align:center;box-sizing:border-box}.lc-n:empty{display:none}
 .lc-peek{position:fixed;right:18px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:900;display:none;width:min(320px,calc(100vw - 28px));padding:12px 14px;border:1px solid #00CACA;border-left-width:3px;background:#0a0a0a;color:#fff;font:400 15px/1.4 'Noto Sans',Arial,sans-serif;text-align:left;cursor:pointer;box-sizing:border-box}
 .lc-peek.on{display:block}.lc-peek b{display:block;color:#6ff0b4;font-size:14px}.lc-peek span{display:-webkit-box;margin-top:2px;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
@@ -77,6 +77,29 @@
         if (badge && !admin) { badge.textContent = n ? String(n) : ''; opener.setAttribute('aria-label', n ? `Чат з адміністратором, нових: ${n}` : 'Чат з адміністратором'); }
         document.querySelectorAll('[data-chat-new]').forEach((x) => { x.textContent = n ? `Нових відповідей: ${n}` : ''; });
     }
+    // Кнопка не зливається з тим, що під нею: рожева, а на рожевому — чорна чи блакитна
+    const SKINS = [['', [187, 21, 82]], ['dark', [10, 10, 10]], ['cyan', [66, 191, 221]]];
+    const lum = (c) => c.map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    function under(x, y) {
+        for (const n of document.elementsFromPoint(x, y)) {
+            if (n.closest('.lc-open, .lc-peek, .lc')) continue;
+            const c = (getComputedStyle(n).backgroundColor.match(/[\d.]+/g) || []).map(Number);
+            if (c.length >= 3 && (c.length < 4 || c[3] > 0.6)) return c.slice(0, 3);
+        }
+        return [5, 5, 5];
+    }
+    let paintAt = 0;
+    function paint() {
+        paintAt = 0;
+        const q = opener.getBoundingClientRect();
+        if (!q.width) return;
+        const L = [[q.left - 4, q.top + 4], [q.left - 4, q.bottom - 4], [q.left + q.width / 2, q.top - 4], [q.left + q.width / 2, q.top + q.height / 2], [q.right - 4, q.bottom + 4]].map(([x, y]) => under(x, Math.min(y, innerHeight - 1)));
+        const best = SKINS.map(([k, c]) => [k, Math.min(...L.map((b) => contrast(c, b)))]);
+        const pick = best.find((b) => b[1] >= 2) || best.sort((a, b) => b[1] - a[1])[0];
+        SKINS.forEach(([k]) => k && opener.classList.toggle(k, k === pick[0]));
+    }
+    const repaint = () => { if (opener && !paintAt) paintAt = requestAnimationFrame(paint); };
     // Адмін: та сама кнопка веде до переписок клієнтів в адмінці
     let admin = false;
     function forAdmin(n) {
@@ -185,6 +208,9 @@
             opener.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-5 4v-4H4z"/></svg><span>Чат</span>';
             badge = el('span', 'lc-n'); opener.appendChild(badge); opener.setAttribute('aria-label', 'Чат з адміністратором');
             document.body.appendChild(opener);
+            ['scroll', 'resize', 'load'].forEach((e) => window.addEventListener(e, repaint, { passive: true }));
+            setInterval(repaint, 2000); // смужка про вихідні, меню чи вікно могли з'явитися без прокручування
+            repaint();
         }
         if (new URLSearchParams(location.search).get('chat')) openChat();
         else if (tab('levelChatOpen') && innerWidth > 600) openChat(true); // на телефоні чат закрив би всю нову сторінку

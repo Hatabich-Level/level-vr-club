@@ -4998,4 +4998,3 @@ footer { background: linear-gradient(to bottom, transparent, #000 220px) !import
 @media (max-width:992px){header.home-hero:has(#closed-bar){padding-bottom:104px!important}}
 @media (max-width:600px){#closed-bar{padding:10px 74px 10px 14px;font-size:14px;text-align:left}header.home-hero{padding-bottom:66px!important}}
 @media (max-width:360px){header.home-hero:has(#closed-bar){padding-bottom:142px!important}}
-body:has(.home-hero #closed-bar) .lc-open{background:#0a0a0a}
