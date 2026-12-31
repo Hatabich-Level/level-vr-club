@@ -61,7 +61,7 @@
     }
     window.drawChatMessages = drawMessages;
 
-    let box, title, state, list, msgsBox, hint, nameRow, nameIn, input, goBtn, err, end, opener, badge, peek, timer = 0, busyTill = 0;
+    let box, title, state, list, msgsBox, hint, nameRow, nameIn, input, goBtn, err, end, form, opener, badge, peek, timer = 0, busyTill = 0;
     let msgs = [], readTo = 0, exists = false, account = false, busy = false, asking = false, first = true, sendKey = '';
     const isOpen = () => !!box && box.classList.contains('on');
 
@@ -146,7 +146,8 @@
     function draw(j, redraw) {
         state.textContent = j.status; state.className = j.online ? 'on' : '';
         nameRow.style.display = exists || account ? 'none' : '';
-        hint.style.display = msgs.length ? 'none' : '';
+        form.style.display = j.blocked ? 'none' : ''; if (j.blocked) hint.textContent = '';
+        hint.style.display = msgs.length || j.blocked ? 'none' : '';
         if (!msgs.length) endAsk(false); else end.style.display = '';
         hint.textContent = 'Запитайте про ігри, ціни, вільний час чи день народження. Відповідь з’явиться тут.' + (account ? '' : ' Відкривайте чат із цього самого браузера.');
         if (redraw) {
@@ -198,11 +199,11 @@
     }
     function build() {
         box = el('section', 'lc'); box.setAttribute('role', 'dialog'); box.setAttribute('aria-labelledby', 'lc-title');
-        const top = el('div', 'lc-top'), head = el('div'), x = btn('lc-x', 'Згорнути', closeChat), form = el('form', 'lc-form'), row = el('div', 'lc-row');
+        const top = el('div', 'lc-top'), head = el('div'), x = btn('lc-x', 'Згорнути', closeChat), row = el('div', 'lc-row');
         title = el('b', '', 'Чат з адміністратором'); title.id = 'lc-title'; title.tabIndex = -1;
         state = el('span', '', 'Підключаюся…'); x.setAttribute('aria-label', 'Згорнути чат');
         head.append(title, state); top.append(head, x);
-        list = el('div', 'lc-list'); msgsBox = el('div', 'lc-msgs'); msgsBox.setAttribute('aria-live', 'polite'); hint = el('p', 'lc-hint'); hint.style.display = 'none'; list.append(hint, msgsBox);
+        form = el('form', 'lc-form'); list = el('div', 'lc-list'); msgsBox = el('div', 'lc-msgs'); msgsBox.setAttribute('aria-live', 'polite'); hint = el('p', 'lc-hint'); hint.style.display = 'none'; list.append(hint, msgsBox);
         nameRow = el('label', '', 'Ваше ім’я'); nameIn = el('input'); nameIn.maxLength = 40; nameIn.autocomplete = 'given-name'; nameRow.appendChild(nameIn); nameRow.style.display = 'none';
         input = el('textarea'); input.maxLength = 1000; input.placeholder = 'Повідомлення'; input.setAttribute('aria-label', 'Повідомлення');
         input.value = tab('levelChatDraft'); input.addEventListener('input', () => { sendKey = ''; tab('levelChatDraft', input.value); });

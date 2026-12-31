@@ -5,6 +5,7 @@ const path = require('path');
 const http = require('http');
 const { Server } = require('socket.io');
 const { Pool } = require('pg');
+const { hasSwear, hasLink, isRussian } = require('./slova'); // лайка й посилання в чаті та бронюваннях
 const TelegramBot = require('./tg'); // свій легкий клієнт Telegram без вразливих залежностей
 const cron = require('node-cron');
 const webpush = require('web-push');
@@ -290,6 +291,9 @@ const pool = new Pool({
   // Клієнт закрив чат: усе до closed_to він більше не бачить, а в адміна переписка лишається з позначкою (sys)
   await client.query('ALTER TABLE chats ADD COLUMN IF NOT EXISTS closed_to INTEGER NOT NULL DEFAULT 0');
   await client.query('ALTER TABLE chat_msgs ADD COLUMN IF NOT EXISTS sys BOOLEAN NOT NULL DEFAULT FALSE');
+  // Заблокований чат: клієнт більше не може писати. Заблокований номер: не може бронювати онлайн
+  await client.query('ALTER TABLE chats ADD COLUMN IF NOT EXISTS blocked BOOLEAN NOT NULL DEFAULT FALSE');
+  await client.query(`CREATE TABLE IF NOT EXISTS phone_blocks (tail TEXT PRIMARY KEY, phone TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', author TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ DEFAULT NOW())`);
   // Відвідувачі сайту: лише кількість за годину, без жодних даних про людину
   await client.query(`CREATE TABLE IF NOT EXISTS site_visits (day TEXT NOT NULL, hour SMALLINT NOT NULL, page TEXT NOT NULL, src TEXT NOT NULL, phone BOOLEAN NOT NULL,
     views INTEGER NOT NULL DEFAULT 0, people INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, hour, page, src, phone))`);
@@ -626,6 +630,38 @@ function globalCapReached() {
   while (acceptedAt.length && now - acceptedAt[0] > 60 * 60 * 1000) acceptedAt.shift();
   return acceptedAt.length >= GLOBAL_MAX_PER_HOUR;
 }
+
+/* ----- захист від фальшивих броней ----- */
+const BLOCKED_MSG = `Онлайн-запис для цього номера недоступний. ${CALL_US}`;
+// Заблоковані адміном номери. Помилка бази не має зупиняти бронювання
+async function phoneBlocked(...phones) {
+  const tails = phones.map((x) => String(x || '').replace(/\D/g, '').slice(-9)).filter((t) => t.length === 9);
+  if (!tails.length) return false;
+  try { return (await pool.query('SELECT 1 FROM phone_blocks WHERE tail = ANY($1::text[]) LIMIT 1', [tails])).rows.length > 0; } catch (e) { console.error('phone_blocks:', e.message); return false; }
+}
+// Українські коди: мобільні й міські. Іноземні номери не перевіряємо
+const UA_CODES = /^(?:39|50|63|66|67|68|73|75|77|89|9\d|3[1-8]|4[1-9]|5[1-7]|6[1259])/;
+function fakePhone(digits) {
+  const ua = digits.length === 10 && digits[0] === '0' ? digits.slice(1) : digits.length === 12 && digits.startsWith('380') ? digits.slice(3) : digits.length === 11 && digits.startsWith('80') ? digits.slice(2) : digits.length === 13 && digits.startsWith('3800') ? digits.slice(4) : '';
+  if (!ua) return /^(\d)\1+$/.test(digits) || /^0(?!0)|^380/.test(digits);
+  const n = ua.slice(2);
+  return !UA_CODES.test(ua) || /^(\d)\1+$/.test(n) || '01234567890'.includes(n) || '9876543210'.includes(n);
+}
+function fakeBooking(name, digits, comment) {
+  if (!/\p{L}{2}/u.test(name) || hasLink(name)) return 'Вкажіть, будь ласка, справжнє ім’я.';
+  if (hasSwear(name) || hasSwear(comment)) return 'Приберіть, будь ласка, лайку з форми.';
+  if (hasLink(comment)) return 'Посилання в коментарі додавати не можна.';
+  if (fakePhone(digits)) return 'Перевірте номер телефону: схоже, у ньому помилка.';
+  return '';
+}
+// Без входу з однієї адреси — не більше 4 різних номерів за добу. Поріг не менший: мобільний інтернет дає одну адресу багатьом людям
+const GUEST_PHONES_MAX = 4, bookPhones = new Map(); // адреса -> Map(номер -> коли)
+function guestPhones(ip) {
+  const m = bookPhones.get(ip) || new Map();
+  for (const [t, at] of m) if (Date.now() - at > 864e5) m.delete(t);
+  return m;
+}
+setInterval(() => { for (const ip of bookPhones.keys()) if (!guestPhones(ip).size) bookPhones.delete(ip); }, 60 * 60 * 1000).unref();
 
 // Токен форми: сайт отримує його при відкритті сторінки, а сервер приймає
 // лише якщо з того часу минуло 3+ секунди, не більше 2 годин, і лише один раз.
@@ -1753,6 +1789,7 @@ app.post('/api/me/waitlist', async (req, res) => {
     const account = await requireAccount(req, res);
     if (!account) return;
     const u = account.user;
+    if (await phoneBlocked(u.phone)) return res.status(403).json({ success: false, message: BLOCKED_MSG });
     const body = req.body && typeof req.body === 'object' ? req.body : {};
     const items = (Array.isArray(body.cart) ? body.cart : []).slice(0, 11).map((i) => ({ ...(i && typeof i === 'object' ? i : {}), price: 0 }));
     const v = validateBooking({ name: 'Клієнт', phone: '+380000000000', date: body.date, time: body.time, cart: items }, true);
@@ -2014,6 +2051,8 @@ app.post('/api/book', bookBurstLimit, bookDailyLimit, async (req, res) => {
     const v = validateBooking(body, true);
     if (v.error) return res.status(400).json({ success: false, code: 'INVALID', message: v.error });
     const { name, phone, digits, date, time, cart, total, comment } = v.data;
+    const fake = fakeBooking(name, digits, comment);
+    if (fake) return res.status(400).json({ success: false, code: 'INVALID', message: fake });
 
     // Токен «спалюємо» лише після успішної валідації, щоб помилка в полі не вимагала оновлювати сторінку
     usedFormTokens.set(tokenCheck.nonce, Date.now() + FORM_TOKEN_MAX_AGE);
@@ -2024,6 +2063,12 @@ app.post('/api/book', bookBurstLimit, bookDailyLimit, async (req, res) => {
     }
 
     const tail = digits.slice(-9);
+    const account = await accountFromRequest(req).catch(() => null);
+    if (await phoneBlocked(phone, account && account.user.phone)) return res.status(403).json({ success: false, code: 'BLOCKED', message: BLOCKED_MSG });
+    const ip = clientIp(req), used = guestPhones(ip);
+    if (!account && !used.has(tail) && used.size >= GUEST_PHONES_MAX) {
+      return res.status(429).json({ success: false, code: 'RATE', message: `Звідси вже бронювали на кілька різних номерів. Увійдіть у кабінет і спробуйте ще раз. ${CALL_US}` });
+    }
     const recent = await pool.query(
       `SELECT COUNT(*)::int AS n FROM bookings WHERE ${PHONE_TAIL_SQL} = $1 AND created_at > NOW() - INTERVAL '24 hours'`,
       [tail]
@@ -2036,6 +2081,11 @@ app.post('/api/book', bookBurstLimit, bookDailyLimit, async (req, res) => {
       `SELECT id FROM bookings WHERE ${PHONE_TAIL_SQL} = $1 AND booking_date = $2 AND booking_time = $3 LIMIT 1`,
       [tail, date, time]
     );
+    // Не підтверджених на один номер — не більше трьох: решту місць не займаємо, доки адмін не подзвонить
+    const pend = await pool.query(`SELECT COUNT(*)::int AS n FROM bookings WHERE ${PHONE_TAIL_SQL} = $1 AND NOT COALESCE(confirmed, FALSE) AND NOT COALESCE(is_test, FALSE) AND booking_date >= $2`, [tail, kyivToday().date]);
+    if (!dup.rows.length && pend.rows[0].n >= 3) {
+      return res.status(429).json({ success: false, code: 'RATE', message: `Три ваші бронювання ще чекають підтвердження. ${CALL_US}` });
+    }
     if (dup.rows.length) {
       return res.status(409).json({ success: false, code: 'DUPLICATE', message: `Бронювання на цей час для вашого номера вже існує. ${CALL_US}` });
     }
@@ -2045,7 +2095,6 @@ app.post('/api/book', bookBurstLimit, bookDailyLimit, async (req, res) => {
     //    client_chat_id з запиту НЕ приймаємо: його ставить лише бот за секретним посиланням.
     //    Якщо клієнт увійшов в акаунт, бронювання привʼязується до нього, а Telegram для
     //    нагадувань береться з акаунта (перевірений входом), тож посилання на бота вже не потрібне.
-    const account = await accountFromRequest(req).catch(() => null);
     const accountChatId = account && account.user.telegram_id ? account.user.telegram_id : null;
     // Оплата балами: лише з акаунтом і не для дня народження (там своя ціна, бонусів немає)
     // Часткову оплату балами прибрано: бали тепер обмінюються лише на цілі години (/api/bonus/redeem)
@@ -2093,6 +2142,7 @@ app.post('/api/book', bookBurstLimit, bookDailyLimit, async (req, res) => {
       db.release();
     }
     acceptedAt.push(Date.now());
+    if (!account) { used.set(tail, Date.now()); bookPhones.set(ip, used); }
 
     // Перше бронювання з акаунта без телефону: запамʼятовуємо номер, щоб наступного разу підставити
     if (account && !account.user.phone) {
@@ -2821,6 +2871,7 @@ app.post('/api/events/join', async (req, res) => {
     const id = Number(req.body && req.body.id);
     const u = account.user;
     if (!u.phone) return res.status(400).json({ success: false, message: 'Додайте номер телефону в профілі («Мої дані»), щоб записатись.' });
+    if (await phoneBlocked(u.phone)) return res.status(403).json({ success: false, message: BLOCKED_MSG });
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
@@ -4214,6 +4265,22 @@ adminRoute('post', '/api/admin/noshow/clear', async (req, res, account, b) => {
   res.json({ success: true });
 });
 
+// Заблоковані номери: фальшиві броні. Клієнт не може записатися онлайн, адмін записати його може
+const blockList = async () => (await pool.query('SELECT tail, phone, name, author, created_at AS at FROM phone_blocks ORDER BY created_at DESC LIMIT 300')).rows;
+adminRoute('get', '/api/admin/blocks', async (req, res) => { res.set('Cache-Control', 'no-store'); res.json({ success: true, blocks: await blockList() }); });
+adminRoute('post', '/api/admin/block', async (req, res, account, b) => {
+  const phone = cleanText(b.phone, 25), tail = phoneTail(phone);
+  if (!/^\d{9}$/.test(tail)) return res.status(400).json({ success: false, message: 'Некоректний номер телефону.' });
+  if (b.on === false) await pool.query('DELETE FROM phone_blocks WHERE tail = $1', [tail]);
+  else {
+    const own = (await pool.query(`SELECT * FROM users WHERE ${PHONE_TAIL_SQL} = $1`, [tail])).rows;
+    if (own.some((u) => isSiteAdmin(u))) return res.status(400).json({ success: false, message: 'Це номер адміністратора.' });
+    await pool.query('INSERT INTO phone_blocks (tail, phone, name, author) VALUES ($1, $2, $3, $4) ON CONFLICT (tail) DO NOTHING', [tail, phone, cleanText(b.name, 60), adminWho(account)]);
+    await pool.query('DELETE FROM waitlist WHERE user_id = ANY($1::int[])', [own.map((u) => u.id)]);
+  }
+  res.json({ success: true, blocks: await blockList() });
+});
+
 // «Зіграли»: адмін підтверджує гру, і бали приходять одразу. id — гра за бронею, phone — гра без броні
 async function gamePlayed(res, who, b) {
   const id = Number(b.id) || 0, paidIn = Number(b.paid);
@@ -4686,7 +4753,7 @@ app.get('/api/admin/client', async (req, res) => {
       ]);
       bonus = { userId, balance: bal, history: tx.rows.map(txOut) };
     }
-    res.json({ success: true, bookings: list.rows.map(adminBooking), note: note.rows[0] ? note.rows[0].note : '', bonus, noshows: await noshowCount(tail) });
+    res.json({ success: true, bookings: list.rows.map(adminBooking), note: note.rows[0] ? note.rows[0].note : '', bonus, noshows: await noshowCount(tail), blocked: await phoneBlocked(tail) });
   } catch (e) {
     console.error('admin/client:', e.message);
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
@@ -5192,7 +5259,7 @@ cron.schedule('41 * * * *', bonusJob);
 /* ===== Чат з адміністратором =====
    Клієнт пише із сайту або застосунку. Відповідає адмін лише з програми PS Клуб.
    В адмінці сайту й застосунку переписку можна тільки читати. */
-const CHAT_DAYS = 90, CHAT_WAIT_MAX = 15;
+const CHAT_DAYS = 90, CHAT_WAIT_MAX = 15, CHAT_GUEST_MAX = 8; // повідомлень поспіль без відповіді: з акаунта і без
 const chatBurst = createLimiter({ windowMs: 10 * 60 * 1000, max: 30, message: TOO_MANY });
 const chatDaily = createLimiter({ windowMs: 24 * 60 * 60 * 1000, max: 200, message: TOO_MANY });
 const chatNewLimit = createLimiter({ windowMs: 24 * 60 * 60 * 1000, max: 8, message: TOO_MANY });
@@ -5203,6 +5270,9 @@ const chatTold = new Set(); // клієнту вже нагадали про в�
 const chatAway = new Set(); // групі вже сказали про питання, поки програма закрита
 const chatText = (v) => String(v ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1000);
 const chatKey = (v) => (/^[A-Za-z0-9-]{8,40}$/.test(String(v || '')) ? String(v) : crypto.randomUUID());
+const CHAT_BLOCKED = 'Адміністратор закрив для вас цей чат.';
+const chatNetBlock = new Map(); // заблокований гість пробує ще раз -> з його адреси добу не відкриваємо нових гостьових чатів
+setInterval(() => { for (const [ip, till] of chatNetBlock) if (till < Date.now()) chatNetBlock.delete(ip); }, 10 * 60 * 1000).unref();
 const chatOnline = () => Date.now() - chatProgAt < 60 * 1000;
 
 function chatStatus() {
@@ -5226,6 +5296,7 @@ async function chatOf(req) {
     // Закрите лишається закритим, але жодне ще відкрите повідомлення не ховаємо
     mine = (await pool.query(`UPDATE chats SET closed_to = LEAST(GREATEST(closed_to, $3), COALESCE((SELECT MIN(m.id) - 1 FROM chat_msgs m WHERE NOT m.sys
         AND ((m.chat_id = $1 AND m.id > chats.closed_to) OR (m.chat_id = $2 AND m.id > $3))), 2147483647)) WHERE id = $1 RETURNING *`, [mine.id, guest.id, guest.closed_to])).rows[0];
+    if (guest.blocked && !mine.blocked) mine = (await pool.query('UPDATE chats SET blocked = TRUE WHERE id = $1 RETURNING *', [mine.id])).rows[0];
     await pool.query('UPDATE chat_msgs SET chat_id = $1 WHERE chat_id = $2', [mine.id, guest.id]);
     await pool.query('UPDATE chats SET last_at = GREATEST(last_at, $2) WHERE id = $1', [mine.id, guest.last_at]);
     await pool.query('DELETE FROM chats WHERE id = $1', [guest.id]);
@@ -5244,7 +5315,7 @@ app.post('/api/chat', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const b = req.body && typeof req.body === 'object' ? req.body : {};
     const { account, chat } = await chatOf(req);
-    const out = { success: true, exists: !!chat, account: !!account, admin: !!account && isSiteAdmin(account.user), closedTo: chat ? chat.closed_to : 0, online: chatOnline(), status: chatStatus(), unread: 0, readTo: 0, messages: [] };
+    const out = { success: true, exists: !!chat, account: !!account, admin: !!account && isSiteAdmin(account.user), blocked: !!(chat && chat.blocked), closedTo: chat ? chat.closed_to : 0, online: chatOnline(), status: chat && chat.blocked ? CHAT_BLOCKED : chatStatus(), unread: 0, readTo: 0, messages: [] };
     if (chat) {
       if (b.open) {
         chatOpenAt.set(chat.id, Date.now()); chatTold.delete(chat.id);
@@ -5277,12 +5348,21 @@ app.post('/api/chat/send', chatBurst, chatDaily, async (req, res) => {
     if (!text) return bad('Напишіть повідомлення.');
     const { account, hash, chat: found } = await chatOf(req);
     let chat = found;
+    const ip = clientIp(req);
+    if (chat && chat.blocked) { chatNetBlock.set(ip, Date.now() + 864e5); return bad(CHAT_BLOCKED, 403); }
+    // Той самий ключ — повтор після обриву зв'язку: повідомлення вже є
+    if (chat && b.key && (await pool.query('SELECT 1 FROM chat_msgs WHERE chat_id = $1 AND ckey = $2', [chat.id, chatKey(b.key)])).rows.length) return res.json({ success: true });
+    if (hasSwear(text)) return bad('Напишіть, будь ласка, без лайки. Повідомлення не надіслано.');
+    if (isRussian(text)) return bad('Напишіть, будь ласка, українською. Повідомлення не надіслано.');
+    if (!account && hasLink(text)) return bad('Посилання може надіслати лише той, хто увійшов у кабінет.');
     if (!chat && account) {
       chat = (await pool.query(`INSERT INTO chats (user_id, name) VALUES ($1, $2) ON CONFLICT (user_id) DO UPDATE SET last_at = NOW() RETURNING *`,
         [account.user.id, String(account.user.name || '').slice(0, 60)])).rows[0];
     } else if (!chat) {
       const name = String(b.name ?? '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
       if (name.length < 2) return bad("Напишіть, як вас звати.");
+      if (hasSwear(name) || hasLink(name)) return bad('Напишіть, будь ласка, справжнє ім’я.');
+      if (chatNetBlock.get(ip) > Date.now()) return bad('Щоб написати в чат, увійдіть у кабінет.', 403);
       if (!hash) return bad('Оновіть сторінку і спробуйте ще раз.');
       let pass = false;
       chatNewLimit(req, res, () => { pass = true; });
@@ -5292,9 +5372,12 @@ app.post('/api/chat/send', chatBurst, chatDaily, async (req, res) => {
       chatNewAt.push(Date.now());
       chat = (await pool.query(`INSERT INTO chats (token_hash, name) VALUES ($1, $2) ON CONFLICT (token_hash) DO UPDATE SET last_at = NOW() RETURNING *`, [hash, name])).rows[0];
     }
-    const wait = (await pool.query(`SELECT COUNT(*)::int AS n FROM chat_msgs WHERE chat_id = $1 AND NOT staff
-                                      AND id > COALESCE((SELECT MAX(id) FROM chat_msgs WHERE chat_id = $1 AND staff AND NOT sys), 0)`, [chat.id])).rows[0].n;
-    if (wait >= CHAT_WAIT_MAX) return bad(`Дочекайтеся, будь ласка, відповіді. Якщо терміново: 098 589 73 88.`, 429);
+    const w = (await pool.query(`SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '20 seconds')::int AS fast, COUNT(*) FILTER (WHERE LOWER(text) = LOWER($2))::int AS same
+                                     FROM chat_msgs WHERE chat_id = $1 AND NOT staff
+                                      AND id > COALESCE((SELECT MAX(id) FROM chat_msgs WHERE chat_id = $1 AND staff AND NOT sys), 0)`, [chat.id, text])).rows[0];
+    if (w.same >= 2) return bad('Ви вже надіслали це повідомлення. Адміністратор його побачить.', 429);
+    if (w.fast >= 5) return bad('Не так швидко, будь ласка. Зачекайте кілька секунд.', 429);
+    if (w.n >= (account ? CHAT_WAIT_MAX : CHAT_GUEST_MAX)) return bad(`Дочекайтеся, будь ласка, відповіді. Якщо терміново: 098 589 73 88.`, 429);
     // key: повтор після обриву зв'язку не створить друге таке саме повідомлення
     const m = (await pool.query(`INSERT INTO chat_msgs (chat_id, staff, text, ckey) VALUES ($1, FALSE, $2, $3) ON CONFLICT (chat_id, ckey) DO NOTHING RETURNING id`, [chat.id, text, chatKey(b.key)])).rows[0];
     await pool.query('UPDATE chats SET last_at = NOW() WHERE id = $1', [chat.id]);
@@ -5341,7 +5424,7 @@ app.post('/api/chat/close', chatBurst, async (req, res) => {
 });
 
 const chatList = async () => (await pool.query(
-  `SELECT c.id, COALESCE(NULLIF(u.name, ''), NULLIF(c.name, ''), 'Клієнт') AS name, COALESCE(u.phone, '') AS phone, c.user_id IS NOT NULL AS account, c.last_at AS at,
+  `SELECT c.id, COALESCE(NULLIF(u.name, ''), NULLIF(c.name, ''), 'Клієнт') AS name, COALESCE(u.phone, '') AS phone, c.user_id IS NOT NULL AS account, c.blocked, c.last_at AS at,
           m.text AS last, COALESCE(m.staff, FALSE) AS staff, COALESCE(m.sys, FALSE) AS sys,
           (SELECT COUNT(*) FROM chat_msgs x WHERE x.chat_id = c.id AND NOT x.staff AND NOT x.seen)::int AS unread
      FROM chats c LEFT JOIN users u ON u.id = c.user_id
@@ -5387,9 +5470,37 @@ app.post('/api/club/chat/send', (req, res) => (async () => {
 
 app.post('/api/club/chat/delete', (req, res) => (async () => {
   if (!clubKeyOk(req, res)) return;
-  await pool.query('DELETE FROM chats WHERE id = $1', [chatId(req.body && req.body.id)]);
+  const id = chatId(req.body && req.body.id);
+  // Заблокований чат лишається порожнім у списку: інакше блокування зникло б разом із ним
+  const kept = (await pool.query('SELECT 1 FROM chats WHERE id = $1 AND blocked', [id])).rows.length;
+  if (kept) {
+    await pool.query('DELETE FROM chat_msgs WHERE chat_id = $1', [id]);
+    await chatNote(id, 'Переписку видалено, клієнт заблокований');
+  } else await pool.query('DELETE FROM chats WHERE id = $1', [id]);
   res.json({ success: true });
 })().catch(chatFail(res, 'club/chat/delete:')));
+
+// Заблокувати клієнта в чаті або розблокувати: з програми й з адмінки
+const chatNote = (id, text) => pool.query('INSERT INTO chat_msgs (chat_id, staff, text, seen, sys) VALUES ($1, TRUE, $2, TRUE, TRUE)', [id, text]);
+async function chatBlock(res, b, who) {
+  const id = chatId(b.id), on = b.on !== false;
+  const c = (await pool.query('SELECT c.blocked, u.id AS uid, u.telegram_id, u.google_sub, u.email FROM chats c LEFT JOIN users u ON u.id = c.user_id WHERE c.id = $1', [id])).rows[0];
+  if (!c) return res.status(404).json({ success: false, message: 'Цього чату вже немає.' });
+  if (on && c.uid && isSiteAdmin(c)) return res.status(400).json({ success: false, message: 'Це чат адміністратора.' });
+  const done = await pool.query('UPDATE chats SET blocked = $2 WHERE id = $1 AND blocked <> $2 RETURNING id', [id, on]);
+  if (done.rows.length) {
+    if (on) await pool.query('UPDATE chat_msgs SET seen = TRUE WHERE chat_id = $1 AND NOT staff AND NOT seen', [id]);
+    else chatNetBlock.clear();
+    await chatNote(id, `${who || 'Адміністратор'}: ${on ? 'клієнта заблоковано' : 'клієнта розблоковано'}`);
+  }
+  res.json({ success: true, blocked: on });
+}
+app.post('/api/club/chat/block', (req, res) => (async () => {
+  if (!clubKeyOk(req, res)) return;
+  const b = req.body && typeof req.body === 'object' ? req.body : {};
+  await chatBlock(res, b, cleanText(b.admin, 60));
+})().catch(chatFail(res, 'club/chat/block:')));
+adminRoute('post', '/api/admin/chat/block', async (req, res, account, b) => chatBlock(res, b, adminWho(account)));
 
 // Адмінка сайту й застосунку: лише читати. «Прочитано» не ставимо, щоб питання не загубилось у програмі
 app.get('/api/admin/chats', (req, res) => (async () => {

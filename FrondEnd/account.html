@@ -131,6 +131,7 @@
             .adm-form input[type=text]{flex:1 1 220px;min-width:0}
             .adm-form .acc-msg{flex:1 1 100%;margin:0;text-align:left}
             .adm-form .acc-msg:empty{display:none}
+            .adm-fake{flex:1 1 100%;display:flex;gap:10px;align-items:center;min-height:32px;color:#ccc;font-size:15px;cursor:pointer}.adm-form .adm-fake input{width:20px;height:20px;min-height:0;flex:none;margin:0;accent-color:#BB1552}
             .adm-sugg{display:flex;gap:6px;flex-wrap:wrap;flex:1 1 100%}
             .acc-booking.sel{border-color:#00F0FF}
             .adm-src{display:inline-block;font-size:11px;padding:2px 8px;border:1px solid currentColor;white-space:nowrap}
@@ -634,6 +635,7 @@
                         <div class="acc-list" id="adm-reviews" hidden></div>
                         <div class="acc-list" id="adm-news" hidden></div>
                         <div class="acc-list" id="adm-chats" hidden></div>
+                        <div class="acc-list" id="adm-blocks" hidden></div>
                         <div class="acc-list" id="adm-play" hidden></div>
                         <div class="acc-list" id="adm-c-list">
                         <div class="adm-filters">
@@ -1549,14 +1551,20 @@
                     form.hidden = false; form.textContent = '';
                     const reason = el('input'); reason.type = 'text'; reason.maxLength = 300; reason.placeholder = 'Причина (її отримає клієнт)'; reason.setAttribute('aria-label', 'Причина скасування');
                     const go = el('button', 'adm-btn no', 'Скасувати бронювання'); go.type = 'button';
+                    const fake = el('input'), fakeL = el('label', 'adm-fake'); fake.type = 'checkbox'; fakeL.append(fake, 'Бронь фальшива: заблокувати цей номер');
+                    fake.addEventListener('change', () => { if (fake.checked && !reason.value.trim()) reason.value = 'Бронювання не підтверджено'; });
                     const close = el('button', 'adm-btn', 'Ні'); close.type = 'button';
                     close.addEventListener('click', () => { form.hidden = true; });
                     go.addEventListener('click', async () => {
                         if (reason.value.trim().length < 2) { setMsgEl(msg, 'Вкажіть причину скасування.'); reason.focus(); return; }
                         const r = await act('/api/admin/booking/cancel', { id: b.id, reason: reason.value }, msg, go);
-                        if (r && r.data.success) { setMsgEl(msg, doneNote(r, 'Скасовано.'), true); setTimeout(loadAdmin, 1600); }
+                        if (!r || !r.data.success) return;
+                        const x = fake.checked ? await act('/api/admin/block', { phone: b.phone, name: b.name, on: true }, msg, go) : null;
+                        const no = fake.checked && !(x && x.data.success);
+                        setMsgEl(msg, no ? 'Бронь скасовано, але номер не заблоковано. Зробіть це у «Клієнти» → «Заблоковані».' : doneNote(r, 'Скасовано.') + (fake.checked ? ' Номер заблоковано.' : ''), !no);
+                        setTimeout(loadAdmin, no ? 5000 : 1600);
                     });
-                    [reason, go, close, msg].forEach((n) => form.appendChild(n));
+                    (b.isTest ? [reason, go, close, msg] : [reason, fakeL, go, close, msg]).forEach((n) => form.appendChild(n));
                     setMsgEl(msg, '');
                     reason.focus();
                 });
@@ -1786,8 +1794,9 @@
                 if (v === 'off') loadClosed();
             }
             function cView(v) {
-                viewPills('adm-c-views', [['list', 'Усі клієнти'], ['chat', 'Чат'], ['play', 'Бали за гру'], ['rev', 'Відгуки'], ['news', 'Новини клієнтам']], v, cView);
-                show('adm-c-list', v === 'list'); show('adm-play', v === 'play'); show('adm-reviews', v === 'rev'); show('adm-news', v === 'news'); show('adm-chats', v === 'chat'); adm.cv = v;
+                viewPills('adm-c-views', [['list', 'Усі клієнти'], ['chat', 'Чат'], ['play', 'Бали за гру'], ['rev', 'Відгуки'], ['news', 'Новини клієнтам'], ['block', 'Заблоковані']], v, cView);
+                show('adm-c-list', v === 'list'); show('adm-play', v === 'play'); show('adm-reviews', v === 'rev'); show('adm-news', v === 'news'); show('adm-chats', v === 'chat'); show('adm-blocks', v === 'block'); adm.cv = v;
+                if (v === 'block') loadBlocks();
                 if (v === 'play') drawPlay();
                 if (v === 'chat') { adm.chat = 0; loadChats(); }
                 if (v === 'rev') loadReviews();
@@ -1830,7 +1839,8 @@
                         const row = el('article', 'acc-booking'), info = el('div', 'acc-info'), acts = el('div', 'adm-acts');
                         info.append(el('strong', '', x.name), el('span', '', (x.staff && !x.sys ? 'Адмін: ' : '') + x.last), el('span', '', chatTime(x.at)));
                         row.appendChild(info);
-                        if (x.unread) row.appendChild(el('span', 'acc-chip wait', 'Нових: ' + x.unread));
+                        if (x.blocked) row.appendChild(el('span', 'acc-chip wait', 'Заблоковано'));
+                        else if (x.unread) row.appendChild(el('span', 'acc-chip wait', 'Нових: ' + x.unread));
                         acts.appendChild(mkBtn('adm-btn', 'Читати', () => { adm.chat = x.id; loadChats(); }));
                         row.appendChild(acts); box.appendChild(row);
                     });
@@ -1838,9 +1848,36 @@
                 }
                 const list = el('div', 'lc-msgs');
                 drawChatMessages(list, j.messages.map((m) => ({ ...m, who: m.staff ? m.author || 'Адмін' : '' })), (m) => m.staff, 0);
-                box.append(mkBtn('adm-btn', '‹ Усі чати', () => { adm.chat = 0; loadChats(); }), panel(c.name + (c.phone ? ' · ' + c.phone : ''), list), el('p', 'acc-empty', 'Відповісти можна з програми PS Клуб на комп’ютері.'));
+                const msg = msgLine(), bar = el('div', 'adm-acts');
+                bar.append(mkBtn('adm-btn', '‹ Усі чати', () => { adm.chat = 0; loadChats(); }), mkBtn('adm-btn' + (c.blocked ? '' : ' no'), c.blocked ? 'Розблокувати' : 'Заблокувати', async (e) => {
+                    const b = e.currentTarget;
+                    if (!c.blocked && !confirm(`Заблокувати «${c.name}» у чаті? Клієнт більше не зможе писати. Розблокувати можна будь-коли.`)) return;
+                    const r = await act('/api/admin/chat/block', { id: c.id, on: !c.blocked }, msg, b);
+                    if (r && r.data.success) loadChats(true);
+                }));
+                box.append(bar, msg, panel(c.name + (c.phone ? ' · ' + c.phone : ''), list), el('p', 'acc-empty', 'Відповісти можна з програми PS Клуб на комп’ютері.'));
             }
             setInterval(() => { if (adm.cv === 'chat' && !document.hidden && $('adm-chats').offsetParent) loadChats(true); }, 15000);
+
+            /* --- заблоковані номери: фальшиві броні --- */
+            function loadBlocks() { fillBox($('adm-blocks'), '/api/admin/blocks', drawBlocks); }
+            function drawBlocks(j) {
+                const box = $('adm-blocks'), p = inp('tel', '+380', { maxLength: 25, autocomplete: 'off' }), form = el('div', 'adm-form'), msg = msgLine();
+                box.textContent = '';
+                box.appendChild(el('p', 'acc-hint', 'Ці номери не можуть бронювати онлайн. Ви самі записати таку людину можете.'));
+                form.append(fld('Номер телефону', p), mkBtn('adm-btn no', 'Заблокувати', async (e) => {
+                    const r = await act('/api/admin/block', { phone: p.value, on: true }, msg, e.currentTarget);
+                    if (r && r.data.success) drawBlocks(r.data);
+                }), msg);
+                box.appendChild(form);
+                if (!j.blocks.length) box.appendChild(el('p', 'acc-empty', 'Заблокованих номерів немає.'));
+                j.blocks.forEach((x) => {
+                    const row = el('article', 'acc-booking'), info = el('div', 'acc-info'), acts = el('div', 'adm-acts'), m = msgLine();
+                    info.append(el('strong', '', x.name || 'Без імені'), el('span', '', x.phone), el('span', '', chatTime(x.at) + (x.author ? ' · ' + x.author : '')));
+                    acts.appendChild(mkBtn('adm-btn', 'Розблокувати', async (e) => { const r = await act('/api/admin/block', { phone: x.phone, on: false }, m, e.currentTarget); if (r && r.data.success) drawBlocks(r.data); }));
+                    row.append(info, acts, m); box.appendChild(row);
+                });
+            }
 
             /* --- дні, коли клуб не працює --- */
             const dm = (d) => d.split('-').reverse().slice(0, 2).join('.');
@@ -2439,6 +2476,7 @@
                     cell(list.length ? ddmm(list[list.length - 1].date) + '.' + list[list.length - 1].date.slice(0, 4) : '—', 'перший візит');
                     cell(past.length ? ddmm(past[0].date) : '—', 'останній');
                     box.appendChild(kv);
+                    if (r.data.blocked) box.appendChild(el('p', 'ns', 'Номер заблоковано: онлайн не бронює'));
                     if (r.data.noshows) {
                         const nr = el('div', 'adm-row');
                         const nt = el('p', 'ns', 'Не прийшов: ' + timesWord(r.data.noshows));
@@ -2531,6 +2569,12 @@
                     const call = el('a', 'adm-btn', 'Подзвонити');
                     call.href = telHref(last.phone);
                     row.appendChild(call);
+                    row.appendChild(mkBtn('adm-btn' + (r.data.blocked ? '' : ' no'), r.data.blocked ? 'Розблокувати номер' : 'Заблокувати номер', async (e) => {
+                        const b = e.currentTarget;
+                        if (!r.data.blocked && !confirm('Заблокувати цей номер? Клієнт не зможе бронювати онлайн.')) return;
+                        const x = await act('/api/admin/block', { phone: last.phone, name: last.name, on: !r.data.blocked }, null, b);
+                        if (x && x.data.success) openClient(tail, true);
+                    }));
                     box.appendChild(row);
                 } catch (e) {
                     if (!quiet) { box.textContent = ''; box.appendChild(el('h2', '', 'Клієнт')); box.appendChild(el('p', '', 'Не вдалося завантажити. Спробуйте ще раз.')); }
