@@ -1,8 +1,8 @@
 {
  "version": "1.21.45",
  "file": "/updates/PSClub-Update-1.21.45.exe",
- "sha256": "d0355a618bcb699942e1087364a45a5a6f8768e749c42b74844ad8af01c9f6fa",
- "size": 462660,
- "sig": "EUPJN9dVq20cxwcJEqRVsrJhrCaPs/MpeOCuHhZKaM9qoyAbLB8kTKh4EbC2lo48tlZ35K5EICaWSc1cK+mxDg==",
- "notes": "Графік світла: замість незрозумілої помилки програма пише простими словами, чи є графік на сьогодні й завтра."
+ "sha256": "5aeadd2f88c5c2ec362f5b289ef9836f4310eaec0fa69aa6ee4fddeb464414bb",
+ "size": 462656,
+ "sig": "EpiNAvOoFiHPmqrL5lHA1U9qCs0zzTMWurdyuZv9O39sSkypsB7p3BYQaPwvVWenOEzgEGFbCbGF6LTU6DAfAw==",
+ "notes": "Графік світла: замість незрозумілої помилки програма пише простими словами, чи опублікували графік на сьогодні й завтра."
 }
