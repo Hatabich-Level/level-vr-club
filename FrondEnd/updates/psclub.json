@@ -1,8 +1,8 @@
 {
- "version": "1.21.45",
- "file": "/updates/PSClub-Update-1.21.45.exe",
- "sha256": "5aeadd2f88c5c2ec362f5b289ef9836f4310eaec0fa69aa6ee4fddeb464414bb",
- "size": 462656,
- "sig": "EpiNAvOoFiHPmqrL5lHA1U9qCs0zzTMWurdyuZv9O39sSkypsB7p3BYQaPwvVWenOEzgEGFbCbGF6LTU6DAfAw==",
- "notes": "Графік світла: замість незрозумілої помилки програма пише простими словами, чи опублікували графік на сьогодні й завтра."
+ "version": "1.21.46",
+ "file": "/updates/PSClub-Update-1.21.46.exe",
+ "sha256": "4cf9f14563f962bab382584ff30bc4259feb9b8d3c0542767c39e17026f01ce7",
+ "size": 462851,
+ "sig": "c2FzBp9BgnoXypbIM8rqy+pVdhLzNneyYZFYjeaPQAFXnmnIDMG6v+zLX71OEnVcPnTZx0rjGRD8ZhJRku7BCw==",
+ "notes": "Програма працює й тоді, коли вона згорнута або закрита іншим вікном: таймери, екрани й чат більше не засинають. У чаті видно, що клієнт закрив розмову."
 }

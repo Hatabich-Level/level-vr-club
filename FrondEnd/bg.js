@@ -17,11 +17,12 @@
   const winter = [11, 0, 1].includes(new Date().getMonth());
   let W = 0, H = 0, D = 1, shapes = [], snow = [], shown = 0;
 
-  // Скільки фон може дозволити собі на цьому пристрої: 0 — повний, 1 — легкий (менше кадрів і сніжинок), 2 — нерухомий.
+  // Скільки фон може дозволити собі на цьому пристрої: 0 — повний, 1 — легкий (менше кадрів і сніжинок),
+  // 2 — найлегший (ще рідше й дрібніше полотно, але рухається), 3 — нерухомий, лише коли не тягне зовсім.
   // Повільний ПК сам опускається на рівень нижче; пам'ятаємо це тиждень, далі пробуємо знову
-  const KEY = 'levelBg', WEEK = 7 * 864e5, GAP = [30, 62];
+  const KEY = 'levelBg2', WEEK = 7 * 864e5, GAP = [30, 62, 95];
   let level = (navigator.hardwareConcurrency || 4) <= 2 ? 1 : 0;
-  try { const [l, at] = (localStorage.getItem(KEY) || '').split(':').map(Number); if ((l === 1 || l === 2) && Date.now() - at < WEEK) level = l; } catch (e) { /* сховище вимкнене */ }
+  try { const [l, at] = (localStorage.getItem(KEY) || '').split(':').map(Number); if ((l === 1 || l === 2 || l === 3) && Date.now() - at < WEEK) level = l; } catch (e) { /* сховище вимкнене */ }
 
   function build() {
     // Ділимо екран на смуги, щоб фігури не збивалися в одному місці
@@ -77,7 +78,7 @@
     const span = H + 40;
     x.lineWidth = 1.3;
     x.lineCap = 'round';
-    for (let i = 0; i < snow.length; i += level === 1 ? 2 : 1) {
+    for (let i = 0; i < snow.length; i += [1, 2, 3, 3][level]) {
       const p = snow[i], y = (p.y + p.speed * time) % span - 20;
       const fade = Math.max(0, Math.min(1, (H - y - p.size) / 90));
       if (!fade) continue;
@@ -108,7 +109,7 @@
     size();
   }
   function size() {
-    D = level === 1 ? 0.75 : Math.min(window.devicePixelRatio || 1, 2);
+    D = level ? [0, 0.75, 0.5, 0.5][level] : Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = W * D;
     canvas.height = H * D;
     draw(shown);
@@ -126,7 +127,8 @@
     if (now < from) return;
     sum += d; n++; if (d > 45) late++;
     if (sum < 1500) return;
-    slow = late / n > 0.1 ? slow + 1 : 0;
+    // Найлегший фон зупиняємо лише тоді, коли сторінка дає менше 12 кадрів на секунду
+    slow = (level < 2 ? late / n > 0.1 : sum / n > 85) ? slow + 1 : 0;
     sum = n = late = 0;
     if (slow < 2) return;
     slow = 0; from = now + 1000; level++;
@@ -134,7 +136,7 @@
     size();
   }
   requestAnimationFrame(function loop(now) {
-    if (level > 1) return; // лишається останній малюнок
+    if (level > 2) return; // лишається останній малюнок
     requestAnimationFrame(loop);
     // ~30 кадрів на секунду, щоб не їсти батарею; під відкритим вікном фон прихований
     if (box.style.display === 'none') { prev = 0; return; }
