@@ -2,7 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Level VR Club</title>
 <meta name="description" content="Застосунок Level VR Club: бронювання, бали і нагадування перед грою.">
 <link rel="icon" href="/icons/favicon-96.png" type="image/png" sizes="96x96">
@@ -16,7 +16,7 @@
 @font-face{font-family:KogniGear;src:url('fonts/KogniGear/KogniGear.woff2') format('woff2');font-display:swap}
 :root{--c:#00f0ff;--c2:#00CACA;--p:#ff0080;--v:#7a00ff;--pl:#ff4fa7;--bg:#05060a;--mut:#8b9aa6;--card:rgba(10,14,20,.86);--line:rgba(0,240,255,.25);--ok:#2ef08f;--r:18px;
  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Roboto","Noto Sans","Segoe UI",Arial,sans-serif;--mono:ui-monospace,"SF Mono","Roboto Mono","DejaVu Sans Mono",monospace}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:pan-x pan-y}/* як звичайна програма: лише гортання, без збільшення пальцями й подвійним дотиком */
 html,body{margin:0;background:var(--bg);color:#f2f5f7;font-family:var(--font)}
 body{min-height:100vh;padding:calc(env(safe-area-inset-top) + 6px) 0 calc(104px + env(safe-area-inset-bottom))}
 body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
@@ -259,6 +259,8 @@ document.addEventListener('click', (e) => {
     a.className = b.className.replace('tel-show', 'tel-num'); a.style.cssText = b.style.cssText;
     b.replaceWith(a); a.focus({ preventScroll: true });
 });
+// iPhone не зважає на заборону збільшення у viewport — скасовуємо сам жест
+['gesturestart', 'gesturechange'].forEach((t) => document.addEventListener(t, (e) => e.preventDefault(), { passive: false }));
 const API = 'https://level-vr-club.onrender.com';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
