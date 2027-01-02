@@ -1,8 +1,8 @@
 {
- "version": "1.21.55",
- "file": "/updates/PSClub-Update-1.21.55.exe",
- "sha256": "2c15b15ea322fb801d8b7539fc030d304f8732a63f55e877f4486270c3bf0ca7",
- "size": 471733,
- "sig": "gXjtzyIn/GHxuNTOV9m+l8tecLSy3MPLsCDkI3FYLAaQDM1dQZGxc8mFw+0HDDA5VQwAs2Hpn8QDej7mUJmIBw==",
- "notes": "Oculus: на картці кнопка шолома замість телевізора, вмикає і гасить екран; крапка показує, чи горить екран."
+ "version": "1.21.56",
+ "file": "/updates/PSClub-Update-1.21.56.exe",
+ "sha256": "bff982628a6416cc270afda02f360a05b0306cdbe13dffc2a78a6975539a3beb",
+ "size": 472502,
+ "sig": "HVMnEO8u8M3QhwHHedl1h726lWVxiF98T+G1bdlgKK8FBhjsLYKgRhwnPrWPltLFxgvW3Ju9gg50E44Dy5nUBg==",
+ "notes": "Нове місце: програма питає, телевізор це чи окуляри, і ставить свій значок та поля."
 }
