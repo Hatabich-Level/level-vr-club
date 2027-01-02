@@ -1,8 +1,8 @@
 {
- "version": "1.21.49",
- "file": "/updates/PSClub-Update-1.21.49.exe",
- "sha256": "474bad1ac68012bdb9bcb8ddddbcf445a9cfcf84d1ac2c747c1e8a4dbeee311b",
- "size": 463626,
- "sig": "2qA/kUGcALbzMm3n5JwaO0cAe1oFq/f19oVMtggfAMlUppkdFbPX1dGNAM15YM2HzG/eiQ0IZ4XqDhAQKQucBQ==",
- "notes": "Пересадити гравця тепер можна лише на таке саме місце: PS5 на PS5, VR на VR. З VIP переносити не можна. Час, оплата і бар переходять разом із гравцем."
+ "version": "1.21.50",
+ "file": "/updates/PSClub-Update-1.21.50.exe",
+ "sha256": "ac5660eeabc819334298a46b43ba3159c2bee3302d5d6317e8385a49942067c0",
+ "size": 464037,
+ "sig": "791E/i0e5f1GlfyLbOmkWoeB24Xi396USKJD8PJBDySs3uzJLgnzWenOarB5Ps2Sbpr56OP3PCnyeMBLf1lmCA==",
+ "notes": "Бар у налаштуваннях: впишіть, скільки штук у пачці та ціну пачки, і ціна закупки за одну порахується сама."
 }
