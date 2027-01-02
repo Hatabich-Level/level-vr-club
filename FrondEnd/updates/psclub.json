@@ -1,8 +1,8 @@
 {
- "version": "1.21.53",
- "file": "/updates/PSClub-Update-1.21.53.exe",
- "sha256": "85ee078b5591a04be61fce79ef38fa807c3c4f3be327203f359198f6d1714d94",
- "size": 471248,
- "sig": "0CPPED7PZvwiwWRZQkEUZrYgZ69ymFL1O+RxW4+WW0KsOMJm/AuVj2PJS0ookDAhruhxoDL2CYFs2vCYPxMlCA==",
- "notes": "Шолом Oculus: в адресі можна вказати порт, а якщо режим шолома не підходить, програма підкаже, що ввімкнути."
+ "version": "1.21.54",
+ "file": "/updates/PSClub-Update-1.21.54.exe",
+ "sha256": "8eb0214c75c5d5725a45a54821e5dedd090c972b51dcc9fe804b5901c2663b78",
+ "size": 471224,
+ "sig": "+WeqWwLBUQub8U8nkuv+PrgfJbWYZt7PFZhr8EYop2mZ+VvpRmkvN+V1YuLQWUu5cQn3zSTkXBbsAxAEGrmdBA==",
+ "notes": "Виправлено: картки шоломів Oculus більше не розтягуються, коли шолом заряджається."
 }
