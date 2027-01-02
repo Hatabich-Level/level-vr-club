@@ -618,7 +618,10 @@ function createLimiter({ windowMs, max, message }) {
 
 const CALL_US = 'Зателефонуйте нам: 098 589 73 88.';
 const TOO_MANY = `Забагато запитів. Спробуйте трохи пізніше. ${CALL_US}`;
-app.use('/api', createLimiter({ windowMs: 60 * 1000, max: 120, message: TOO_MANY }));
+const apiLimit = createLimiter({ windowMs: 60 * 1000, max: 120, message: TOO_MANY });
+// Телефон і комп'ютер у клубі мають одну адресу. Сканер має свою межу, щоб швидке сканування не заважало програмі
+const OWN_LIMIT = new Set(['/admin/scan', '/club/scan/wait', '/club/scan/done']);
+app.use('/api', (req, res, next) => (OWN_LIMIT.has(req.path) ? next() : apiLimit(req, res, next)));
 const bookBurstLimit = createLimiter({ windowMs: 10 * 60 * 1000, max: 8, message: TOO_MANY });
 const bookDailyLimit = createLimiter({ windowMs: 24 * 60 * 60 * 1000, max: 25, message: TOO_MANY });
 
@@ -2763,6 +2766,61 @@ app.post('/api/admin/hall/power', async (req, res) => {
   } catch (e) {
     res.status(500).json({ success: false, message: 'Помилка сервера.' });
   }
+});
+// Сканер у телефоні: адмін наводить камеру на штрихкод, програма клубу одразу отримує номер і відповідає, що це за товар.
+// Програма тримає відкритий запит scan/wait. Кожен код віддаємо один раз: краще просканувати ще, ніж додати двічі.
+const SCAN_HOLD = 14000, SCAN_REPLY = 9000;
+const scanQueue = []; // ще не забрала програма
+const scanAsk = new Map(); // id → телефон чекає відповіді
+let scanWaiter = null;
+let scanSeen = 0;
+const scanLimit = createLimiter({ windowMs: 60 * 1000, max: 90, message: 'Забагато сканувань. Зачекайте хвилину.' });
+app.post('/api/admin/scan', scanLimit, async (req, res) => {
+  try {
+    if (!authOrigin(req, res)) return;
+    const account = await requireSiteAdmin(req, res);
+    if (!account) return;
+    const code = String((req.body && req.body.code) || '');
+    if (!/^\d{6,14}$/.test(code)) return res.status(400).json({ success: false, message: 'Це не схоже на штрихкод товару.' });
+    if (!scanWaiter && Date.now() - scanSeen > 20000) return res.json({ success: false, code: 'OFF', message: 'Програма на комп\'ютері не на зв\'язку. Вона має бути відкрита й оновлена.' });
+    if (scanAsk.size >= 20) return res.status(429).json({ success: false, message: 'Зачекайте кілька секунд.' });
+    const x = { id: crypto.randomBytes(8).toString('hex'), code, by: adminWho(account).slice(0, 40) };
+    const done = (body) => { if (!scanAsk.has(x.id)) return; scanAsk.delete(x.id); clearTimeout(timer); if (!res.headersSent) res.json(body); };
+    const timer = setTimeout(() => {
+      const i = scanQueue.indexOf(x);
+      if (i >= 0) scanQueue.splice(i, 1);
+      done({ success: false, message: i >= 0 ? 'Не дійшло до програми. Скануйте ще раз.' : 'Програма не підтвердила. Гляньте на екран комп\'ютера, чи додалось.' });
+    }, SCAN_REPLY);
+    scanAsk.set(x.id, done);
+    scanQueue.push(x);
+    if (scanWaiter) scanWaiter();
+  } catch (e) {
+    console.error('admin/scan:', e.message);
+    if (!res.headersSent) res.status(500).json({ success: false, message: 'Помилка сервера.' });
+  }
+});
+app.post('/api/club/scan/wait', (req, res) => {
+  if (!clubKeyOk(req, res)) return;
+  scanSeen = Date.now();
+  res.set('Cache-Control', 'no-store');
+  if (scanWaiter) scanWaiter(true); // попередній запит програми вже не потрібен
+  const give = (empty) => {
+    clearTimeout(timer);
+    if (scanWaiter === give) scanWaiter = null;
+    scanSeen = Date.now();
+    if (!res.headersSent && !res.destroyed) res.json({ success: true, scans: empty === true ? [] : scanQueue.splice(0) });
+  };
+  const timer = setTimeout(give, SCAN_HOLD);
+  res.on('close', () => { clearTimeout(timer); if (scanWaiter === give) scanWaiter = null; });
+  scanWaiter = give;
+  if (scanQueue.length) give();
+});
+app.post('/api/club/scan/done', (req, res) => {
+  if (!clubKeyOk(req, res)) return;
+  const b = req.body && typeof req.body === 'object' ? req.body : {};
+  const done = scanAsk.get(String(b.id || ''));
+  if (done) done({ success: true, result: { kind: ['ok', 'new', 'bad'].includes(b.kind) ? b.kind : 'bad', title: String(b.title || '').slice(0, 80), text: String(b.text || '').slice(0, 160) } });
+  res.json({ success: true });
 });
 // Тестова бронь: проходить увесь шлях (Telegram-група, програма клубу, сповіщення), місць не займає, сама зникає за 30 хв
 app.post('/api/admin/test-booking', async (req, res) => {

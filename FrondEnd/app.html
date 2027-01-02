@@ -224,6 +224,7 @@ h1{font:400 clamp(24px,7.6vw,31px)/1.15 var(--kg);letter-spacing:.02em;text-tran
   <!-- АДМІН (лише для адміністраторів сайту) -->
   <section class="pg" id="pg-adm">
     <div class="row" style="padding-right:16px"><h1>Адмін</h1><button class="b2 pk" style="margin:14px 0 0" onclick="testBooking()">🧪 Тестова бронь</button></div>
+    <button class="btn" id="scanBtn" style="margin:8px 16px 12px" onclick="openScan((b) => api('/api/admin/scan', { method: 'POST', body: b }))">Сканувати товар</button>
     <div id="vzCard" style="width:auto;margin:4px 16px 12px"></div>
     <div class="card" id="offCard" style="margin-top:4px"></div>
     <div class="seg"><button data-s="hall" class="on" onclick="admSeg('hall')">Зал</button><button data-s="bk" onclick="admSeg('bk')">Бронювання</button><button data-s="cl" onclick="admSeg('cl')">Клієнти</button><button data-s="ev" onclick="admSeg('ev')">Події</button></div>
@@ -247,7 +248,7 @@ h1{font:400 clamp(24px,7.6vw,31px)/1.15 var(--kg);letter-spacing:.02em;text-tran
 
 <script src="/bg.js"></script><script src="/protect.js"></script>
 <script src="/tour.js?v=1"></script>
-<script src="/chat.js"></script><script src="/visits.js"></script>
+<script src="/chat.js"></script><script src="/visits.js"></script><script src="/scan.js"></script>
 <script>
 // Номер клубу схований за кнопкою «Показати номер»: відкривається після натискання і стає посиланням для дзвінка
 document.addEventListener('click', (e) => {

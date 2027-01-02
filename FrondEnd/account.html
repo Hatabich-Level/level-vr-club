@@ -583,6 +583,7 @@
                     </div>
                     <div class="adm-top-acts">
                         <button type="button" class="adm-switch" id="adm-duty" aria-pressed="false">На зміні</button>
+                        <button type="button" class="adm-switch" id="adm-scan">Сканувати товар</button>
                         <a class="adm-switch" href="account.html?view=client">Мій кабінет клієнта →</a>
                     </div>
                 </div>
@@ -756,7 +757,7 @@
         <div id="particles-js"></div>
         <script src="bg.js"></script>
         <script src="script.js"></script>
-        <script src="chat.js"></script><script src="visits.js"></script>
+        <script src="chat.js"></script><script src="visits.js"></script><script src="scan.js"></script>
 
         <script>
         (function () {
@@ -1673,6 +1674,7 @@
             }
             $('adm-new').addEventListener('click', () => newBooking());
             $('adm-b-search').addEventListener('input', renderBookings);
+            $('adm-scan').addEventListener('click', () => openScan(async (b) => (await api('/api/admin/scan', { method: 'POST', body: b })).data));
             $('adm-test').addEventListener('click', async () => {
                 const m = $('adm-test-msg');
                 const r = await act('/api/admin/test-booking', {}, m, $('adm-test'));
