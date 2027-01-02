@@ -4888,6 +4888,13 @@ footer { background: linear-gradient(to bottom, transparent, #000 220px) !import
     font-size: 16px;
 }
 #dateTimeModal .cyber-input:focus { border-color: #00F0FF; }
+/* Вікно прокручується лише вгору-вниз: на iPhone поля дати й часу ширші за вікно і тягнули його вбік */
+#dateTimeModal form { overflow-x: hidden; touch-action: pan-y pinch-zoom; }
+#dateTimeModal .cyber-input { min-width: 0; max-width: 100%; }
+@supports (-webkit-touch-callout: none) {
+    #dateTimeModal input[type="date"], #dateTimeModal input[type="time"] { -webkit-appearance: none; appearance: none; display: block; }
+    #dateTimeModal input::-webkit-date-and-time-value { margin: 0; text-align: left; }
+}
 #dateTimeModal textarea.cyber-input { height: 64px; resize: vertical; }
 #dateTimeModal #availability-box:empty { display: none; }
 #dateTimeModal .bonus-box { margin: 0 0 14px; }
