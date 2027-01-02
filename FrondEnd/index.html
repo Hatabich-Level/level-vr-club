@@ -6,6 +6,18 @@
         <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
         <meta name="description" content="Level VR Club — VR-клуб у Калинівці з PlayStation 5 та віртуальною реальністю. Онлайн-бронювання, зручний вибір часу та Telegram-сповіщення для клієнтів.">
         <title>Level VR Club</title>
+        <script>
+        // Мітка розділу (#pricing тощо) потрібна лише для самого переходу. Якщо лишити її в адресі,
+        // після оновлення сторінка знову стрибає до тарифів, тож прибираємо
+        (() => {
+            const clean = () => { if (location.hash) history.replaceState(history.state, '', location.pathname + location.search); };
+            const nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
+            if (nav && nav.type === 'reload') clean();
+            window.goEvents = location.hash === '#events'; // події приходять із сервера пізніше
+            addEventListener('hashchange', () => setTimeout(clean, 50));
+            addEventListener('load', () => setTimeout(clean, 1200));
+        })();
+        </script>
         <!-- Назва сайту в результатах Google -->
         <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Level VR Club","alternateName":"Level VR","url":"https://level-vr-club.vn.ua/"}</script>
         <link href="styles.css" rel="stylesheet"/>
@@ -235,7 +247,7 @@
                return '<div class="ev-c"><div><span class="ev-k">'+esc(e.kindName)+'</span><span class="ev-t">'+esc(e.title)+'</span><span class="ev-w">'+D[dd.getDay()]+', '+d+' '+M[m-1]+' · '+esc(e.time)+(e.end?'–'+esc(e.end):'')+'</span>'
                 +(e.info?'<span class="ev-i">'+esc(e.info)+'</span>':'')+((e.fee||e.prize)?'<div class="ev-kv">'+(e.fee?'<div><span>Внесок</span>'+e.fee+' ₴</div>':'')+(e.prize?'<div><span>Призи</span>'+esc(e.prize)+'</div>':'')+'</div>':'')
                 +(left!==null?'<span class="ev-s">'+(left?'Залишилось місць: '+left:'Місць немає')+'</span>':'')+(left===0&&!e.tour?'':'<a class="ev-b" href="/account.html?view=client#events">'+(e.tour?'Дивитись сітку':'Записатись')+'</a>')+'</div></div>'}).join('');
-              document.getElementById('events-label').hidden=document.getElementById('events').hidden=false;if(location.hash==='#events')setTimeout(()=>document.getElementById('events').scrollIntoView(),300)}).catch(()=>{})})();
+              document.getElementById('events-label').hidden=document.getElementById('events').hidden=false;if(window.goEvents)setTimeout(()=>document.getElementById('events').scrollIntoView(),300)}).catch(()=>{})})();
         </script>
         <div class="loading">///VIRTUAL.REALITY</div>
         <div class="loading">Оновлення каталога...</div>
