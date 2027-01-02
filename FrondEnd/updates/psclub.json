@@ -1,8 +1,8 @@
 {
- "version": "1.21.54",
- "file": "/updates/PSClub-Update-1.21.54.exe",
- "sha256": "8eb0214c75c5d5725a45a54821e5dedd090c972b51dcc9fe804b5901c2663b78",
- "size": 471224,
- "sig": "+WeqWwLBUQub8U8nkuv+PrgfJbWYZt7PFZhr8EYop2mZ+VvpRmkvN+V1YuLQWUu5cQn3zSTkXBbsAxAEGrmdBA==",
- "notes": "Виправлено: картки шоломів Oculus більше не розтягуються, коли шолом заряджається."
+ "version": "1.21.55",
+ "file": "/updates/PSClub-Update-1.21.55.exe",
+ "sha256": "2c15b15ea322fb801d8b7539fc030d304f8732a63f55e877f4486270c3bf0ca7",
+ "size": 471733,
+ "sig": "gXjtzyIn/GHxuNTOV9m+l8tecLSy3MPLsCDkI3FYLAaQDM1dQZGxc8mFw+0HDDA5VQwAs2Hpn8QDej7mUJmIBw==",
+ "notes": "Oculus: на картці кнопка шолома замість телевізора, вмикає і гасить екран; крапка показує, чи горить екран."
 }
