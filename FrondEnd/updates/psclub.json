@@ -1,8 +1,8 @@
 {
- "version": "1.21.50",
- "file": "/updates/PSClub-Update-1.21.50.exe",
- "sha256": "ac5660eeabc819334298a46b43ba3159c2bee3302d5d6317e8385a49942067c0",
- "size": 464037,
- "sig": "791E/i0e5f1GlfyLbOmkWoeB24Xi396USKJD8PJBDySs3uzJLgnzWenOarB5Ps2Sbpr56OP3PCnyeMBLf1lmCA==",
- "notes": "Бар у налаштуваннях: впишіть, скільки штук у пачці та ціну пачки, і ціна закупки за одну порахується сама."
+ "version": "1.21.51",
+ "file": "/updates/PSClub-Update-1.21.51.exe",
+ "sha256": "60b969a4e3e8fbdf1bcb3ad6ddf81e6b7e8a5ddd774dc84613e817f21b6e0f9c",
+ "size": 467280,
+ "sig": "55eASDyg0LrSPIGAyrfSYlFyHjqDs16zHtTslRXbMmF4wChUV0AMXH0haN3tVcf6movoInb+tcodOEkKo4SMDw==",
+ "notes": "Сканер штрихкодів у телефоні: адмін-панель сайту, кнопка «Сканувати товар». Точніший пошук фото товарів: марка, смак, штрихкод. Ціни в барі можна писати з комою."
 }
