@@ -1,8 +1,8 @@
 {
- "version": "1.21.52",
- "file": "/updates/PSClub-Update-1.21.52.exe",
- "sha256": "fc1381b882380e255db82bd359110aadeef8a3295010521b9ae725df1e5c1d8b",
- "size": 470957,
- "sig": "PROrWngmwO9fGzvaA53jvJ/zVX7g1nx8VYk/WXf/BzSszsvaBypj6S8W8oS+cRwyoUMYAJinJIK+GvMpkwVNCg==",
- "notes": "Шоломи Oculus (проба): заряд на картці місця, екран гасне, коли час вийшов. Працює лише після налаштування: «Налаштування», місце Oculus, IP шолома."
+ "version": "1.21.53",
+ "file": "/updates/PSClub-Update-1.21.53.exe",
+ "sha256": "85ee078b5591a04be61fce79ef38fa807c3c4f3be327203f359198f6d1714d94",
+ "size": 471248,
+ "sig": "0CPPED7PZvwiwWRZQkEUZrYgZ69ymFL1O+RxW4+WW0KsOMJm/AuVj2PJS0ookDAhruhxoDL2CYFs2vCYPxMlCA==",
+ "notes": "Шолом Oculus: в адресі можна вказати порт, а якщо режим шолома не підходить, програма підкаже, що ввімкнути."
 }
