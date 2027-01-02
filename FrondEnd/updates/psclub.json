@@ -1,8 +1,8 @@
 {
- "version": "1.21.51",
- "file": "/updates/PSClub-Update-1.21.51.exe",
- "sha256": "60b969a4e3e8fbdf1bcb3ad6ddf81e6b7e8a5ddd774dc84613e817f21b6e0f9c",
- "size": 467280,
- "sig": "55eASDyg0LrSPIGAyrfSYlFyHjqDs16zHtTslRXbMmF4wChUV0AMXH0haN3tVcf6movoInb+tcodOEkKo4SMDw==",
- "notes": "Сканер штрихкодів у телефоні: адмін-панель сайту, кнопка «Сканувати товар». Точніший пошук фото товарів: марка, смак, штрихкод. Ціни в барі можна писати з комою."
+ "version": "1.21.52",
+ "file": "/updates/PSClub-Update-1.21.52.exe",
+ "sha256": "fc1381b882380e255db82bd359110aadeef8a3295010521b9ae725df1e5c1d8b",
+ "size": 470957,
+ "sig": "PROrWngmwO9fGzvaA53jvJ/zVX7g1nx8VYk/WXf/BzSszsvaBypj6S8W8oS+cRwyoUMYAJinJIK+GvMpkwVNCg==",
+ "notes": "Шоломи Oculus (проба): заряд на картці місця, екран гасне, коли час вийшов. Працює лише після налаштування: «Налаштування», місце Oculus, IP шолома."
 }
