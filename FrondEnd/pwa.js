@@ -20,14 +20,14 @@
   const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   if (!mobile) return;
   const KEY = 'levelInstallAsk';
-  let last = 0;
-  try { last = +localStorage.getItem(KEY) || 0; } catch (e) { /* приватний режим */ }
-  if (Date.now() - last < 7 * 864e5) return; // пропонуємо не частіше ніж раз на тиждень
+  // Пропонуємо один раз: щойно вікно показали, більше саме не з'являється — навіть якщо його не закривали кнопкою
+  const asked = () => { try { return !!localStorage.getItem(KEY); } catch (e) { return true; } };
+  const remember = () => { try { localStorage.setItem(KEY, String(Date.now())); return asked(); } catch (e) { return false; } };
   const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent) && !/CriOS|FxiOS/i.test(navigator.userAgent);
   let deferred = null;
 
   function sheet(html) {
-    if (document.getElementById('lvl-install')) return;
+    if (document.getElementById('lvl-install') || asked() || !remember()) return;
     const st = document.createElement('style');
     st.textContent = '#lvl-install{position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#0c0c0e;border-top:2px solid #00CACA;box-shadow:0 -10px 40px rgba(0,202,202,.25);padding:20px 20px calc(24px + env(safe-area-inset-bottom));color:#fff;font-family:"Noto Sans",Arial,sans-serif;animation:lvlUp .35s ease}' +
       '@keyframes lvlUp{from{transform:translateY(100%)}}#lvl-install .r{display:flex;gap:14px;align-items:center}#lvl-install img{width:60px;height:60px;border-radius:14px}' +
@@ -39,14 +39,13 @@
     d.innerHTML = '<div class="r"><img src="/icons/icon-192.png?v=2" alt=""><div><div style="font-weight:700;font-size:17px">Level VR Club</div><div style="color:#9aa;font-size:13px">застосунок клубу</div></div></div>' + html +
       '<button class="n" type="button">Не зараз</button>';
     document.body.appendChild(d);
-    d.querySelector('.n').onclick = () => { try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {} d.remove(); };
+    d.querySelector('.n').onclick = () => d.remove();
     const go = d.querySelector('.b');
     if (go) go.onclick = async () => {
       if (!deferred) return;
       deferred.prompt();
       try { await deferred.userChoice; } catch (e) {}
       deferred = null; d.remove();
-      try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {}
     };
   }
   const text = '<p>Встановіть клуб на телефон: бронювання в один дотик, ваші бали завжди під рукою і нагадування перед грою.</p>';
